@@ -381,14 +381,109 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 .barcode-book-add {
-    margin-top: 6px;
+  margin-top: 6px;
 }
 
-.barcode-book-availability-title {
-    display: block;
-    margin-bottom: 6px;
-    color: var(--text);
-    font-size: .8rem;
+.barcode-book-extra-details {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.9rem;
+}
+
+/* Shared metadata pill styling */
+.barcode-book-rating,
+.barcode-scanner button.barcode-book-duration,
+.barcode-scanner button.barcode-book-series {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 3px 9px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+/* Rating */
+.barcode-book-rating {
+  color: #b8860b;
+}
+
+/* Duration and series: subtle metadata appearance */
+.barcode-scanner button.barcode-book-duration,
+.barcode-scanner button.barcode-book-series {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
+  border-color: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background .15s ease, color .15s ease;
+}
+
+.barcode-scanner button.barcode-book-duration:hover,
+.barcode-scanner button.barcode-book-series:hover {
+  background: color-mix(in srgb, var(--text) 9%, var(--surface)) !important;
+  color: var(--text);
+}
+
+.barcode-scanner button.barcode-book-duration:active,
+.barcode-scanner button.barcode-book-series:active {
+  background: color-mix(in srgb, var(--text) 12%, var(--surface)) !important;
+}
+
+.barcode-scanner button.barcode-book-duration:focus:not(:focus-visible),
+.barcode-scanner button.barcode-book-series:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.barcode-scanner button.barcode-book-duration:focus-visible,
+.barcode-scanner button.barcode-book-series:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* Popovers */
+.barcode-duration-popover,
+.barcode-series-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 180px;
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.barcode-duration-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
 @media (max-width: 420px) {
