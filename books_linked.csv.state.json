@@ -1,1945 +1,2241 @@
 {
  "lady macbeth|ava reid|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "lady macbeth|ava reid|de|storytel": {
-  "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "lady macbeth|ava reid|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "furcht und elend des 3 reichs|bertolt brecht|de|audible": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "furcht und elend des 3 reichs|bertolt brecht|de|storytel": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 0.8666666666666667,
+  "misses": 0
  },
  "furcht und elend des 3 reichs|bertolt brecht|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "big bad wolf|laurie gilmore|en|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "big bad wolf|laurie gilmore|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "big bad wolf|laurie gilmore|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "butter|asako yuzuki|en|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.552
  },
  "butter|asako yuzuki|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "butter|asako yuzuki|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the christmas tree farm|laurie gilmore|en|audible": {
-  "result": "review",
-  "score": 0.618,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the christmas tree farm|laurie gilmore|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the christmas tree farm|laurie gilmore|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das parfum|susskind|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das parfum|susskind|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "das parfum|susskind|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "becoming elektra|christian handel|de|audible": {
   "result": "review",
   "score": 0.711,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "becoming elektra|christian handel|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "becoming elektra|christian handel|de|bookbeat": {
   "result": "found",
   "score": 0.965,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "the serpent and the wings of the night|carissa broadbent||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 0.9520000000000001,
+  "misses": 0
  },
  "the serpent and the wings of the night|carissa broadbent||storytel": {
   "result": "found",
-  "score": 0.967,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the serpent and the wings of the night|carissa broadbent||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "girl goddess queen|bea fitzgerald||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.59
  },
  "girl goddess queen|bea fitzgerald||storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "girl goddess queen|bea fitzgerald||bookbeat": {
-  "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "queen of myth and monsters|scarlett st clair||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "queen of myth and monsters|scarlett st clair||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "queen of myth and monsters|scarlett st clair||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a game of fate|scarlett st clair||audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a game of fate|scarlett st clair||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a game of fate|scarlett st clair||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a touch of chaos|scarlett st clair||audible": {
-  "result": "review",
-  "score": 0.438,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a touch of chaos|scarlett st clair||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a touch of chaos|scarlett st clair||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "tom sawyers abenteuer|mark twain|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "tom sawyers abenteuer|mark twain|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "tom sawyers abenteuer|mark twain|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die sanfte|fjodor m dostojewski|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.7020000000000001
  },
  "die sanfte|fjodor m dostojewski|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die sanfte|fjodor m dostojewski|de|bookbeat": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "ein zimmer fur sich allein|virginia woolf|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "ein zimmer fur sich allein|virginia woolf|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "ein zimmer fur sich allein|virginia woolf|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "buddenbrooks|thomas mann|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "buddenbrooks|thomas mann|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "buddenbrooks|thomas mann|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "des teufels general|carl zuckmayer|de|audible": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "des teufels general|carl zuckmayer|de|storytel": {
   "result": "review",
-  "score": 0.581,
-  "ts": "2026-11-23"
+  "score": 0.5921052631578948,
+  "ts": "2026-11-28"
  },
  "des teufels general|carl zuckmayer|de|bookbeat": {
   "result": "found",
   "score": 0.952,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "corpus delicti|juli zeh|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "corpus delicti|juli zeh|de|storytel": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.6749999999999999,
+  "ts": "2026-11-28"
  },
  "corpus delicti|juli zeh|de|bookbeat": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.6749999999999999,
+  "ts": "2026-11-28"
  },
  "lied der weite|kent haruf|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "lied der weite|kent haruf|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "lied der weite|kent haruf|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "bella ciao|raffaella romagnolo|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.75
  },
  "bella ciao|raffaella romagnolo|de|storytel": {
   "result": "review",
   "score": 0.75,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "bella ciao|raffaella romagnolo|de|bookbeat": {
   "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "der letzte tag eines verurteilten|victor hugo|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "der letzte tag eines verurteilten|victor hugo|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der letzte tag eines verurteilten|victor hugo|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "drei geschichten|gustave flaubert|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "drei geschichten|gustave flaubert|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "drei geschichten|gustave flaubert|de|bookbeat": {
-  "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "attentat|amelie nothomb|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.75
  },
  "attentat|amelie nothomb|de|storytel": {
   "result": "review",
-  "score": 0.75,
-  "ts": "2026-11-23"
+  "score": 0.6749999999999999,
+  "ts": "2026-11-28"
  },
  "attentat|amelie nothomb|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "mit staunen und zittern|amelie nothomb|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "mit staunen und zittern|amelie nothomb|de|storytel": {
   "result": "review",
   "score": 0.552,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "mit staunen und zittern|amelie nothomb|de|bookbeat": {
   "result": "review",
   "score": 0.552,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die reinheit des morders|amelie nothomb|de|audible": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die reinheit des morders|amelie nothomb|de|storytel": {
   "result": "review",
-  "score": 0.635,
-  "ts": "2026-11-23"
+  "score": 0.6,
+  "ts": "2026-11-28"
  },
  "die reinheit des morders|amelie nothomb|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die schonen und verdammten|f scott fitzgerald|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "die schonen und verdammten|f scott fitzgerald|de|storytel": {
   "result": "review",
-  "score": 0.444,
-  "ts": "2026-11-23"
+  "score": 0.38076923076923075,
+  "ts": "2026-11-28"
  },
  "die schonen und verdammten|f scott fitzgerald|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "ilias odyssee|homer|de|audible": {
   "result": "found",
-  "score": 0.877,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "ilias odyssee|homer|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "ilias odyssee|homer|de|bookbeat": {
   "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die nachtwachen des bonaventura|august von klingemann|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "die nachtwachen des bonaventura|august von klingemann|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die nachtwachen des bonaventura|august von klingemann|de|bookbeat": {
   "result": "found",
   "score": 0.952,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "sturmhohe|emily bronte|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "sturmhohe|emily bronte|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "sturmhohe|emily bronte|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "crescent city|sarah j maas|de|audible": {
   "result": "review",
-  "score": 0.52,
-  "ts": "2026-11-23"
+  "score": 0.525,
+  "ts": "2026-11-28"
  },
  "crescent city|sarah j maas|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "crescent city|sarah j maas|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wiccacreed zeichen omen|marah woolf|de|audible": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "wiccacreed zeichen omen|marah woolf|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "wiccacreed zeichen omen|marah woolf|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "bekenntnisse des hochstaplers felix krull|thomas mann|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "bekenntnisse des hochstaplers felix krull|thomas mann|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "bekenntnisse des hochstaplers felix krull|thomas mann|de|bookbeat": {
   "result": "found",
-  "score": 0.972,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das kind|sebastian fitzek|de|audible": {
-  "result": "review",
-  "score": 0.293,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das kind|sebastian fitzek|de|storytel": {
   "result": "review",
   "score": 0.75,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "das kind|sebastian fitzek|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "the village library demon hunting society|c m waggoner|en|audible": {
-  "result": "review",
-  "score": 0.41,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the village library demon hunting society|c m waggoner|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the village library demon hunting society|c m waggoner|en|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "der erwahlte|thomas mann|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.75
  },
  "der erwahlte|thomas mann|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der erwahlte|thomas mann|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "sea of tranquility|emily st john mandel|en|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "sea of tranquility|emily st john mandel|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "sea of tranquility|emily st john mandel|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die chemie des verbrechens die fahrte|sabine weiss|de|audible": {
   "result": "review",
-  "score": 0.58,
-  "ts": "2026-11-23"
+  "score": 0.5621621621621622,
+  "ts": "2026-11-28"
  },
  "die chemie des verbrechens die fahrte|sabine weiss|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die chemie des verbrechens die fahrte|sabine weiss|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the subtle art of not giving a f ck|mark manson|en|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "the subtle art of not giving a f ck|mark manson|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the subtle art of not giving a f ck|mark manson|en|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wenn der frost dein herz beruhrt|brittainy cherry|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "wenn der frost dein herz beruhrt|brittainy cherry|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wenn der frost dein herz beruhrt|brittainy cherry|de|bookbeat": {
   "result": "found",
-  "score": 0.965,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "hold me now|julie chapel|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.59
  },
  "hold me now|julie chapel|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "hold me now|julie chapel|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "small town kisses|christiane bossel|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.24705882352941175
  },
  "small town kisses|christiane bossel|de|storytel": {
   "result": "review",
   "score": 0.552,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "small town kisses|christiane bossel|de|bookbeat": {
   "result": "review",
-  "score": 0.109,
-  "ts": "2026-11-23"
+  "score": 0.0818181818181818,
+  "ts": "2026-11-28"
  },
  "inifinity falling mess me up|sarah sprinz|de|audible": {
   "result": "review",
   "score": 0.354,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "inifinity falling mess me up|sarah sprinz|de|storytel": {
-  "result": "found",
-  "score": 0.836,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.7428571428571428,
+  "ts": "2026-11-28"
  },
  "inifinity falling mess me up|sarah sprinz|de|bookbeat": {
-  "result": "found",
-  "score": 0.8,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.7428571428571428,
+  "ts": "2026-11-28"
  },
  "wie die luft zum atmen|brittainy cherry|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "wie die luft zum atmen|brittainy cherry|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wie die luft zum atmen|brittainy cherry|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "more than words|mia sheridan||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "more than words|mia sheridan||storytel": {
-  "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "more than words|mia sheridan||bookbeat": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "der herr der ringe|j r r tolkien|de|audible": {
-  "result": "review",
-  "score": 0.519,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der herr der ringe|j r r tolkien|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der herr der ringe|j r r tolkien|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "forever free san teresa university|kara atkin||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "forever free san teresa university|kara atkin||storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "forever free san teresa university|kara atkin||bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "bet on you|morgane moncomble||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "review",
+  "ts": "2026-11-28",
+  "score": 0.59
  },
  "bet on you|morgane moncomble||storytel": {
   "result": "review",
   "score": 0.75,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "bet on you|morgane moncomble||bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "like snow we fall|ayla dade||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "like snow we fall|ayla dade||storytel": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "like snow we fall|ayla dade||bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "dont love me|lena kiefer|de|audible": {
   "result": "found",
-  "score": 0.901,
-  "ts": "2026-11-23"
+  "score": 0.9538461538461539,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "dont love me|lena kiefer|de|storytel": {
   "result": "found",
-  "score": 0.976,
-  "ts": "2026-11-23"
+  "score": 0.9538461538461539,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "dont love me|lena kiefer|de|bookbeat": {
   "result": "found",
-  "score": 0.897,
-  "ts": "2026-11-23"
+  "score": 0.9538461538461539,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "bis zum hellsten morgen|brittainy cherry|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "bis zum hellsten morgen|brittainy cherry|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "bis zum hellsten morgen|brittainy cherry|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wir sind das feuer|malou bichon|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "wir sind das feuer|malou bichon|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wir sind das feuer|malou bichon|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "drive me crazy|carly robyn|en|audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "drive me crazy|carly robyn|en|storytel": {
   "result": "review",
   "score": 0.75,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "drive me crazy|carly robyn|en|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "passagier 23|sebastian fitzek|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "passagier 23|sebastian fitzek|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "passagier 23|sebastian fitzek|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "mit kalter prazision|michael tsokos|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "mit kalter prazision|michael tsokos|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "mit kalter prazision|michael tsokos|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "mimik|sebastian fitzek|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "mimik|sebastian fitzek|de|storytel": {
-  "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 0.825,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "mimik|sebastian fitzek|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "schwesterherz|ohlsson|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "schwesterherz|ohlsson|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "schwesterherz|ohlsson|de|bookbeat": {
-  "result": "review",
-  "score": 0.75,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "sleeping beauties|stephen king|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "sleeping beauties|stephen king|de|storytel": {
-  "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "sleeping beauties|stephen king|de|bookbeat": {
-  "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "revival|stephen king|de|audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "revival|stephen king|de|storytel": {
-  "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "revival|stephen king|de|bookbeat": {
-  "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wenn kinder toten|harbort|de|audible": {
-  "result": "review",
-  "score": 0.494,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "wenn kinder toten|harbort|de|storytel": {
   "result": "review",
-  "score": 0.54,
-  "ts": "2026-11-23"
+  "score": 0.49615384615384606,
+  "ts": "2026-11-28"
  },
  "wenn kinder toten|harbort|de|bookbeat": {
   "result": "found",
   "score": 0.952,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "dunkler see der angst|carayon|de|audible": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "dunkler see der angst|carayon|de|storytel": {
   "result": "review",
-  "score": 0.333,
-  "ts": "2026-11-23"
+  "score": 0.261340206185567,
+  "ts": "2026-11-28"
  },
  "dunkler see der angst|carayon|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "bridge kingdom der schwur der spionin|danielle l jensen|de|audible": {
   "result": "review",
-  "score": 0.293,
-  "ts": "2026-11-23"
+  "score": 0.7567567567567567,
+  "ts": "2026-11-28"
  },
  "bridge kingdom der schwur der spionin|danielle l jensen|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "bridge kingdom der schwur der spionin|danielle l jensen|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "cards of love die magie des todes|nina tramountani|de|audible": {
   "result": "review",
-  "score": 0.763,
-  "ts": "2026-11-23"
+  "score": 0.7454545454545455,
+  "ts": "2026-11-28"
  },
  "cards of love die magie des todes|nina tramountani|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9657142857142857,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "cards of love die magie des todes|nina tramountani|de|bookbeat": {
-  "result": "found",
+  "result": "error",
   "score": 0.952,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "msg": "BookBeat could not be checked."
  },
  "a dark and hollow star|ashley shuttleworth||audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a dark and hollow star|ashley shuttleworth||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a dark and hollow star|ashley shuttleworth||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "fighting fate|j c dorne||audible": {
-  "result": "none",
-  "ts": "2026-11-23"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "fighting fate|j c dorne||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "fighting fate|j c dorne||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "heart of fire|l h wild a m payne||audible": {
   "result": "review",
-  "score": 0.627,
-  "ts": "2026-11-23"
+  "score": 0.552,
+  "ts": "2026-11-28"
  },
  "heart of fire|l h wild a m payne||storytel": {
   "result": "review",
   "score": 0.75,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "heart of fire|l h wild a m payne||bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "kiss of thunder|l h wild a m payne||audible": {
   "result": "review",
-  "score": 0.352,
-  "ts": "2026-11-23"
+  "score": 0.22999999999999998,
+  "ts": "2026-11-28"
  },
  "kiss of thunder|l h wild a m payne||storytel": {
   "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "score": 0.7200000000000001,
+  "ts": "2026-11-28"
  },
  "kiss of thunder|l h wild a m payne||bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "das neunte haus|leigh bardugo|de|audible": {
-  "result": "review",
-  "score": 0.397,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das neunte haus|leigh bardugo|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das neunte haus|leigh bardugo|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "court of sun|lexi ryan||audible": {
-  "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "court of sun|lexi ryan||storytel": {
   "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "court of sun|lexi ryan||bookbeat": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "we conquer the dark|scott||audible": {
-  "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "we conquer the dark|scott||storytel": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "we conquer the dark|scott||bookbeat": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "der sturm|william shakespeare|de|audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "der sturm|william shakespeare|de|storytel": {
   "result": "review",
   "score": 0.75,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "der sturm|william shakespeare|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "tonio kroger mario und der zauberer|thomas mann|de|audible": {
   "result": "review",
-  "score": 0.788,
-  "ts": "2026-11-23"
+  "score": 0.532,
+  "ts": "2026-11-28"
  },
  "tonio kroger mario und der zauberer|thomas mann|de|storytel": {
   "result": "found",
-  "score": 0.863,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "tonio kroger mario und der zauberer|thomas mann|de|bookbeat": {
   "result": "found",
   "score": 0.952,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die nashorner|eugene ionesco|de|audible": {
   "result": "review",
-  "score": 0.627,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "die nashorner|eugene ionesco|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "die nashorner|eugene ionesco|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "die letzten tage der menschheit|karl kraus|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die letzten tage der menschheit|karl kraus|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die letzten tage der menschheit|karl kraus|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das drama des begabten kindes|alice miller|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das drama des begabten kindes|alice miller|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "das drama des begabten kindes|alice miller|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "mythen des alltags|roland barthes|de|audible": {
   "result": "review",
-  "score": 0.275,
-  "ts": "2026-11-23"
+  "score": 0.32499999999999996,
+  "ts": "2026-11-28"
  },
  "mythen des alltags|roland barthes|de|storytel": {
   "result": "review",
-  "score": 0.445,
-  "ts": "2026-11-23"
+  "score": 0.55,
+  "ts": "2026-11-28"
  },
  "mythen des alltags|roland barthes|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "anna karenina|leo tolstoi|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "anna karenina|leo tolstoi|de|storytel": {
-  "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "anna karenina|leo tolstoi|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "eine geschichte aus zwei stadten|charles dickens|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "eine geschichte aus zwei stadten|charles dickens|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "eine geschichte aus zwei stadten|charles dickens|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der merkwurdige fall von dr jekyll und mr hyde|robert louis stevenson|de|audible": {
   "result": "review",
   "score": 0.783,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "der merkwurdige fall von dr jekyll und mr hyde|robert louis stevenson|de|storytel": {
   "result": "found",
-  "score": 0.858,
-  "ts": "2026-11-23"
+  "score": 0.8434782608695651,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der merkwurdige fall von dr jekyll und mr hyde|robert louis stevenson|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "der prozess|franz kafka|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der prozess|franz kafka|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der prozess|franz kafka|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "frankenstein oder der moderne prometheus|mary shelley|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "frankenstein oder der moderne prometheus|mary shelley|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "frankenstein oder der moderne prometheus|mary shelley|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "dracula|bram stoker|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "dracula|bram stoker|de|storytel": {
-  "result": "review",
-  "score": 0.59,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "dracula|bram stoker|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "zur verteidigung der demokratie|thomas mann|de|audible": {
   "result": "review",
-  "score": 0.745,
-  "ts": "2026-11-23"
+  "score": 0.22741935483870968,
+  "ts": "2026-11-28"
  },
  "zur verteidigung der demokratie|thomas mann|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "zur verteidigung der demokratie|thomas mann|de|bookbeat": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.22741935483870968,
+  "ts": "2026-11-28"
  },
  "madly deeply|alan rickman|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "madly deeply|alan rickman|en|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "madly deeply|alan rickman|en|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "farm der tiere|george orwell|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "farm der tiere|george orwell|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "farm der tiere|george orwell|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "mission erde die welt ist es wert um sie zu kampfen|lehmann|de|audible": {
   "result": "review",
   "score": 0.208,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "mission erde die welt ist es wert um sie zu kampfen|lehmann|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "mission erde die welt ist es wert um sie zu kampfen|lehmann|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die elixiere des teufels|e t a hoffmann|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die elixiere des teufels|e t a hoffmann|de|storytel": {
   "result": "found",
-  "score": 0.965,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die elixiere des teufels|e t a hoffmann|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "nussknacker und mausekonig|e t a hoffmann|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "nussknacker und mausekonig|e t a hoffmann|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "nussknacker und mausekonig|e t a hoffmann|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "maria magdalena|friedrich hebbel|de|audible": {
   "result": "review",
   "score": 0.675,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "maria magdalena|friedrich hebbel|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "maria magdalena|friedrich hebbel|de|bookbeat": {
   "result": "review",
-  "score": 0.75,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "faust der tragodie erster teil|johann wolfgang von goethe|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "faust der tragodie erster teil|johann wolfgang von goethe|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "faust der tragodie erster teil|johann wolfgang von goethe|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "elektra|hugo von hofmannsthal|de|audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "elektra|hugo von hofmannsthal|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "elektra|hugo von hofmannsthal|de|bookbeat": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "lyrische dramen|hugo von hofmannsthal|de|audible": {
   "result": "review",
   "score": 0.303,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "lyrische dramen|hugo von hofmannsthal|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "lyrische dramen|hugo von hofmannsthal|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "masse mensch|ernst toller|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "masse mensch|ernst toller|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "masse mensch|ernst toller|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die leiden des jungen werthers|johann wolfgang von goethe|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die leiden des jungen werthers|johann wolfgang von goethe|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "die leiden des jungen werthers|johann wolfgang von goethe|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "cleopatra|daniel casper von lohenstein|de|audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "cleopatra|daniel casper von lohenstein|de|storytel": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "cleopatra|daniel casper von lohenstein|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "penthesilea ein trauerspiel|heinrich von kleist|de|audible": {
   "result": "review",
-  "score": 0.672,
-  "ts": "2026-11-23"
+  "score": 0.6444444444444445,
+  "ts": "2026-11-28"
  },
  "penthesilea ein trauerspiel|heinrich von kleist|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "penthesilea ein trauerspiel|heinrich von kleist|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "lulu|frank wedekind|de|audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "lulu|frank wedekind|de|storytel": {
   "result": "review",
-  "score": 0.75,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "lulu|frank wedekind|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "die kindermorderin|heinrich leopold wagner|de|audible": {
   "result": "review",
   "score": 0.261,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "die kindermorderin|heinrich leopold wagner|de|storytel": {
   "result": "review",
-  "score": 0.699,
-  "ts": "2026-11-23"
+  "score": 0.6833333333333333,
+  "ts": "2026-11-28"
  },
  "die kindermorderin|heinrich leopold wagner|de|bookbeat": {
   "result": "review",
-  "score": 0.756,
-  "ts": "2026-11-23"
+  "score": 0.6833333333333333,
+  "ts": "2026-11-28"
  },
  "woyzeck|georg buchner|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "woyzeck|georg buchner|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "woyzeck|georg buchner|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der sohn|walter hasenclever|de|audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "der sohn|walter hasenclever|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "der sohn|walter hasenclever|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "nathan der weise|gotthold ephraim lessing|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "nathan der weise|gotthold ephraim lessing|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "nathan der weise|gotthold ephraim lessing|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "emilia galotti|gotthold ephraim lessing|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "emilia galotti|gotthold ephraim lessing|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "emilia galotti|gotthold ephraim lessing|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "reigen|arthur schnitzler|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "reigen|arthur schnitzler|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "reigen|arthur schnitzler|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der kirschgarten|anton tschechow|de|audible": {
-  "result": "review",
-  "score": 0.321,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der kirschgarten|anton tschechow|de|storytel": {
-  "result": "review",
-  "score": 0.775,
-  "ts": "2026-11-23"
+  "result": "found",
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der kirschgarten|anton tschechow|de|bookbeat": {
   "result": "found",
-  "score": 0.963,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "stine|theodor fontane|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "stine|theodor fontane|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "stine|theodor fontane|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der geisterseher|friedrich schiller|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der geisterseher|friedrich schiller|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der geisterseher|friedrich schiller|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "maria stuart|friedrich schiller|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "maria stuart|friedrich schiller|de|storytel": {
-  "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "maria stuart|friedrich schiller|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "macbeth|william shakespeare|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "macbeth|william shakespeare|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "macbeth|william shakespeare|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "viel larm um nichts|william shakespeare|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "viel larm um nichts|william shakespeare|de|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "viel larm um nichts|william shakespeare|de|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "alexanderroman|lambrecht|de|audible": {
   "result": "review",
   "score": 0.545,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "alexanderroman|lambrecht|de|storytel": {
   "result": "review",
-  "score": 0.501,
-  "ts": "2026-11-23"
+  "score": 0.44999999999999996,
+  "ts": "2026-11-28"
  },
  "alexanderroman|lambrecht|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "tristan band 2|gottfried von strassburg|de|audible": {
   "result": "review",
   "score": 0.487,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "tristan band 2|gottfried von strassburg|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.36818181818181817,
+  "ts": "2026-11-28"
  },
  "tristan band 2|gottfried von strassburg|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "der arme heinrich|hartmann von aue|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der arme heinrich|hartmann von aue|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "der arme heinrich|hartmann von aue|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "das herzmaere und andere verserzahlungen|konrad von wurzburg|de|audible": {
   "result": "review",
   "score": 0.311,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "das herzmaere und andere verserzahlungen|konrad von wurzburg|de|storytel": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "das herzmaere und andere verserzahlungen|konrad von wurzburg|de|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "the way i used to be|amber smith||audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the way i used to be|amber smith||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the way i used to be|amber smith||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a nervous breakdown|anton chekhov||audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a nervous breakdown|anton chekhov||storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "a nervous breakdown|anton chekhov||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "kleine grosse schritte|jodi picoult|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "kleine grosse schritte|jodi picoult|de|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "kleine grosse schritte|jodi picoult|de|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-23"
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "ich bin die nacht|ethan cross|de|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "ich bin die nacht|ethan cross|de|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "ich bin die nacht|ethan cross|de|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "gone girl|gillian flynn||audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "gone girl|gillian flynn||storytel": {
   "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-23"
+  "score": 0.9249999999999999,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "gone girl|gillian flynn||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 0.9249999999999999,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "more days at the morisaki bookshop|satoshi yagisawa|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "more days at the morisaki bookshop|satoshi yagisawa|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "more days at the morisaki bookshop|satoshi yagisawa|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the wizard of oz|l frank baum|en|audible": {
   "result": "found",
-  "score": 0.877,
-  "ts": "2026-11-23"
+  "score": 0.9520000000000001,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the wizard of oz|l frank baum|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the wizard of oz|l frank baum|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the great gatsby and other works|f scott fitzgerald|en|audible": {
   "result": "review",
   "score": 0.725,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "the great gatsby and other works|f scott fitzgerald|en|storytel": {
-  "result": "found",
-  "score": 0.8,
-  "ts": "2026-11-23"
+  "result": "review",
+  "score": 0.7000000000000001,
+  "ts": "2026-11-28"
  },
  "the great gatsby and other works|f scott fitzgerald|en|bookbeat": {
   "result": "none",
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "yes we can|thomas||audible": {
   "result": "review",
-  "score": 0.675,
-  "ts": "2026-11-23"
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "yes we can|thomas||storytel": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "yes we can|thomas||bookbeat": {
   "result": "review",
   "score": 0.59,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "emily wilde s encyclopaedia of faeries|heather fawcett|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "emily wilde s encyclopaedia of faeries|heather fawcett|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "emily wilde s encyclopaedia of faeries|heather fawcett|en|bookbeat": {
   "result": "review",
   "score": 0.625,
-  "ts": "2026-11-23"
+  "ts": "2026-11-28"
  },
  "these violent delights|chloe gong|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "these violent delights|chloe gong|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-23"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "these violent delights|chloe gong|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the healing season of pottery|yeon somin|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the healing season of pottery|yeon somin|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the healing season of pottery|yeon somin|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "how women decide|therese huston|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "how women decide|therese huston|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "how women decide|therese huston|en|bookbeat": {
   "result": "found",
   "score": 0.952,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28"
  },
  "divine rivals|rebecca ross||audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "divine rivals|rebecca ross||storytel": {
-  "result": "found",
-  "score": 1.0,
-  "ts": "2026-11-24"
+  "result": "review",
+  "score": 0.59,
+  "ts": "2026-11-28"
  },
  "divine rivals|rebecca ross||bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 0.9249999999999999,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "romeo and juliet|william shakespeare|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "romeo and juliet|william shakespeare|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "romeo and juliet|william shakespeare|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "as you like it|william shakespeare|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "as you like it|william shakespeare|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "as you like it|william shakespeare|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "much ado about nothing|william shakespeare|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "much ado about nothing|william shakespeare|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "much ado about nothing|william shakespeare|en|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "hamlet|william shakespeare|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "hamlet|william shakespeare|en|storytel": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "hamlet|william shakespeare|en|bookbeat": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "graveyard shift|m l rio|en|audible": {
   "result": "found",
-  "score": 0.925,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "graveyard shift|m l rio|en|storytel": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "result": "review",
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "graveyard shift|m l rio|en|bookbeat": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-24"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "the graveyard book|neil gaiman|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "the graveyard book|neil gaiman|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the graveyard book|neil gaiman|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "asking for it|louise o neill|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "asking for it|louise o neill|en|storytel": {
   "result": "review",
-  "score": 0.702,
-  "ts": "2026-11-24"
+  "score": 0.75,
+  "ts": "2026-11-28"
  },
  "asking for it|louise o neill|en|bookbeat": {
-  "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "result": "review",
+  "score": 0.7020000000000001,
+  "ts": "2026-11-28"
  },
  "our wives under the sea|julia armfield|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "our wives under the sea|julia armfield|en|storytel": {
   "result": "found",
   "score": 1.0,
-  "ts": "2026-11-24"
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "our wives under the sea|julia armfield|en|bookbeat": {
   "result": "found",
-  "score": 0.952,
-  "ts": "2026-11-24"
+  "score": 1.0,
+  "ts": "2026-11-28",
+  "misses": 0
  },
  "the joy of small things|parkinson|en|audible": {
-  "result": "none",
-  "ts": "2026-11-24"
+  "result": "found",
+  "ts": "2026-11-28",
+  "score": 1.0,
+  "misses": 0
  },
  "the joy of small things|parkinson|en|storytel": {
   "result": "review",
-  "score": 0.698,
-  "ts": "2026-11-24"
+  "score": 0.6978260869565218,
+  "ts": "2026-11-28"
  },
  "the joy of small things|parkinson|en|bookbeat": {
   "result": "review",
-  "score": 0.558,
-  "ts": "2026-11-24"
+  "score": 0.5597826086956521,
+  "ts": "2026-11-28"
  }
 }

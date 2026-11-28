@@ -1,0 +1,3 @@
+HTTP 403
+
+{"error":"Origin not allowed."}

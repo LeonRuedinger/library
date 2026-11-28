@@ -72,9 +72,6 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Install Chromium
-        run: python -m playwright install --with-deps chromium
-
       - name: Run audiobook scraper
         run: python audiolink.py books.csv
 
@@ -90,7 +87,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add books_linked.csv books_linked.csv.state.json
+          git add books_linked.csv books_linked.csv.state.json availability_history.csv
 
           if git diff --cached --quiet; then
             echo "No scraper changes to save."

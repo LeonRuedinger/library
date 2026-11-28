@@ -1,4 +1,3 @@
-
 name: Refresh audiobook links for one book
 
 on:
@@ -32,9 +31,7 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          python -m playwright install --with-deps chromium
+        run: pip install -r requirements.txt
 
       - name: Resolve book ID and refresh audiobook links
         env:
@@ -70,22 +67,27 @@ jobs:
               "--out", "books_linked.csv",
               "--exact-title", title,
               "--exact-author", author,
-              "--overwrite",
-              "--retry"
+              "--overwrite"
           ], check=True)
           PY
 
       - name: Save scraper results
+        env:
+          BOOK_ID: ${{ inputs.book_id }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add books_linked.csv books_linked.csv.state.json
 
+          if [ -f availability_history.csv ]; then
+            git add availability_history.csv
+          fi
+
           if git diff --cached --quiet; then
             echo "No scraper changes to save."
           else
-            git commit -m "Refresh audiobook links for ${{ inputs.book_id }}"
+            git commit -m "Refresh audiobook links for $BOOK_ID"
             git push
           fi
 
