@@ -188,7 +188,11 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
                   THEN book_availability.status ELSE excluded.status END,
          note = CASE WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
                 THEN book_availability.note ELSE excluded.note END,
-         lookup_state_json = excluded.lookup_state_json`
+         lookup_state_json = CASE
+           WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
+                AND json_valid(book_availability.lookup_state_json)
+                AND json_extract(book_availability.lookup_state_json, '$.status') = 'found'
+           THEN book_availability.lookup_state_json ELSE excluded.lookup_state_json END`
     ).bind(provider, url, status, url ? result.note ?? null : null,
       JSON.stringify({ ...result, ts: attemptedAt }), bookId, attemptedAt);
   });
@@ -200,10 +204,59 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
   return updates;
 }
 
+async function lookupFirstPublication(book) {
+  if (!book.author) return null;
+  const url = new URL("https://openlibrary.org/search.json");
+  url.search = new URLSearchParams({
+    title: book.title, author: book.author, limit: "5", fields: "title,author_name,first_publish_year",
+  });
+  try {
+    const response = await fetch(url.href, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    const { docs } = await response.json();
+    const expected = bookKey(book.title, book.author);
+    const match = (docs ?? []).find(work => Number.isInteger(work.first_publish_year) &&
+      work.first_publish_year >= 1 && work.first_publish_year <= new Date().getUTCFullYear() &&
+      work.author_name?.some(author => bookKey(work.title, author) === expected));
+    return match?.first_publish_year ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function readFirstPublication(db, id) {
+  try {
+    return await db.prepare("SELECT first_published_year FROM book_publication WHERE book_id = ?")
+      .bind(id).first("first_published_year");
+  } catch (error) {
+    if (/no such table: book_publication/i.test(error.message)) return undefined;
+    throw error;
+  }
+}
+
+async function newPublicationYear(db, book) {
+  const current = await readFirstPublication(db, book.id);
+  // An empty row is eligible for enrichment once the optional table has been applied.
+  return current === null ? lookupFirstPublication(book) : null;
+}
+
+function publicationStatement(db, book, year) {
+  return db.prepare(
+    `INSERT INTO book_publication (book_id, first_published_year)
+     SELECT id, ? FROM books WHERE id = ?
+     ON CONFLICT (book_id) DO NOTHING`
+  ).bind(year, book.id);
+}
+
 async function refreshAvailability(db, book) {
   const attemptedAt = new Date().toISOString();
-  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
-  await db.batch(availabilityStatements(db, book.id, results, attemptedAt));
+  const [results, year] = await Promise.all([
+    lookupAvailability(book.title, book.author, book.lang.toLowerCase()),
+    newPublicationYear(db, book),
+  ]);
+  const statements = availabilityStatements(db, book.id, results, attemptedAt);
+  if (year) statements.unshift(publicationStatement(db, book, year));
+  await db.batch(statements);
 }
 
 function scheduleAvailability(ctx, db, book) {
@@ -524,7 +577,13 @@ export default {
         const batch = await db.batch(statements);
         if (!batch[0].results.length) return json({ error: "Book already exists." }, 409);
         const book = (reuse ? batch.at(-1) : batch[0]).results[0];
-        if (!reuse) scheduleAvailability(ctx, db, book);
+        if (!reuse) {
+          scheduleAvailability(ctx, db, book);
+        } else {
+          ctx.waitUntil(newPublicationYear(db, book).then(year => {
+            if (year) return publicationStatement(db, book, year).run();
+          }).catch(error => console.error("Could not save first publication year", book.id, error.message)));
+        }
         return json({ book }, 201);
       }
 
@@ -563,7 +622,11 @@ export default {
           ).bind(id),
         ]);
         if (!book) return json({ error: "Book not found." }, 404);
-        return json({ book, availability: availability.map(detailAvailability) });
+        const firstPublishedYear = await readFirstPublication(env.CATALOGUE_DB, id);
+        return json({
+          book: { ...book, first_published_year: firstPublishedYear ?? null },
+          availability: availability.map(detailAvailability),
+        });
       }
 
       const archived = url.searchParams.get("archived") ?? "0";

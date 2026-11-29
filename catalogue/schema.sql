@@ -34,3 +34,8 @@ CREATE TABLE IF NOT EXISTS book_covers (
     book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
     jpeg TEXT NOT NULL CHECK (length(jpeg) <= 699052)
 );
+
+CREATE TABLE IF NOT EXISTS book_publication (
+    book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    first_published_year INTEGER NOT NULL
+);

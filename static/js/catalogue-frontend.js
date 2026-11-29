@@ -1,12 +1,15 @@
 (() => {
-  const { worker, tokenKey, strings, searchLinks, covers } = window.catalogueConfig;
+  const { worker, tokenKey, strings, searchLinks, covers, unifiedShelf } = window.catalogueConfig;
   const root = new URL("../../", document.currentScript.src);
   const coverIds = new Set(covers);
   const providers = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" };
   const idPattern = /^[a-z0-9][a-z0-9-]{2,23}$/;
   const status = document.getElementById("catalogue-status");
   const marker = document.getElementById("catalogue-book");
-  const archive = Boolean(document.getElementById("library-link"));
+  const legacyArchive = Boolean(document.getElementById("library-link"));
+  const shelfTabs = document.querySelectorAll("[data-shelf]");
+  const shelfTile = document.getElementById("open-book-form");
+  let archive = legacyArchive;
   const lang = document.documentElement.lang;
   const messages = lang === "de"
     ? { error: "Der Katalog konnte nicht geladen werden.", retry: "Erneut versuchen",
@@ -15,6 +18,39 @@
         pending: "Audiobook lookup is pending.", incomplete: "Some providers could not be checked.", empty: "No books found." };
 
   let loadVersion = 0;
+
+  function shelfUrl(archived) {
+    return new URL(archived ? (unifiedShelf ? "./?archived=1" : "archived.html") : "./", root);
+  }
+
+  function selectShelf() {
+    archive = new URL(location.href).searchParams.get("archived") === "1";
+    shelfTile.hidden = archive;
+    for (const tab of shelfTabs) {
+      if ((tab.dataset.shelf === "archive") === archive) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    }
+  }
+
+  if (shelfTabs.length) {
+    if (location.pathname.endsWith("/archived.html")) history.replaceState(null, "", shelfUrl(true));
+    selectShelf();
+    for (const tab of shelfTabs) {
+      tab.addEventListener("click", event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const next = tab.dataset.shelf === "archive";
+        if (next === archive) return;
+        history.pushState(null, "", shelfUrl(next));
+        selectShelf();
+        load();
+      });
+    }
+    addEventListener("popstate", () => {
+      selectShelf();
+      load();
+    });
+  }
 
   function isLookingUp(book) {
     return book.lookup_state === "pending" && !book.checked_at;
@@ -164,7 +200,7 @@
         const updated = await request(`/catalogue/${book.id}`, token, "PATCH", { archived: !archived });
         if (!updated) return;
         if (marker) {
-          location.replace(new URL(archived ? "./" : "archived.html", root));
+          location.replace(shelfUrl(!archived));
         } else {
           await load();
         }
@@ -217,6 +253,32 @@
     filter();
   }
 
+  function listenPlan(state, plan) {
+    const paths = {
+      included: "M5.5 10l3 3 6-6",
+      purchase: "M4 7h12l1 10H3L4 7zm3 1V5a3 3 0 0 1 6 0v3",
+      unavailable: "M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15zM5 15 15 5",
+      unknown: "M7 7a3 3 0 1 1 4 2.8c-.6.4-1 .9-1 2.2m0 3h.01",
+    };
+    const indicator = element("span", `listen-plan ${state}`);
+    if (plan) indicator.dataset.plan = plan;
+    indicator.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("width", "15");
+    svg.setAttribute("height", "15");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.55");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", paths[state]);
+    svg.append(path);
+    indicator.append(svg);
+    return indicator;
+  }
+
   function listening(availability, title) {
     const section = element("div");
     const buttons = element("div", "btns");
@@ -225,28 +287,35 @@
     for (const [key, name] of Object.entries(providers)) {
       const entry = availability.find(item => item.provider === key);
       const href = httpsLink(entry?.url);
-      const missing = ["none", "unavailable"].includes(entry?.status);
-      if (!href && missing) {
-        buttons.append(element("div", "btn off", strings.none_on.replace("{s}", name)));
-        continue;
-      }
-      const fallback = searchLinks[key]?.replace("{q}", encodeURIComponent(title));
-      if (!href && !fallback) continue;
+      const missing = !href && ["none", "unavailable"].includes(entry?.status);
+      const fallback = !missing && searchLinks[key]?.replace("{q}", encodeURIComponent(title));
+      const actionable = href || fallback;
       linked ||= Boolean(href);
-      const link = element("a", href ? "btn book-listen-link" : "btn ghost book-listen-link");
-      link.href = href || fallback;
+      const row = element(actionable ? "a" : "div", "book-listen-link");
+      if (actionable) row.href = actionable;
+      if (missing) row.classList.add("is-unavailable");
       const icon = element("img", "book-listen-provider");
       icon.src = new URL(`static/images/${key}.svg`, root);
       icon.alt = "";
       const label = element("span", "lbl");
-      label.append(element("span", "", strings[href ? "listen_on" : "search_on"].replace("{s}", name)));
-      const plan = entry?.status === "purchase" ? "buy" : entry?.status;
-      const note = href ? [strings[`st_${plan}`], entry.note].filter(Boolean).join(" · ") : strings.st_unchecked;
-      if (note) label.append(element("small", "", note));
-      const arrow = element("span", "arr", "→");
-      arrow.setAttribute("aria-hidden", "true");
-      link.append(icon, label, arrow);
-      buttons.append(link);
+      label.append(element("strong", "", actionable
+        ? strings[href ? "listen_on" : "search_on"].replace("{s}", name) : name));
+
+      const plan = entry?.status;
+      const included = href && ["included", "credit"].includes(plan);
+      const purchase = href && ["buy", "purchase"].includes(plan);
+      const state = included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
+      const planText = included ? (lang === "de" ? "Enthalten" : "Included")
+        : purchase ? strings.st_buy : missing ? strings.none_on.replace("{s}", name)
+        : strings.st_unchecked;
+      label.append(element("small", "", [planText, entry?.note].filter(Boolean).join(" · ")));
+      row.append(icon, label, listenPlan(state, plan));
+      if (actionable) {
+        const arrow = element("span", "listen-arrow", "→");
+        arrow.setAttribute("aria-hidden", "true");
+        row.append(arrow);
+      }
+      buttons.append(row);
     }
     if (!linked) section.append(element("div", "empty", strings.none));
     if (buttons.childElementCount) section.append(buttons);
@@ -265,20 +334,30 @@
     const hero = document.querySelector(".hero");
     const heading = hero.querySelector("h1");
     hero.querySelector(".cover")?.remove();
-    heading.parentElement.querySelectorAll(".author, .pub, .book-audiobook-metadata").forEach(node => node.remove());
+    heading.parentElement.querySelectorAll(".author, .pub, .detail-publication, .book-audiobook-metadata").forEach(node => node.remove());
     marker.replaceChildren();
     heading.textContent = book.title;
     document.title = `${book.title} · ${strings.mini}`;
     hero.prepend(cover(book));
     if (book.author) heading.parentElement.append(element("p", "author", book.author));
     if (book.publisher) heading.parentElement.append(element("p", "pub", book.publisher));
+    const publication = [];
+    if (/^[a-z]{2,3}$/i.test(book.lang)) {
+      const language = new Intl.DisplayNames([lang], { type: "language", fallback: "none" }).of(book.lang.toLowerCase());
+      if (language) publication.push(language);
+    }
+    if (book.first_published_year) {
+      publication.push(lang === "de" ? `Erstveröffentlichung ${book.first_published_year}`
+        : `First published ${book.first_published_year}`);
+    }
+    if (publication.length) heading.parentElement.append(element("p", "detail-publication", publication.join(" · ")));
+    const back = document.querySelector(".detail-back");
+    if (back) back.href = shelfUrl(Boolean(book.archived));
     const metadata = element("div", "book-audiobook-metadata barcode-book-extra-details");
     renderAudiobookMetadata(metadata, availability);
     if (metadata.childElementCount) heading.parentElement.append(metadata);
     if (book.finished) marker.append(element("span", "chip", strings.finished.replace("{d}", formatDate(book.finished))));
-    for (const paragraph of (book.description || "").split(/\r?\n+/)) {
-      if (paragraph.trim()) marker.append(element("p", "desc", paragraph.trim()));
-    }
+    const description = (book.description || "").split(/\r?\n+/).map(p => p.trim()).filter(Boolean);
     if (book.lookup_state === "pending") marker.append(lookupBadge(book));
     const actions = element("div", "admin-book-actions book-manage-row");
     const remove = element("button", "manage-delete", "Delete");
@@ -289,7 +368,7 @@
       try {
         const token = sessionStorage.getItem(tokenKey);
         if (await request(`/catalogue/${book.id}`, token, "DELETE")) {
-          location.replace(new URL(book.archived ? "archived.html" : "./", root));
+          location.replace(shelfUrl(Boolean(book.archived)));
         }
       } catch (error) {
         status.textContent = error.message;
@@ -299,6 +378,12 @@
     actions.append(archiveButton(book), remove);
     marker.append(actions, listening(availability, book.title));
     if (book.checked_at) marker.append(element("p", "foot", strings.checked.replace("{d}", formatDate(book.checked_at))));
+    if (description.length) {
+      const about = element("section", "detail-description");
+      about.append(element("h2", "", lang === "de" ? "Über das Buch" : "About the book"));
+      about.append(...description.map(text => element("p", "desc", text)));
+      marker.append(about);
+    }
     status.textContent = "";
   }
 
@@ -379,29 +464,6 @@
       submit.disabled = false;
       addButton.disabled = false;
       if (added) load();
-    }
-  });
-
-  const availabilityDialog = document.getElementById("availability-dialog");
-  document.getElementById("open-audiobook-check")?.addEventListener("click", () => {
-    availabilityDialog.showModal();
-  });
-  document.getElementById("availability-form")?.addEventListener("submit", async event => {
-    event.preventDefault();
-    const button = event.submitter;
-    const fields = new FormData(event.currentTarget);
-    const results = document.getElementById("availability-result");
-    const details = document.getElementById("availability-details");
-    details.replaceChildren();
-    button.disabled = true;
-    try {
-      await checkAudiobookAvailability({
-        title: fields.get("title").trim(),
-        author: fields.get("author").trim(),
-        language: fields.get("lang"),
-      }, results, details);
-    } finally {
-      button.disabled = false;
     }
   });
 

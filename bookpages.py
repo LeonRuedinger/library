@@ -420,6 +420,7 @@ def index_page(books, site, S, lang):
             "partials/book_form.html",
             cover_fields=render("partials/cover_fields.html", cover_preview='<div class="cover-preview"></div>', cover_search=""),
             collapsed_providers="",
+            form_intro="",
             turnstile_widget='<div id="turnstile-widget"></div>',
         ),
         availability_control=render("partials/availability_check.html"),

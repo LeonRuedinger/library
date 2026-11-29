@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,6 +22,7 @@ def build(out, worker, lang):
     site = strings["mini"]
     out.mkdir(parents=True, exist_ok=True)
     write_static(out)
+    shutil.copyfile(ROOT / "static/catalogue-theme.css", out / "static/catalogue-theme.css")
     store = IdStore(ROOT / "books_linked.ids.json")
     ids = set(store.ids.values())
     if any(not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,23}", book_id) for book_id in ids):
@@ -32,6 +34,7 @@ def build(out, worker, lang):
     )
     config = {
         "worker": worker,
+        "unifiedShelf": True,
         "tokenKey": f"library_catalogue_token:{worker}",
         "strings": strings,
         "searchLinks": DEFAULT_SEARCH,
@@ -44,6 +47,7 @@ def build(out, worker, lang):
     def write(path, title, body, scripts=("catalogue-frontend",), root="", external=()):
         path.parent.mkdir(parents=True, exist_ok=True)
         config_tag = script_tags(("catalogue-config",), root=root)
+        config_tag = f'<link rel="stylesheet" href="{root}static/catalogue-theme.css">\n' + config_tag
         path.write_text(
             page(title, body, site, lang, root=root, scripts=script_tags(scripts, root=root, external=external),
                  catalogue_config=config_tag + "\n"),
@@ -54,44 +58,65 @@ def build(out, worker, lang):
     status = f'<p id="catalogue-status" role="status">{loading}</p>'
     common = dict(site=esc(site), search=esc(strings["search"]),
                   count_template=esc(strings["count"]), count="", catalogue_status=status)
+    form = render(
+        "partials/book_form.html",
+        cover_fields=render(
+            "partials/cover_fields.html", cover_preview=render("partials/entry_lookup.html"),
+            cover_search='<button type="button" class="entry-action entry-cover-search" disabled>'
+                         'Run online cover search</button>'
+                         '<button type="button" class="entry-action entry-run-lookup" disabled>'
+                         'Run audiobook lookup</button>',
+        ), turnstile_widget="",
+        collapsed_providers='<span class="entry-provider-summary" hidden></span>',
+        form_intro='<p class="book-form-intro">Check audiobook availability here without saving a book.</p>',
+    )
+    shelf_name, archive_name, nav_label = (
+        ("Bücherregal", "Archiv", "Bücherregale") if lang == "de"
+        else ("Bookshelf", "Archive", "Bookshelves")
+    )
+    add_title, add_hint = (
+        ("Bücher hinzufügen", "Oder Hörbuchverfügbarkeit prüfen") if lang == "de"
+        else ("Add books", "Or check availability")
+    )
+    tile = (
+        '<button type="button" class="cardlink add-book-card" id="open-book-form">'
+        '<span class="add-book-icon" aria-hidden="true">+</span>'
+        f'<span class="shelf-add-title">{add_title}</span>'
+        f'<span class="shelf-add-hint">{add_hint}</span></button>'
+    )
     shelf = render(
-        "index.html", **common, cards=render("partials/add_book_card.html"),
-        book_form=render(
-            "partials/book_form.html",
-            cover_fields=render(
-                "partials/cover_fields.html", cover_preview=render("partials/entry_lookup.html"),
-                cover_search='<button type="button" class="entry-action entry-cover-search" disabled>'
-                             'Run online cover search</button>'
-                             '<button type="button" class="entry-action entry-run-lookup" disabled>'
-                             'Run audiobook lookup</button>',
-            ), turnstile_widget="",
-            collapsed_providers='<span class="entry-provider-summary" hidden></span>',
-        ),
-        availability_control=render("partials/availability_check.html")
-        + render("partials/availability_dialog.html"),
+        "catalogue/shelf.html", **common, heading=shelf_name, nav_label=nav_label,
+        navigation=f'<a href="./" data-shelf="active" aria-current="page">{shelf_name}</a>'
+                   f'<a href="?archived=1" data-shelf="archive">{archive_name}</a>',
+        cards=tile, book_form=form,
     )
-    archive = render("archive.html", **common, cards="")
-    write(
-        out / "index.html", strings["all"], shelf,
-        scripts=("config", "book-dialog", "overlay", "book-entries", "audiobook-metadata", "isbn-lookup",
-                 "barcode-scanner", "catalogue-frontend"),
-        external=(ZXING_SCRIPT,),
+    shelf_scripts = (
+        "config", "book-dialog", "overlay", "book-entries", "audiobook-metadata",
+        "isbn-lookup", "barcode-scanner", "catalogue-frontend",
     )
-    write(out / "archived.html", "Archived books", archive)
+    write(out / "index.html", strings["all"], shelf, shelf_scripts, external=(ZXING_SCRIPT,))
+    write(out / "archived.html", archive_name, shelf, shelf_scripts, external=(ZXING_SCRIPT,))
 
     def detail(root="", legacy_id=""):
         return render(
-            "book.html", site=esc(site), cover="", title="", author="", publisher="", chip="",
-            description="", manage="", listen=status,
-            checked=f'<div id="catalogue-book" data-book-id="{legacy_id}"></div>',
-            back=f'<p class="back-link-row book-back-row"><a class="back-library-link" href="{root or "./"}">← Back to library</a></p>',
+            "catalogue/book.html", site=esc(site), catalogue_status=status,
+            book_marker=f'<div id="catalogue-book" data-book-id="{legacy_id}"></div>',
+            back=f'<a class="detail-back" href="{root or "./"}">← Back to library</a>',
         )
 
     detail_scripts = ("audiobook-metadata", "catalogue-frontend")
     write(out / "book.html", strings["listen"], detail(), detail_scripts)
     for book_id in sorted(ids):
         write(out / book_id / "index.html", strings["listen"], detail("../", book_id), detail_scripts, root="../")
-    write(out / "admin.html", "Administration", render("admin.html", site=esc(site)), ("config", "admin"))
+    labels = (
+        ("Bibliothek öffnen", "Passwort", "Anmelden", "Zum Bücherregal", "Abmelden") if lang == "de"
+        else ("Unlock the library", "Library password", "Sign in", "Open bookshelf", "Sign out")
+    )
+    login = render(
+        "catalogue/login.html", site=esc(site),
+        **dict(zip(("heading", "password_label", "sign_in", "open_shelf", "sign_out"), labels)),
+    )
+    write(out / "admin.html", labels[0], login, ("config", "admin"))
     (out / ".nojekyll").touch()
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     for warning in warnings:
@@ -104,6 +129,7 @@ def main():
     parser.add_argument("--out", required=True, type=Path, help="New or empty output directory")
     parser.add_argument("--worker-url", required=True, help="Development Worker origin")
     parser.add_argument("--lang", choices=STRINGS, default="en")
+    parser.add_argument("--preview-theme", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     worker = urlsplit(args.worker_url)
     if (worker.scheme not in ("http", "https") or not worker.hostname or worker.username
