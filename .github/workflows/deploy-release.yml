@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Git branch to deploy
+        description: Git branch to deploy (use feature/dynamic-book-catalogue for the dynamic shelf)
         required: true
         default: advent-preparation
         type: string
       with_index:
-        description: Include the digital bookshelf
+        description: Include the digital bookshelf for a legacy release
         required: true
         default: false
         type: boolean
@@ -26,6 +26,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      WORKER_URL: https://library-submissions-dev.thisamail2.workers.dev
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v6
@@ -42,7 +44,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build website
+      - name: Build legacy release
+        if: inputs.ref != 'feature/dynamic-book-catalogue'
         env:
           WITH_INDEX: ${{ inputs.with_index }}
         run: |
@@ -57,10 +60,38 @@ jobs:
             --out site \
             --master-csv books.csv
 
+      - name: Build dynamic catalogue
+        if: inputs.ref == 'feature/dynamic-book-catalogue'
+        run: python -B catalogue/build_frontend.py --worker-url "$WORKER_URL" --out dynamic-site
+
+      - name: Read GitHub Pages configuration
+        if: inputs.ref == 'feature/dynamic-book-catalogue'
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Verify the Worker accepts the Pages origin
+        if: inputs.ref == 'feature/dynamic-book-catalogue'
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGES_ORIGIN"
+          status=$(curl --silent --show-error --max-time 15 --output /dev/null \
+            --dump-header "$RUNNER_TEMP/catalogue-headers" --write-out '%{http_code}' \
+            --request OPTIONS --header "Origin: $PAGES_ORIGIN" \
+            --header "Access-Control-Request-Method: POST" \
+            --header "Access-Control-Request-Headers: content-type" \
+            "$WORKER_URL/admin/login")
+          if [[ "$status" != 204 ]] || ! tr -d '\r' < "$RUNNER_TEMP/catalogue-headers" |
+              grep -Fqxi "access-control-allow-origin: $PAGES_ORIGIN"; then
+            echo "::error::The development Worker did not authorize $PAGES_ORIGIN (HTTP $status)."
+            exit 1
+          fi
+
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./site
+          path: ${{ inputs.ref == 'feature/dynamic-book-catalogue' && './dynamic-site' || './site' }}
 
       - name: Wait for artifact indexing
         run: sleep 5
