@@ -39,3 +39,20 @@ CREATE TABLE IF NOT EXISTS book_publication (
     book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
     first_published_year INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS catalogue_refresh_control (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    lease_token TEXT,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    next_run_at INTEGER NOT NULL DEFAULT 0,
+    failure_streak INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO catalogue_refresh_control (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS catalogue_refresh_books (
+    book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    last_attempt_at INTEGER NOT NULL,
+    next_check_at INTEGER NOT NULL,
+    outcomes_json TEXT NOT NULL
+);

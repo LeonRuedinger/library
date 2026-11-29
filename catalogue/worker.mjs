@@ -1,5 +1,6 @@
 import { lookupAvailability, providerCoverUrl } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
+import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
 function base64UrlEncode(bytes) {
   let binary = "";
@@ -184,9 +185,11 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
        SELECT id, ?, ?, ?, ?, ? FROM books WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)
        ON CONFLICT (book_id, provider) DO UPDATE SET
          url = COALESCE(excluded.url, book_availability.url),
-         status = CASE WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
+         status = CASE WHEN excluded.url IS NULL
+                            AND (book_availability.url IS NOT NULL OR book_availability.status = 'unavailable')
                   THEN book_availability.status ELSE excluded.status END,
-         note = CASE WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
+         note = CASE WHEN excluded.url IS NULL
+                          AND (book_availability.url IS NOT NULL OR book_availability.status = 'unavailable')
                 THEN book_availability.note ELSE excluded.note END,
          lookup_state_json = CASE
            WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
@@ -325,6 +328,62 @@ async function refreshAvailability(db, book, isbnDescription) {
   const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
   const bibliography = await bibliographyStatements(db, book, results, isbnDescription);
   await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt)]);
+}
+
+function snapshot(value) {
+  if (!value) return {};
+  try {
+    return JSON.parse(value) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function refreshScheduledBook(db, book, now) {
+  const attemptedAt = new Date(now).toISOString();
+  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+  const { results: saved } = await db.prepare(
+    "SELECT provider, url, lookup_state_json FROM book_availability WHERE book_id = ?"
+  ).bind(book.id).all();
+  const previous = snapshot(book.outcomes_json);
+  const outcomes = {};
+  const statements = availabilityStatements(db, book.id, results, attemptedAt);
+  for (const [provider, result] of Object.entries(results)) {
+    const status = result.status === "found" && !providerLink(provider, result) ? "unknown" : result.status;
+    const stored = saved.find(row => row.provider === provider);
+    const outcome = { status };
+    outcomes[provider] = outcome;
+    if (!stored?.url || status === "found") continue;
+
+    const last = previous[provider];
+    const checked = snapshot(stored.lookup_state_json);
+    const confirmedSinceMiss = checked.status === "found" && Date.parse(checked.ts) > last?.lastMissAt;
+    if (last?.url === stored.url && !confirmedSinceMiss) {
+      outcome.misses = last.misses;
+      outcome.lastMissAt = last.lastMissAt;
+      outcome.url = stored.url;
+    }
+    if (status !== "not_found") continue;
+
+    if (!outcome.lastMissAt || now - outcome.lastMissAt >= REFRESH_WEEK_MS) {
+      outcome.misses = (outcome.misses ?? 0) + 1;
+      outcome.lastMissAt = now;
+    }
+    outcome.url = stored.url;
+    if (outcome.misses < 3) continue;
+
+    outcome.status = "unavailable";
+    delete outcome.url;
+    statements.push(db.prepare(
+      `UPDATE book_availability SET url = NULL, status = 'unavailable',
+         note = 'Not found in three weekly checks', lookup_state_json = ?
+       WHERE book_id = ? AND provider = ? AND url = ?
+         AND EXISTS (SELECT 1 FROM books WHERE id = ? AND checked_at = ?)`
+    ).bind(JSON.stringify({ status: "unavailable", ts: attemptedAt, misses: outcome.misses }),
+      book.id, provider, stored.url, book.id, attemptedAt));
+  }
+  await db.batch(statements);
+  return outcomes;
 }
 
 function scheduleAvailability(ctx, db, book, isbnDescription) {
@@ -474,6 +533,12 @@ async function downloadCover(url, headers, json) {
 }
 
 export default {
+  async scheduled(_controller, env) {
+    if (env.CATALOGUE_REFRESH_ENABLED === "true") {
+      await runScheduledRefresh(env.CATALOGUE_DB, (book, now) => refreshScheduledBook(env.CATALOGUE_DB, book, now));
+    }
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
