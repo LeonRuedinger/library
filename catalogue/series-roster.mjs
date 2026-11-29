@@ -138,7 +138,7 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
   const existing = await readRoster(db, lang, keys);
   if (existing && !refresh) return hydrateRoster(db, existing, book, availability);
 
-  const result = await discover();
+  const result = await discover(existing ? JSON.parse(existing.roster_json).parts : []);
   if (existing === undefined || !save || !result || result.parts.length < 2) {
     return existing ? hydrateRoster(db, existing, book, availability) : result;
   }

@@ -361,6 +361,7 @@
         const token = sessionStorage.getItem(tokenKey);
         const pending = request("/availability", token, "POST", {
           title: part.title, author: part.author, language: part.lang,
+          ...(part.seriesReceipt && { seriesReceipt: part.seriesReceipt }),
         }).catch(() => {
           previews.delete(part);
           return undefined;

@@ -429,7 +429,7 @@ function snapshot(value) {
   }
 }
 
-async function catalogueSeries(db, book, findSibling = true) {
+async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
   const { results: saved } = await db.prepare(
     "SELECT provider, url, status, lookup_state_json FROM book_availability WHERE book_id = ?"
   ).bind(book.id).all();
@@ -454,6 +454,7 @@ async function catalogueSeries(db, book, findSibling = true) {
   };
   const currentPosition = position(series.sequence);
   const parts = new Map();
+  const knownByPosition = new Map(knownParts.filter(part => part.sequence != null).map(part => [part.sequence, part]));
   const discoveries = new Map();
   const current = { ...book, sequence: currentPosition, cover_urls: currentCovers,
     availability: saved.map(detailAvailability), current: true };
@@ -462,14 +463,27 @@ async function catalogueSeries(db, book, findSibling = true) {
     const providerSeries = seeds[provider];
     const providerPosition = position(providerSeries?.sequence);
     // A saved match for this book anchors both providers' numbering.
-    const aligned = providerPosition !== null && providerPosition === currentPosition;
+    const anchored = providerPosition !== null && currentPosition !== null;
+    const providerId = providerSeries?.id ?? providerSeries?.asin;
+    const offset = anchored && providerId ? currentPosition - providerPosition : 0;
+    const aligned = anchored && (providerPosition === currentPosition || Boolean(providerId));
     const sameName = metadataName((providerSeries ?? series).title) === metadataName(series.title);
-    if (!aligned && (!sameName || (providerPosition !== null && currentPosition !== null))) continue;
+    if (!aligned && (!sameName || anchored)) continue;
+    const knownEnd = Math.max(0, ...parts.keys(), ...knownByPosition.keys());
     for (const candidate of candidates) {
       const url = providerLink(provider, { ...candidate, status: "found" });
       if (!url) continue;
-      const sequence = position(candidate.series.sequence);
-      const existing = parts.get(sequence);
+      const candidateId = candidate.series.id ?? candidate.series.asin;
+      if (offset && String(candidateId ?? "") !== String(providerId)) continue;
+      const sourcePosition = position(candidate.series.sequence);
+      if (sourcePosition === null || sourcePosition + offset < 0) continue;
+      const sequence = sourcePosition + offset;
+      // A separately numbered provider series can fill a gap inside the known roster.
+      if (offset && sequence > knownEnd) continue;
+      const known = offset ? knownByPosition.get(sequence) : null;
+      const existing = parts.get(sequence) ?? (known && {
+        title: known.title, author: known.author, lang: known.lang, sequence, cover_urls: [], availability: [],
+      });
       const candidateTitle = metadataName(candidate.title);
       const cover = providerCoverUrl(candidate.cover, [provider]);
       if (currentTitles.has(candidateTitle)) {
@@ -893,7 +907,11 @@ export default {
       }
       const metadata = { title: title.trim(), author: author.trim(), lang: language.trim().toLowerCase() };
       const checkedAt = new Date().toISOString();
-      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang);
+      const seriesPart = await readSignedPayload(body.seriesReceipt, env.ADMIN_TOKEN_SECRET, "series-part");
+      const seriesMatches = seriesPart && seriesPart.metadata.title === metadata.title &&
+        seriesPart.metadata.author === metadata.author && seriesPart.metadata.lang === metadata.lang
+        ? seriesPart.results : undefined;
+      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang, seriesMatches);
       const receipt = await signPayload({
         purpose: "availability-preview", exp: Math.floor(Date.now() / 1000) + 600,
         metadata, checkedAt, results,
@@ -928,40 +946,46 @@ export default {
         const { results: saved } = await db.prepare(
           "SELECT provider, url, status, note, lookup_state_json FROM book_availability WHERE book_id = ?"
         ).bind(id).all();
+        const availability = saved.map(detailAvailability);
+        const refresh = request.method === "POST" && url.searchParams.get("refresh") === "1";
+        if (request.method === "POST" && availability.some(row => row.series) &&
+            !saved.some(row => row.provider === "audible" && row.url) &&
+            (refresh || !await seriesMembership(db, book, availability))) {
+          const edition = await lookupAudibleSeriesEdition(book);
+          const audibleUrl = edition && providerLink("audible", edition);
+          if (audibleUrl) {
+            const status = PROVIDER_STATUSES.has(edition.availability) ? edition.availability : null;
+            const note = edition.note || null;
+            const verified = await db.prepare(
+              `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
+               SELECT id, 'audible', ?, ?, ?, ? FROM books WHERE id = ?
+               ON CONFLICT (book_id, provider) DO UPDATE SET url = excluded.url, status = excluded.status,
+                 note = excluded.note, lookup_state_json = excluded.lookup_state_json
+               WHERE book_availability.url IS NULL
+               RETURNING provider, url, status, note, lookup_state_json`
+            ).bind(audibleUrl, status, note, JSON.stringify({ ...edition, ts: new Date().toISOString() }), id).first();
+            if (verified) {
+              const previous = saved.findIndex(row => row.provider === "audible");
+              if (previous === -1) saved.push(verified);
+              else saved[previous] = verified;
+            }
+          }
+        }
         const result = await loadSeriesRoster(db, book, saved.map(detailAvailability),
-          () => catalogueSeries(db, book), {
-            save: request.method === "POST",
-            refresh: request.method === "POST" && url.searchParams.get("refresh") === "1",
-          });
+          knownParts => catalogueSeries(db, book, true, knownParts),
+          { save: request.method === "POST", refresh });
         if (!result) return json({ series: null });
-        if (request.method === "POST") {
+        if (request.method === "POST" && !book.cover_ref) {
           const current = result.parts.find(part => part.current);
           const image = current?.cover_urls.find(Boolean);
-          if (!book.cover_ref && image) {
+          if (image) {
             await db.prepare("UPDATE books SET cover_ref = ? WHERE id = ? AND cover_ref IS NULL")
               .bind(image, id).run();
-          }
-          if (current && !current.availability.some(entry => entry.provider === "audible" && entry.url)) {
-            const edition = await lookupAudibleSeriesEdition(book);
-            const audibleUrl = edition && providerLink("audible", edition);
-            if (audibleUrl) {
-              const status = PROVIDER_STATUSES.has(edition.availability) ? edition.availability : null;
-              const note = edition.note || null;
-              await db.prepare(
-                `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
-                 SELECT id, 'audible', ?, ?, ?, ? FROM books WHERE id = ?
-                 ON CONFLICT (book_id, provider) DO UPDATE SET url = excluded.url, status = excluded.status,
-                   note = excluded.note, lookup_state_json = excluded.lookup_state_json
-                 WHERE book_availability.url IS NULL`
-              ).bind(audibleUrl, status, note, JSON.stringify({ ...edition, ts: new Date().toISOString() }), id).run();
-              current.availability = current.availability.filter(entry => entry.provider !== "audible");
-              current.availability.push({ provider: "audible", url: audibleUrl, status, note });
-            }
           }
         }
         const parts = await Promise.all(result.parts.map(async part => {
           const results = result.discoveries.get(part);
-          if (part.id || !results) return part;
+          if (part.current || !results || !Object.keys(results).length) return part;
           const seriesReceipt = await signPayload({
             purpose: "series-part", exp: Math.floor(Date.now() / 1000) + 3600,
             metadata: { title: part.title, author: part.author, lang: part.lang.toLowerCase() },

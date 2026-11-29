@@ -732,7 +732,7 @@ function storytelApiScored(items, title, author, expectedLanguage) {
 }
 
 function audibleTitleAlias(title) {
-  const segments = title.split(/[:：]/u);
+  const segments = title.split(/[:：]|\.\s+/u);
   if (segments.length < 2) return null;
   const alias = normalizeMatch(segments.at(-1));
   return alias.length >= 8 && alias.includes(" ") ? alias : null;
@@ -919,14 +919,14 @@ export async function lookupAudibleSeriesEdition(book) {
   return lookupAudible(book.title, book.author, language, AbortSignal.timeout(12000));
 }
 
-export async function lookupAvailability(title, author, language) {
+export async function lookupAvailability(title, author, language, seriesMatches = {}) {
   const expectedLanguage = Object.hasOwn(AUDIOBOOK_LANGUAGES, language)
     ? AUDIOBOOK_LANGUAGES[language] : null;
   const signal = AbortSignal.timeout(22000);
   const [audible, storytel, bookbeat] = await Promise.all([
-    lookupAudible(title, author, expectedLanguage, signal),
-    lookupStorytel(title, author, expectedLanguage, signal),
-    lookupBookbeat(title, author, expectedLanguage, signal),
+    seriesMatches.audible ?? lookupAudible(title, author, expectedLanguage, signal),
+    seriesMatches.storytel ?? lookupStorytel(title, author, expectedLanguage, signal),
+    seriesMatches.bookbeat ?? lookupBookbeat(title, author, expectedLanguage, signal),
   ]);
   return { audible, storytel, bookbeat };
 }
