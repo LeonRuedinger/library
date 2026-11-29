@@ -106,13 +106,14 @@ async function audibleApiProductDetails(asin, signal) {
 
   const series = seriesList.find(item => item?.title);
 
-  return series
-    ? {
-        title: series.title,
-        sequence: series.sequence ?? null,
-        asin: series.asin || null
-      }
-    : null;
+  return {
+    series: series ? {
+      title: series.title,
+      sequence: series.sequence ?? null,
+      asin: series.asin || null,
+    } : null,
+    description: providerDescription(data.product),
+  };
 }
 
 async function bookbeatApiBooks(title, signal) {
@@ -435,6 +436,20 @@ export function providerCoverUrl(value, providers = Object.keys(COVER_HOSTS)) {
     ? url.href : null;
 }
 
+function providerDescription(...records) {
+  for (const record of records) {
+    if (!record) continue;
+    for (const value of [record.publisher_summary, record.merchandising_summary,
+      record.description, record.descriptionPlain, record.summary, record.synopsis,
+      record.bookDescription, record.longDescription, record.presentation,
+      record._embedded?.description]) {
+      const text = typeof value === "string" ? value : value?.value || value?.text || value?.long;
+      if (typeof text === "string" && text.trim()) return text.trim().slice(0, 1600);
+    }
+  }
+  return null;
+}
+
 function coverFrom(provider, ...records) {
   for (const record of records) {
     if (!record) continue;
@@ -503,6 +518,7 @@ function audibleApiScored(products, title, author, expectedLanguage) {
       exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
       exactAuthor: isExactAuthor(author, product.authors),
       cover: coverFrom("audible", product),
+      description: providerDescription(product),
       url: `https://www.audible.de/pd/${encodeURIComponent(product.asin)}`,
       durationMinutes: Number(product.runtime_length_min) > 0
         ? Number(product.runtime_length_min)
@@ -587,6 +603,7 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
       exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
       exactAuthor: isExactAuthor(author, authors),
       cover: coverFrom("bookbeat", book),
+      description: providerDescription(book),
       url: book.shareurl,
       rating: Number(book.grade) > 0 ? Number(book.grade) : null,
       series: book.series?.name
@@ -623,6 +640,7 @@ async function bookbeatApiBookDetails(id, signal) {
 
   return {
     cover: coverFrom("bookbeat", data),
+    description: providerDescription(data, data.book),
     durationMinutes: Number(data.audiobooklength) > 0
       ? Number(data.audiobooklength) / 60
       : null
@@ -676,6 +694,7 @@ function storytelApiScored(items, title, author, expectedLanguage) {
         exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
         exactAuthor: isExactAuthor(author, item.authors),
         cover: coverFrom("storytel", format, item),
+        description: providerDescription(format, item),
         url: item.shareUrl,
         durationMinutes: (
           Number(item.duration?.hours || 0) * 60 +
@@ -720,9 +739,12 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
 
     } else {
       let series = best.series;
+      let description = best.description;
 
       try {
-        series = await audibleApiProductDetails(best.asin, signal);
+        const details = await audibleApiProductDetails(best.asin, signal);
+        series = details.series || series;
+        description = details.description || description;
       } catch (error) {
         console.warn(
           "Audible series lookup failed:",
@@ -736,6 +758,7 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
         language: best.lang,
         url: best.url,
         cover: best.cover,
+        description,
         durationMinutes: best.durationMinutes,
         rating: best.rating,
         series,
@@ -779,6 +802,7 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
         language: best.lang,
         url: best.url,
         cover: best.cover,
+        description: best.description,
         durationMinutes: best.durationMinutes,
         rating: best.rating,
         series: best.series,
@@ -815,10 +839,12 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
     } else {
       let durationMinutes = null;
       let cover = best.cover;
+      let description = best.description;
       try {
         const details = await bookbeatApiBookDetails(best.id, signal);
         durationMinutes = details.durationMinutes;
         cover ||= details.cover;
+        description = details.description || description;
       } catch (error) {
         console.warn(
           "BookBeat duration lookup failed:",
@@ -832,6 +858,7 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
         language: best.lang,
         url: best.url,
         cover,
+        description,
         durationMinutes,
         rating: best.rating,
         series: best.series,

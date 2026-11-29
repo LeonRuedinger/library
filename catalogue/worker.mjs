@@ -228,7 +228,7 @@ function matchesMetadataAuthor(expected, candidate) {
 
 async function metadataResponse(url) {
   try {
-    const response = await fetch(url.href, { redirect: "manual", signal: AbortSignal.timeout(4000) });
+    const response = await fetch(url.href, { redirect: "manual", signal: AbortSignal.timeout(3000) });
     if (response.ok) return await response.json();
   } catch {
     // The book and its listening links remain usable when a metadata source fails.
@@ -236,8 +236,33 @@ async function metadataResponse(url) {
   return null;
 }
 
-async function lookupBibliography(book, needYear) {
-  if (!book.author || (book.description && !needYear)) return {};
+function matchedProviderDescription(results) {
+  const candidates = Object.values(results ?? {}).filter(result => result.status === "found");
+  candidates.sort((a, b) => Number(b.exactMatch) - Number(a.exactMatch) || b.score - a.score);
+  for (const result of candidates) {
+    const text = descriptionText(result.description);
+    if (text) return text;
+  }
+  return null;
+}
+
+async function googleDescription(book, title, matchesAuthor) {
+  const google = new URL("https://www.googleapis.com/books/v1/volumes");
+  const phrase = text => text.replaceAll('"', " ");
+  google.search = new URLSearchParams({
+    q: `intitle:"${phrase(book.title)}" inauthor:"${phrase(book.author)}"`,
+    maxResults: "5", fields: "items(volumeInfo(title,authors,description))",
+  });
+  const data = await metadataResponse(google);
+  const editions = Array.isArray(data?.items) ? data.items : [];
+  const edition = editions.map(item => item?.volumeInfo).find(item => item?.description &&
+    metadataName(item.title) === title && matchesAuthor(item.authors));
+  return descriptionText(edition?.description);
+}
+
+async function lookupBibliography(book, needYear, providerResults, isbnDescription) {
+  let description = book.description || matchedProviderDescription(providerResults) || descriptionText(isbnDescription);
+  if (!book.author || (description && !needYear)) return { description };
   const title = metadataName(book.title);
   const matchesAuthor = authors => Array.isArray(authors) &&
     authors.some(author => matchesMetadataAuthor(book.author, author));
@@ -247,7 +272,10 @@ async function lookupBibliography(book, needYear) {
     fields: "key,title,author_name,first_publish_year,editions,editions.title,editions.language",
   });
   if (/^[a-z]{2,3}$/i.test(book.lang)) search.searchParams.set("lang", book.lang);
-  const openLibrary = await metadataResponse(search);
+  const [openLibrary, google] = await Promise.all([
+    metadataResponse(search),
+    description ? null : googleDescription(book, title, matchesAuthor),
+  ]);
   const works = Array.isArray(openLibrary?.docs) ? openLibrary.docs : [];
   const work = works.find(item => matchesAuthor(item?.author_name) &&
     (metadataName(item.title) === title || (Array.isArray(item.editions?.docs) &&
@@ -255,25 +283,11 @@ async function lookupBibliography(book, needYear) {
   const year = work?.first_publish_year;
   const firstPublishedYear = needYear && Number.isInteger(year) && year >= 1 &&
     year <= new Date().getUTCFullYear() ? year : null;
-  if (book.description) return { year: firstPublishedYear };
 
-  let description = null;
-  if (/^\/works\/OL[1-9]\d*W$/.test(work?.key ?? "")) {
+  description ||= google;
+  if (!description && /^\/works\/OL[1-9]\d*W$/.test(work?.key ?? "")) {
     const data = await metadataResponse(new URL(work.key + ".json", "https://openlibrary.org"));
     description = descriptionText(data?.description?.value ?? data?.description);
-  }
-  if (!description) {
-    const google = new URL("https://www.googleapis.com/books/v1/volumes");
-    const phrase = text => text.replaceAll('"', " ");
-    google.search = new URLSearchParams({
-      q: `intitle:"${phrase(book.title)}" inauthor:"${phrase(book.author)}"`,
-      maxResults: "5", fields: "items(volumeInfo(title,authors,description))",
-    });
-    const data = await metadataResponse(google);
-    const editions = Array.isArray(data?.items) ? data.items : [];
-    const edition = editions.map(item => item?.volumeInfo).find(item => item?.description &&
-      metadataName(item.title) === title && matchesAuthor(item.authors));
-    description = descriptionText(edition?.description);
   }
   return { year: firstPublishedYear, description };
 }
@@ -288,9 +302,9 @@ async function readFirstPublication(db, id) {
   }
 }
 
-async function bibliographyStatements(db, book) {
+async function bibliographyStatements(db, book, results, isbnDescription) {
   const current = await readFirstPublication(db, book.id);
-  const { year, description } = await lookupBibliography(book, current === null);
+  const { year, description } = await lookupBibliography(book, current === null, results, isbnDescription);
   const statements = [];
   if (year) {
     statements.push(db.prepare(
@@ -298,7 +312,7 @@ async function bibliographyStatements(db, book) {
        SELECT id, ? FROM books WHERE id = ? ON CONFLICT (book_id) DO NOTHING`
     ).bind(year, book.id));
   }
-  if (description) {
+  if (description && !book.description) {
     statements.push(db.prepare(
       "UPDATE books SET description = ? WHERE id = ? AND NULLIF(TRIM(description), '') IS NULL"
     ).bind(description, book.id));
@@ -306,17 +320,15 @@ async function bibliographyStatements(db, book) {
   return statements;
 }
 
-async function refreshAvailability(db, book) {
+async function refreshAvailability(db, book, isbnDescription) {
   const attemptedAt = new Date().toISOString();
-  const [results, bibliography] = await Promise.all([
-    lookupAvailability(book.title, book.author, book.lang.toLowerCase()),
-    bibliographyStatements(db, book),
-  ]);
+  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+  const bibliography = await bibliographyStatements(db, book, results, isbnDescription);
   await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt)]);
 }
 
-function scheduleAvailability(ctx, db, book) {
-  ctx.waitUntil(refreshAvailability(db, book).catch(error => {
+function scheduleAvailability(ctx, db, book, isbnDescription) {
+  ctx.waitUntil(refreshAvailability(db, book, isbnDescription).catch(error => {
     console.error("Could not save catalogue availability", book.id, error.message);
   }));
 }
@@ -579,7 +591,8 @@ export default {
         const book = await db.prepare("SELECT id, title, author, lang, description FROM books WHERE id = ?")
           .bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
-        const statements = await bibliographyStatements(db, book);
+        const results = book.description ? null : await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+        const statements = await bibliographyStatements(db, book, results);
         if (statements.length) await db.batch(statements);
         const description = await db.prepare("SELECT description FROM books WHERE id = ?").bind(id).first("description");
         return json({ description });
@@ -622,6 +635,12 @@ export default {
           return json({ error: error.message }, 400);
         }
         const db = env.CATALOGUE_DB;
+        const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
+        const reuse = preview && preview.metadata.title === title && preview.metadata.author === author &&
+          preview.metadata.lang === lang.toLowerCase();
+        const description = reuse
+          ? matchedProviderDescription(preview.results) || descriptionText(body.description)
+          : null;
         const insert = db.prepare(
           `INSERT INTO books (
              id, normalized_key, title, author, publisher, lang, description, cover_ref, sort_order, created_at, lookup_state
@@ -629,11 +648,8 @@ export default {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
-        ).bind(id, bookKey(title, author), title, author, publisher, lang, descriptionText(body.description),
+        ).bind(id, bookKey(title, author), title, author, publisher, lang, description,
           jpeg ? UPLOADED_COVER : null, new Date().toISOString());
-        const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
-        const reuse = preview && preview.metadata.title === title && preview.metadata.author === author &&
-          preview.metadata.lang === lang.toLowerCase();
         const statements = [insert];
         if (jpeg) {
           statements.push(db.prepare(
@@ -648,9 +664,9 @@ export default {
         if (!batch[0].results.length) return json({ error: "Book already exists." }, 409);
         const book = (reuse ? batch.at(-1) : batch[0]).results[0];
         if (!reuse) {
-          scheduleAvailability(ctx, db, book);
+          scheduleAvailability(ctx, db, book, body.description);
         } else {
-          ctx.waitUntil(bibliographyStatements(db, book).then(statements => {
+          ctx.waitUntil(bibliographyStatements(db, book, preview.results, body.description).then(statements => {
             if (statements.length) return db.batch(statements);
           }).catch(error => console.error("Could not save book metadata", book.id, error.message)));
         }

@@ -204,7 +204,7 @@
       svg.setAttribute("stroke-linejoin", "round");
       svg.setAttribute("aria-hidden", "true");
       const path = document.createElementNS(svg.namespaceURI, "path");
-      path.setAttribute("d", archived ? "M3 9h18v11H3zM3 9l3-5h12l3 5M12 17v-6m-3 3 3-3 3 3"
+      path.setAttribute("d", archived ? "M3 4v16m18-16v16M3 12h18M3 20h18M6 6h3v6m2-7h3v7m2-5 2-1 2 6M6 15h4v5m3-6h4v6"
         : "M3 9h18v11H3zM3 9l3-5h12l3 5m-9-5v5m-3 5h6");
       svg.append(path);
       button.append(svg);
