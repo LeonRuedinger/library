@@ -1,4 +1,4 @@
-import { lookupAvailability } from "./availability.mjs";
+import { lookupAvailability, providerCoverUrl } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
 
 function base64UrlEncode(bytes) {
@@ -210,7 +210,8 @@ function coverData(value) {
 function allowedCover(source) {
   if (source.username || source.password) return false;
   return (source.origin === "https://books.google.com" && source.pathname === "/books/content") ||
-    (source.origin === "https://covers.openlibrary.org" && /^\/b\/id\/[1-9]\d*-M\.jpg$/.test(source.pathname));
+    (source.origin === "https://covers.openlibrary.org" && /^\/b\/id\/[1-9]\d*-M\.jpg$/.test(source.pathname)) ||
+    Boolean(providerCoverUrl(source.href));
 }
 
 async function coverSearchResults(url) {
@@ -242,8 +243,12 @@ async function searchCover(url, json) {
       const image = volumeInfo?.imageLinks?.thumbnail || volumeInfo?.imageLinks?.smallThumbnail;
       if (!matchesTitle(volumeInfo?.title) || typeof image !== "string") continue;
       const address = image.replace(/^http:\/\//i, "https://");
-      if (!URL.canParse(address)) continue;
-      const source = new URL(address);
+      let source;
+      try {
+        source = new URL(address);
+      } catch {
+        continue;
+      }
       if (allowedCover(source)) {
         return json({ cover: source.href, title: volumeInfo.title, source: "Google Books" });
       }
@@ -251,6 +256,18 @@ async function searchCover(url, json) {
   } catch (error) {
     googleFailed = true;
     console.warn("Google Books cover search failed:", error.message);
+  }
+
+  const language = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
+  const availability = await lookupAvailability(title, author, language);
+  const providers = { audible: "Audible", bookbeat: "BookBeat", storytel: "Storytel" };
+  const providerMatches = Object.keys(providers)
+    .filter(provider => availability[provider].status === "found" && availability[provider].cover)
+    .sort((a, b) => Number(availability[b].exactMatch) - Number(availability[a].exactMatch));
+  if (providerMatches.length) {
+    const provider = providerMatches[0];
+    const { cover, title: matchedTitle } = availability[provider];
+    return json({ cover, title: matchedTitle, source: providers[provider] });
   }
 
   const openLibrary = new URL("https://openlibrary.org/search.json");

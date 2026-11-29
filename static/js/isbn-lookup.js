@@ -284,7 +284,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
 
       const name = createElement("span", "audiobook-service");
       const logo = createElement("img");
-      logo.src = logo.src = "static/" + service.logo;
+      logo.src = "static/" + service.logo;
       logo.alt = service.name;
       name.appendChild(logo);
 
@@ -354,6 +354,17 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
       }
 
       row.append(name, status);
+      if (result.status === "found" && URL.canParse(result.url)) {
+        const url = new URL(result.url);
+        if (url.protocol === "https:" && !url.username && !url.password) {
+          const link = createElement("a", "audiobook-result-link", "Open ↗");
+          link.href = url.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.setAttribute("aria-label", `Open audiobook on ${service.name}`);
+          row.append(link);
+        }
+      }
       table.appendChild(row);
     }
 

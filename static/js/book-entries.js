@@ -221,7 +221,7 @@ function setupOnlineCoverSearch(entry) {
     if (event.isTrusted) resetOnlineCoverSearch(entry);
   });
   button.addEventListener("click", async () => {
-    const { title, author } = entryLookupMetadata(entry);
+    const { title, author, language } = entryLookupMetadata(entry);
     const { worker, tokenKey } = window.catalogueConfig;
     const controller = new AbortController();
     const { signal } = controller;
@@ -229,7 +229,7 @@ function setupOnlineCoverSearch(entry) {
     button.disabled = true;
     feedback.textContent = "Searching for a cover…";
     try {
-      const query = new URLSearchParams({ title, author });
+      const query = new URLSearchParams({ title, author, lang: language });
       const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
       const response = await fetch(`${worker}/cover-search?${query}`, { headers, signal });
       if (response.status === 401) return window.catalogueSessionExpired();

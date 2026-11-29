@@ -18,6 +18,7 @@ async function audibleApiProducts(title, signal) {
   let lastError;
 
   for (const groups of [
+    [...API_GROUPS, "product_images"],
     API_GROUPS,
     API_GROUPS.slice(0, 5),
     API_GROUPS.slice(0, 3)
@@ -387,23 +388,82 @@ function audiobookScore(expectedTitle, expectedAuthor, expectedLanguage,
   return Math.max(score, 0);
 }
 
+function normalizeMatch(value) {
+  return String(value || "").normalize("NFKC").toLocaleLowerCase("de")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function authorNames(value) {
+  const values = Array.isArray(value) ? value : [value];
+  return values.flatMap(author => {
+    const name = typeof author === "string" ? author
+      : author?.displayname || author?.displayName || author?.name || "";
+    return name.split(/[;,&]|\s+und\s+|\s+and\s+/i).map(part => part.trim()).filter(Boolean);
+  });
+}
+
+function isExactAuthor(author, candidates) {
+  const expected = [...new Set(authorNames(author).map(normalizeMatch).filter(Boolean))].sort();
+  const actual = [...new Set(authorNames(candidates).map(normalizeMatch).filter(Boolean))].sort();
+  return expected.length > 0 && expected.length === actual.length &&
+    expected.every((name, index) => name === actual[index]);
+}
+
+function rankMatches(a, b) {
+  return Number(b.exactTitle && b.exactAuthor) - Number(a.exactTitle && a.exactAuthor) ||
+    Number(b.exactTitle) - Number(a.exactTitle) || b.score - a.score;
+}
+
+const COVER_HOSTS = {
+  audible: ["media-amazon.com", "ssl-images-amazon.com", "audible.com", "audible.de"],
+  bookbeat: ["bookbeat.com", "bookbeat.se"],
+  storytel: ["storytel.com", "storytel.net"],
+};
+
+export function providerCoverUrl(value, providers = Object.keys(COVER_HOSTS)) {
+  if (typeof value !== "string") return null;
+  const address = value.replace(/^http:\/\//i, "https://");
+  let url;
+  try {
+    url = new URL(address);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+  const hosts = providers.flatMap(provider => COVER_HOSTS[provider]);
+  return hosts.some(host => url.hostname === host || url.hostname.endsWith("." + host))
+    ? url.href : null;
+}
+
+function coverFrom(provider, ...records) {
+  for (const record of records) {
+    if (!record) continue;
+    const values = [
+      record.coverUrl, record.coverurl, record.coverImageUrl, record.coverimageurl,
+      record.imageUrl, record.imageurl, record.image_url, record.cover, record.image,
+      record.coverImage, record.coverimage, record.coverArt, record.coverart,
+      record._links?.cover?.href, record._links?.image?.href,
+      ...Object.values(record.product_images ?? {}).reverse(),
+      ...Object.values(record.images ?? {}),
+    ];
+    for (const item of values) {
+      const url = providerCoverUrl(typeof item === "string" ? item
+        : item?.url || item?.href || item?.src, [provider]);
+      if (url) return url;
+    }
+  }
+  return null;
+}
+
 function audibleApiScored(products, title, author, expectedLanguage) {
   const results = [];
 
-  const normalizeTitle = value =>
-  String(value || "")
-    .normalize("NFKC")
-    .toLocaleLowerCase("de")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-
-const normalizedTitle = normalizeTitle(title);
+  const normalizedTitle = normalizeMatch(title);
 
   for (const product of products) {
     if (
       !product.asin ||
-      ["podcast", "episode"].includes(
+      ["podcast", "episode", "ebook", "e-book", "kindle"].includes(
         String(product.content_type || "").toLowerCase()
       )
     ) {
@@ -440,7 +500,9 @@ const normalizedTitle = normalizeTitle(title);
       asin: product.asin,
       title: candidateTitle,
       lang: product.language,
-      exactTitle: normalizeTitle(candidateTitle) === normalizedTitle,
+      exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
+      exactAuthor: isExactAuthor(author, product.authors),
+      cover: coverFrom("audible", product),
       url: `https://www.audible.de/pd/${encodeURIComponent(product.asin)}`,
       durationMinutes: Number(product.runtime_length_min) > 0
         ? Number(product.runtime_length_min)
@@ -470,24 +532,13 @@ const normalizedTitle = normalizeTitle(title);
     });
   }
 
-  return results.sort((a, b) =>
-    Number(b.exactTitle) - Number(a.exactTitle) ||
-    b.score - a.score
-  );
+  return results.sort(rankMatches);
 }
 
 function bookbeatApiScored(books, title, author, expectedLanguage) {
   const results = [];
 
-  const normalizeTitle = value =>
-  String(value || "")
-    .normalize("NFKC")
-    .toLocaleLowerCase("de")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-
-  const normalizedTitle = normalizeTitle(title);
+  const normalizedTitle = normalizeMatch(title);
 
   for (const book of books) {
     // Only consider actual audiobook editions.
@@ -497,8 +548,14 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
     const candidateLanguage =
       AUDIOBOOK_LANGUAGES[String(book.language || "").toLowerCase()] || null;
 
+    const namedAuthors = authorNames(book.authors ?? book._embedded?.authors);
+    const creditedAuthors = (book._embedded?.contributors ?? []).filter(person =>
+      /^authors?$/i.test(person.role ?? person.type ?? "")
+    );
+    const authors = namedAuthors.length ? namedAuthors
+      : creditedAuthors.length ? creditedAuthors : book.author;
     const candidateText = [
-      book.author || "",
+      ...authorNames(authors),
       ...(book._embedded?.contributors || [])
         .map(person => person.displayname || "")
     ].join(" ");
@@ -527,7 +584,9 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
       id: book.id,
       title: candidateTitle,
       lang: book.language,
-      exactTitle: normalizeTitle(candidateTitle) === normalizedTitle,
+      exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
+      exactAuthor: isExactAuthor(author, authors),
+      cover: coverFrom("bookbeat", book),
       url: book.shareurl,
       rating: Number(book.grade) > 0 ? Number(book.grade) : null,
       series: book.series?.name
@@ -541,10 +600,7 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
     });
   }
 
-  return results.sort((a, b) =>
-    Number(b.exactTitle) - Number(a.exactTitle) ||
-    b.score - a.score
-  );
+  return results.sort(rankMatches);
 }
 
 async function bookbeatApiBookDetails(id, signal) {
@@ -566,6 +622,7 @@ async function bookbeatApiBookDetails(id, signal) {
   const data = await response.json();
 
   return {
+    cover: coverFrom("bookbeat", data),
     durationMinutes: Number(data.audiobooklength) > 0
       ? Number(data.audiobooklength) / 60
       : null
@@ -575,15 +632,7 @@ async function bookbeatApiBookDetails(id, signal) {
 function storytelApiScored(items, title, author, expectedLanguage) {
   const results = [];
 
-  const normalizeTitle = value =>
-    String(value || "")
-      .normalize("NFKC")
-      .toLocaleLowerCase("de")
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim()
-      .replace(/\s+/g, " ");
-
-  const normalizedTitle = normalizeTitle(title);
+  const normalizedTitle = normalizeMatch(title);
 
   for (const item of items) {
     const candidateTitle = item.title || "";
@@ -624,7 +673,9 @@ function storytelApiScored(items, title, author, expectedLanguage) {
       results.push({
         title: candidateTitle,
         lang: item.language,
-        exactTitle: normalizeTitle(candidateTitle) === normalizedTitle,
+        exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
+        exactAuthor: isExactAuthor(author, item.authors),
+        cover: coverFrom("storytel", format, item),
         url: item.shareUrl,
         durationMinutes: (
           Number(item.duration?.hours || 0) * 60 +
@@ -646,10 +697,7 @@ function storytelApiScored(items, title, author, expectedLanguage) {
     }
   }
 
-  return results.sort((a, b) =>
-    Number(b.exactTitle) - Number(a.exactTitle) ||
-    b.score - a.score
-  );
+  return results.sort(rankMatches);
 }
 
 async function lookupAudible(title, author, expectedLanguage, signal) {
@@ -683,9 +731,11 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
       }
       return {
         status: best.score >= 0.80 ? "found" : "review",
+        exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
         url: best.url,
+        cover: best.cover,
         durationMinutes: best.durationMinutes,
         rating: best.rating,
         series,
@@ -724,9 +774,11 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
     } else {
       return {
         status: best.score >= 0.80 ? "found" : "review",
+        exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
         url: best.url,
+        cover: best.cover,
         durationMinutes: best.durationMinutes,
         rating: best.rating,
         series: best.series,
@@ -762,9 +814,11 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
       };
     } else {
       let durationMinutes = null;
+      let cover = best.cover;
       try {
         const details = await bookbeatApiBookDetails(best.id, signal);
         durationMinutes = details.durationMinutes;
+        cover ||= details.cover;
       } catch (error) {
         console.warn(
           "BookBeat duration lookup failed:",
@@ -773,10 +827,12 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
       }
       return {
         status: best.score >= 0.80 ? "found" : "review",
+        exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
         url: best.url,
-        durationMinutes: durationMinutes,
+        cover,
+        durationMinutes,
         rating: best.rating,
         series: best.series,
         score: best.score,

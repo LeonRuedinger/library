@@ -1772,7 +1772,7 @@ article.card.is-processing.is-restore .cover::before {
 
 .cover-input-row {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 8px;
 }
 
@@ -1812,4 +1812,11 @@ article.card.is-processing.is-restore .cover::before {
 
 .book-entry:has(.entry-lookup):not(.collapsed) {
     overflow: visible;
+}
+
+.audiobook-result-link {
+    color: var(--text);
+    font-size: .8rem;
+    font-weight: 600;
+    text-align: center;
 }
