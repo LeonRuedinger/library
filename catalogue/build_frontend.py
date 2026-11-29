@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import sys
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -47,12 +48,19 @@ def build(out, worker, lang):
         f"window.catalogueConfig = {json.dumps(config, ensure_ascii=True)};\n", encoding="utf-8"
     )
 
+    script_digest = sha256()
+    for script in sorted((out / "static/js").glob("*.js")):
+        script_digest.update(script.name.encode("utf-8"))
+        script_digest.update(script.read_bytes())
+    script_version = script_digest.hexdigest()[:16]
+
     def write(path, title, body, scripts=("catalogue-frontend",), root="", external=()):
         path.parent.mkdir(parents=True, exist_ok=True)
-        config_tag = script_tags(("catalogue-config",), root=root)
+        config_tag = script_tags(("catalogue-config",), root=root, version=script_version)
         config_tag = f'<link rel="stylesheet" href="{root}static/catalogue-theme.css">\n' + config_tag
+        script_markup = script_tags(scripts, root=root, external=external, version=script_version)
         path.write_text(
-            page(title, body, site, lang, root=root, scripts=script_tags(scripts, root=root, external=external),
+            page(title, body, site, lang, root=root, scripts=script_markup,
                  catalogue_config=config_tag + "\n"),
             encoding="utf-8",
         )

@@ -107,9 +107,10 @@ def render(name, **context):
     return Template(text).safe_substitute(context)
 
 
-def script_tags(names, external=(), root=""):
+def script_tags(names, external=(), root="", version=""):
     tags = [f'<script src="{url}"></script>' for url in external]
-    tags += [f'<script src="{root}static/js/{name}.js"></script>' for name in names]
+    suffix = f"?v={version}" if version else ""
+    tags += [f'<script src="{root}static/js/{name}.js{suffix}"></script>' for name in names]
     return "\n".join(tags)
 
 
