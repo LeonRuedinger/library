@@ -1,3 +1,5 @@
+import { bookKey } from "./book-key.mjs";
+
 function base64UrlEncode(bytes) {
   let binary = "";
   for (const byte of bytes) {
@@ -123,6 +125,7 @@ const BOOK_FIELDS = `
   id, title, author, publisher, lang, description, finished,
   cover_ref, archived, checked_at, lookup_state
 `;
+const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
 
 export default {
@@ -145,7 +148,7 @@ export default {
 
     if (origin) {
       headers.set("Access-Control-Allow-Origin", allowedOrigin);
-      headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
       headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     }
     if (request.method === "OPTIONS") {
@@ -178,8 +181,9 @@ export default {
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
-    if (request.method !== "GET") {
-      headers.set("Allow", "GET, OPTIONS");
+    const writeMethod = detail ? "DELETE" : "POST";
+    if (request.method !== "GET" && request.method !== writeMethod) {
+      headers.set("Allow", `GET, ${writeMethod}, OPTIONS`);
       return json({ error: "Method not allowed." }, 405);
     }
     if (!env.CATALOGUE_DB) {
@@ -187,9 +191,47 @@ export default {
     }
 
     try {
+      if (request.method === "POST") {
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ error: "Invalid request." }, 400);
+        }
+
+        const fields = {};
+        for (const [field, limit] of Object.entries(BOOK_INPUT)) {
+          const value = body?.[field] ?? "";
+          if (typeof value !== "string" || value.trim().length > limit ||
+              (field !== "publisher" && !value.trim())) {
+            return json({ error: `Invalid ${field}.` }, 400);
+          }
+          fields[field] = value.trim();
+        }
+        const { title, author, publisher, lang } = fields;
+        const id = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+        const book = await env.CATALOGUE_DB.prepare(
+          `INSERT INTO books (
+             id, normalized_key, title, author, publisher, lang, sort_order, created_at, lookup_state
+           )
+           VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           ON CONFLICT (normalized_key) DO NOTHING
+           RETURNING ${BOOK_FIELDS}`
+        ).bind(id, bookKey(title, author), title, author, publisher, lang, new Date().toISOString()).first();
+        if (!book) return json({ error: "Book already exists." }, 409);
+        return json({ book }, 201);
+      }
+
       if (detail) {
         const id = detail[1];
         if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        if (request.method === "DELETE") {
+          const deleted = await env.CATALOGUE_DB.prepare(
+            "DELETE FROM books WHERE id = ? RETURNING id"
+          ).bind(id).first();
+          if (!deleted) return json({ error: "Book not found." }, 404);
+          return new Response(null, { status: 204, headers });
+        }
         const [{ results: [book] }, { results: availability }] = await env.CATALOGUE_DB.batch([
           env.CATALOGUE_DB.prepare(
             `SELECT ${BOOK_FIELDS} FROM books WHERE id = ?`
