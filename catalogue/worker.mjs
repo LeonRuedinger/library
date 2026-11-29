@@ -204,24 +204,78 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
   return updates;
 }
 
-async function lookupFirstPublication(book) {
-  if (!book.author) return null;
-  const url = new URL("https://openlibrary.org/search.json");
-  url.search = new URLSearchParams({
-    title: book.title, author: book.author, limit: "5", fields: "title,author_name,first_publish_year",
-  });
+function descriptionText(value) {
+  if (typeof value !== "string") return null;
+  return value.replace(/<\/(?:p|div)>/gi, "\n")
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&amp;|&quot;|&#39;|&nbsp;/g, entity => ({
+      "&amp;": "&", "&quot;": '"', "&#39;": "'", "&nbsp;": " ",
+    })[entity]).trim().slice(0, 4000) || null;
+}
+
+function metadataName(value) {
+  return bookKey(value ?? "", "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function matchesMetadataAuthor(expected, candidate) {
+  const a = metadataName(expected).split(" ");
+  const b = metadataName(candidate).split(" ");
+  if (a.join(" ") === b.join(" ")) return true;
+  if (a.length < 2 || b.length < 2 || a.at(-1) !== b.at(-1)) return false;
+  return a.slice(0, -1).map(word => word[0]).join("") === b.slice(0, -1).map(word => word[0]).join("");
+}
+
+async function metadataResponse(url) {
   try {
-    const response = await fetch(url.href, { redirect: "manual", signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return null;
-    const { docs } = await response.json();
-    const expected = bookKey(book.title, book.author);
-    const match = (docs ?? []).find(work => Number.isInteger(work.first_publish_year) &&
-      work.first_publish_year >= 1 && work.first_publish_year <= new Date().getUTCFullYear() &&
-      work.author_name?.some(author => bookKey(work.title, author) === expected));
-    return match?.first_publish_year ?? null;
+    const response = await fetch(url.href, { redirect: "manual", signal: AbortSignal.timeout(4000) });
+    if (response.ok) return await response.json();
   } catch {
-    return null;
+    // The book and its listening links remain usable when a metadata source fails.
   }
+  return null;
+}
+
+async function lookupBibliography(book, needYear) {
+  if (!book.author || (book.description && !needYear)) return {};
+  const title = metadataName(book.title);
+  const matchesAuthor = authors => Array.isArray(authors) &&
+    authors.some(author => matchesMetadataAuthor(book.author, author));
+  const search = new URL("https://openlibrary.org/search.json");
+  search.search = new URLSearchParams({
+    title: book.title, author: book.author, limit: "5",
+    fields: "key,title,author_name,first_publish_year,editions,editions.title,editions.language",
+  });
+  if (/^[a-z]{2,3}$/i.test(book.lang)) search.searchParams.set("lang", book.lang);
+  const openLibrary = await metadataResponse(search);
+  const works = Array.isArray(openLibrary?.docs) ? openLibrary.docs : [];
+  const work = works.find(item => matchesAuthor(item?.author_name) &&
+    (metadataName(item.title) === title || (Array.isArray(item.editions?.docs) &&
+      item.editions.docs.some(edition => metadataName(edition?.title) === title))));
+  const year = work?.first_publish_year;
+  const firstPublishedYear = needYear && Number.isInteger(year) && year >= 1 &&
+    year <= new Date().getUTCFullYear() ? year : null;
+  if (book.description) return { year: firstPublishedYear };
+
+  let description = null;
+  if (/^\/works\/OL[1-9]\d*W$/.test(work?.key ?? "")) {
+    const data = await metadataResponse(new URL(work.key + ".json", "https://openlibrary.org"));
+    description = descriptionText(data?.description?.value ?? data?.description);
+  }
+  if (!description) {
+    const google = new URL("https://www.googleapis.com/books/v1/volumes");
+    const phrase = text => text.replaceAll('"', " ");
+    google.search = new URLSearchParams({
+      q: `intitle:"${phrase(book.title)}" inauthor:"${phrase(book.author)}"`,
+      maxResults: "5", fields: "items(volumeInfo(title,authors,description))",
+    });
+    const data = await metadataResponse(google);
+    const editions = Array.isArray(data?.items) ? data.items : [];
+    const edition = editions.map(item => item?.volumeInfo).find(item => item?.description &&
+      metadataName(item.title) === title && matchesAuthor(item.authors));
+    description = descriptionText(edition?.description);
+  }
+  return { year: firstPublishedYear, description };
 }
 
 async function readFirstPublication(db, id) {
@@ -234,29 +288,31 @@ async function readFirstPublication(db, id) {
   }
 }
 
-async function newPublicationYear(db, book) {
+async function bibliographyStatements(db, book) {
   const current = await readFirstPublication(db, book.id);
-  // An empty row is eligible for enrichment once the optional table has been applied.
-  return current === null ? lookupFirstPublication(book) : null;
-}
-
-function publicationStatement(db, book, year) {
-  return db.prepare(
-    `INSERT INTO book_publication (book_id, first_published_year)
-     SELECT id, ? FROM books WHERE id = ?
-     ON CONFLICT (book_id) DO NOTHING`
-  ).bind(year, book.id);
+  const { year, description } = await lookupBibliography(book, current === null);
+  const statements = [];
+  if (year) {
+    statements.push(db.prepare(
+      `INSERT INTO book_publication (book_id, first_published_year)
+       SELECT id, ? FROM books WHERE id = ? ON CONFLICT (book_id) DO NOTHING`
+    ).bind(year, book.id));
+  }
+  if (description) {
+    statements.push(db.prepare(
+      "UPDATE books SET description = ? WHERE id = ? AND NULLIF(TRIM(description), '') IS NULL"
+    ).bind(description, book.id));
+  }
+  return statements;
 }
 
 async function refreshAvailability(db, book) {
   const attemptedAt = new Date().toISOString();
-  const [results, year] = await Promise.all([
+  const [results, bibliography] = await Promise.all([
     lookupAvailability(book.title, book.author, book.lang.toLowerCase()),
-    newPublicationYear(db, book),
+    bibliographyStatements(db, book),
   ]);
-  const statements = availabilityStatements(db, book.id, results, attemptedAt);
-  if (year) statements.unshift(publicationStatement(db, book, year));
-  await db.batch(statements);
+  await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt)]);
 }
 
 function scheduleAvailability(ctx, db, book) {
@@ -455,19 +511,20 @@ export default {
     }
 
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
+    const about = url.pathname.match(/^\/catalogue\/([^/]+)\/about$/);
     const refresh = url.pathname.match(/^\/catalogue\/([^/]+)\/availability$/);
     const storedCover = url.pathname.match(/^\/catalogue\/([^/]+)\/cover$/);
     const coverProxy = url.pathname === "/cover";
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
-    if (url.pathname !== "/catalogue" && !detail && !refresh && !standalone && !storedCover && !coverProxy && !coverSearch) {
+    if (url.pathname !== "/catalogue" && !detail && !refresh && !about && !standalone && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
-      : refresh || standalone ? ["POST"]
+      : refresh || about || standalone ? ["POST"]
       : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
@@ -515,11 +572,24 @@ export default {
         return new Response(Uint8Array.from(atob(row.jpeg), character => character.charCodeAt(0)), { headers });
       }
 
+      if (about) {
+        const id = about[1];
+        if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        const db = env.CATALOGUE_DB;
+        const book = await db.prepare("SELECT id, title, author, lang, description FROM books WHERE id = ?")
+          .bind(id).first();
+        if (!book) return json({ error: "Book not found." }, 404);
+        const statements = await bibliographyStatements(db, book);
+        if (statements.length) await db.batch(statements);
+        const description = await db.prepare("SELECT description FROM books WHERE id = ?").bind(id).first("description");
+        return json({ description });
+      }
+
       if (refresh) {
         const id = refresh[1];
         if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
         const book = await env.CATALOGUE_DB.prepare(
-          "SELECT id, title, author, lang FROM books WHERE id = ?"
+          "SELECT id, title, author, lang, description FROM books WHERE id = ?"
         ).bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
         scheduleAvailability(ctx, env.CATALOGUE_DB, book);
@@ -554,12 +624,12 @@ export default {
         const db = env.CATALOGUE_DB;
         const insert = db.prepare(
           `INSERT INTO books (
-             id, normalized_key, title, author, publisher, lang, cover_ref, sort_order, created_at, lookup_state
+             id, normalized_key, title, author, publisher, lang, description, cover_ref, sort_order, created_at, lookup_state
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
-        ).bind(id, bookKey(title, author), title, author, publisher, lang,
+        ).bind(id, bookKey(title, author), title, author, publisher, lang, descriptionText(body.description),
           jpeg ? UPLOADED_COVER : null, new Date().toISOString());
         const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
         const reuse = preview && preview.metadata.title === title && preview.metadata.author === author &&
@@ -580,9 +650,9 @@ export default {
         if (!reuse) {
           scheduleAvailability(ctx, db, book);
         } else {
-          ctx.waitUntil(newPublicationYear(db, book).then(year => {
-            if (year) return publicationStatement(db, book, year).run();
-          }).catch(error => console.error("Could not save first publication year", book.id, error.message)));
+          ctx.waitUntil(bibliographyStatements(db, book).then(statements => {
+            if (statements.length) return db.batch(statements);
+          }).catch(error => console.error("Could not save book metadata", book.id, error.message)));
         }
         return json({ book }, 201);
       }

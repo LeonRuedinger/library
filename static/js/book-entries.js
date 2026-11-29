@@ -275,7 +275,8 @@ function resetBookEntries() {
 
 function collectBooks() {
   return [...entries.querySelectorAll(".book-entry")].map(entry => {
-    const receipt = availabilityPreviews.get(entry)?.availabilityReceipt;
+    const preview = availabilityPreviews.get(entry);
+    const receipt = preview?.availabilityReceipt;
     return {
       title: entry.querySelector('[name="title"]').value.trim(),
       author: entry.querySelector('[name="author"]').value.trim(),
@@ -283,6 +284,7 @@ function collectBooks() {
       lang: entry.querySelector('[name="lang"]').value,
       cover: entry.dataset.compressedCover || null,
       ...(receipt && { receipt }),
+      ...(preview?.description && { description: preview.description }),
     };
   });
 }

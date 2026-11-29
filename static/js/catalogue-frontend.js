@@ -187,13 +187,30 @@
     return icons;
   }
 
-  function archiveButton(book) {
+  function archiveButton(book, iconOnly = false) {
     const archived = Boolean(book.archived);
-    const button = element("button", archived ? "manage-restore" : "manage-archive",
-      archived ? "Restore" : "Archive");
+    const label = archived ? "Restore" : "Archive";
+    const button = element("button", archived ? "manage-restore" : "manage-archive", iconOnly ? "" : label);
     button.type = "button";
+    if (iconOnly) {
+      button.classList.add("cover-archive-button");
+      button.title = `${label} ${book.title}`;
+      button.setAttribute("aria-label", button.title);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.65");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", archived ? "M3 9h18v11H3zM3 9l3-5h12l3 5M12 17v-6m-3 3 3-3 3 3"
+        : "M3 9h18v11H3zM3 9l3-5h12l3 5m-9-5v5m-3 5h6");
+      svg.append(path);
+      button.append(svg);
+    }
     button.addEventListener("click", async () => {
-      if (!confirm(`${button.textContent} “${book.title}”?`)) return;
+      if (!confirm(`${label} “${book.title}”?`)) return;
       button.disabled = true;
       try {
         const token = sessionStorage.getItem(tokenKey);
@@ -224,17 +241,19 @@
       const target = new URL("book.html", root);
       target.searchParams.set("id", book.id);
       link.href = target;
-      link.append(cover(book), element("div", "t", book.title), element("div", "a", book.author));
+      const title = element("div", "t", book.title);
+      title.title = book.title;
+      const author = element("div", "a", book.author);
+      author.title = book.author;
+      link.append(cover(book), title, author);
       if (book.lookup_state === "pending") {
         link.append(lookupBadge(book));
       }
-      const actions = element("div", "admin-book-actions");
-      actions.append(archiveButton(book));
       const stack = element("div", "catalogue-card");
       const overlay = element("div", "cover-provider-overlay");
       overlay.append(providerIcons(book.availability));
-      stack.append(link, overlay);
-      wrapper.append(stack, actions);
+      stack.append(link, overlay, archiveButton(book, true));
+      wrapper.append(stack);
       return wrapper;
     });
     grid.querySelectorAll(".book-card-wrapper").forEach(card => card.remove());
@@ -376,14 +395,40 @@
       }
     });
     actions.append(archiveButton(book), remove);
-    marker.append(actions, listening(availability, book.title));
+    const shelfState = element("div", "detail-shelf-state");
+    shelfState.append(element("span", "detail-shelf-label", book.archived ? "On the archived shelf" : "On the active shelf"), actions);
+    marker.append(shelfState, listening(availability, book.title));
     if (book.checked_at) marker.append(element("p", "foot", strings.checked.replace("{d}", formatDate(book.checked_at))));
+    const about = element("section", "detail-description");
+    about.append(element("h2", "", lang === "de" ? "Über das Buch" : "About the book"));
     if (description.length) {
-      const about = element("section", "detail-description");
-      about.append(element("h2", "", lang === "de" ? "Über das Buch" : "About the book"));
       about.append(...description.map(text => element("p", "desc", text)));
-      marker.append(about);
+    } else {
+      const text = element("p", "desc", "No description saved yet.");
+      const lookup = element("button", "detail-about-lookup", "Look up description");
+      lookup.type = "button";
+      lookup.addEventListener("click", async () => {
+        lookup.disabled = true;
+        text.textContent = "Looking up description…";
+        try {
+          const token = sessionStorage.getItem(tokenKey);
+          const result = await request(`/catalogue/${book.id}/about`, token, "POST");
+          if (result?.description) {
+            text.remove();
+            lookup.remove();
+            about.append(...result.description.split(/\r?\n+/).map(value => element("p", "desc", value)));
+            return;
+          }
+          text.textContent = "No matching description found.";
+        } catch (error) {
+          text.textContent = error.message;
+        } finally {
+          lookup.disabled = false;
+        }
+      });
+      about.append(text, lookup);
     }
+    marker.append(about);
     status.textContent = "";
   }
 

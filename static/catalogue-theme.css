@@ -134,19 +134,23 @@
     box-shadow: 0 6px 16px #08060b88;
 }
 
-.catalogue-shelf .cardlink .t,
-.catalogue-shelf .cardlink .a {
-    height: auto;
-    overflow: visible;
-}
-
 .catalogue-shelf .cardlink .t {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     font-size: .86rem;
+    line-height: 1.25;
+    height: 2.5em;
+    overflow: hidden;
 }
 
 .catalogue-shelf .cardlink .a {
+    height: 1.25em;
     margin-top: 2px;
     font-size: .74rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .catalogue-shelf .cover-provider-overlay .provider-icons {
@@ -193,21 +197,6 @@
 .shelf-add-hint {
     color: var(--muted);
     font-size: .74rem;
-}
-
-.catalogue-shelf .admin-book-actions button,
-.catalogue-shelf .admin-book-actions button:hover {
-    min-height: 34px;
-    padding: 5px 8px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--surface);
-    color: var(--muted);
-}
-
-.catalogue-shelf .admin-book-actions button:hover {
-    color: var(--text);
-    border-color: var(--sky);
 }
 
 .catalogue-shelf #catalogue-status:empty {
@@ -681,5 +670,81 @@
 
     .catalogue-detail .book-listen-link {
         gap: 6px;
+    }
+}
+
+.cover-archive-button {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    display: grid;
+    place-items: center;
+    width: 39px;
+    height: 39px;
+    border: 1px solid #716174;
+    border-radius: 8px;
+    background: #231c29ed;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.cover-archive-button:hover {
+    border-color: var(--sky);
+    color: var(--sky);
+}
+
+.cover-archive-button svg {
+    width: 20px;
+    height: 20px;
+}
+
+.catalogue-detail .detail-shelf-state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0 0 16px;
+    padding: 10px 0;
+    border-block: 1px solid var(--line);
+}
+
+.detail-shelf-label {
+    color: var(--muted);
+    font-size: .81rem;
+}
+
+.catalogue-detail .detail-shelf-state .book-manage-row {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.catalogue-detail .detail-shelf-state button,
+.detail-about-lookup {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    padding: 6px 10px;
+    font: inherit;
+    font-size: .81rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.detail-about-lookup {
+    margin-top: 8px;
+}
+
+.detail-about-lookup:hover {
+    border-color: var(--sky);
+}
+
+@media (max-width: 480px) {
+    .cover-archive-button {
+        width: 44px;
+        height: 44px;
     }
 }

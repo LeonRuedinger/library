@@ -51,6 +51,7 @@ async function fetchBookMetadataByISBN(isbn) {
     title: info.title || "",
     author: info.authors?.join(", ") || "",
     publisher: info.publisher || "",
+    description: info.description || "",
     language: info.language || "",
     cover: info.imageLinks?.thumbnail || ""
   };
