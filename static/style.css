@@ -1691,7 +1691,6 @@ article.card.is-processing.is-restore .cover::before {
     object-fit: contain;
 }
 
-.entry-lookup-providers:not([hidden]),
 .book-entry.collapsed .entry-provider-summary:not([hidden]) {
     display: flex;
     align-items: center;
@@ -1781,9 +1780,9 @@ article.card.is-processing.is-restore .cover::before {
     min-width: 0;
 }
 
-#book-form .cover-input-row .entry-cover-search {
-    flex: 0 0 auto;
-    max-width: 45%;
+#book-form .cover-input-row .entry-action {
+    flex: 0 1 auto;
+    max-width: 32%;
     margin: 0;
 }
 
@@ -1814,9 +1813,26 @@ article.card.is-processing.is-restore .cover::before {
     overflow: visible;
 }
 
-.audiobook-result-link {
-    color: var(--text);
-    font-size: .8rem;
-    font-weight: 600;
-    text-align: center;
+a.audiobook-status {
+    text-decoration: none;
+}
+
+a.audiobook-status:hover {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+    #book-form .cover-input-row:has(.entry-run-lookup:not([hidden])) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #book-form .cover-input-row:has(.entry-run-lookup:not([hidden])) input[type="file"] {
+        grid-column: 1 / -1;
+    }
+
+    #book-form .cover-input-row:has(.entry-run-lookup:not([hidden])) .entry-action {
+        max-width: none;
+    }
 }

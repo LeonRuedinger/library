@@ -143,10 +143,7 @@ function resetEntryLookup(entry) {
   const panel = entry.querySelector(".entry-lookup");
   if (!panel) return;
   availabilityPreviews.delete(entry);
-  const icons = panel.querySelector(".entry-lookup-providers");
-  icons.replaceChildren(...entryProviderIcons());
-  icons.hidden = false;
-  const button = panel.querySelector(".entry-run-lookup");
+  const button = entry.querySelector(".entry-run-lookup");
   button.hidden = false;
   button.disabled = !entryLookupMetadata(entry).title;
   panel.querySelector(".entry-lookup-results").replaceChildren();
@@ -162,7 +159,6 @@ function applyEntryLookup(entry, book, data) {
   const summary = entry.querySelector(".entry-provider-summary");
   summary.replaceChildren(...entryProviderIcons(data));
   summary.hidden = false;
-  entry.querySelector(".entry-lookup-providers").hidden = true;
   entry.querySelector(".entry-run-lookup").hidden = true;
   checkAudiobookAvailability(book, entry.querySelector(".entry-lookup-results"),
     entry.querySelector(".entry-lookup-details"), data);

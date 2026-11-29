@@ -61,7 +61,9 @@ def build(out, worker, lang):
             cover_fields=render(
                 "partials/cover_fields.html", cover_preview=render("partials/entry_lookup.html"),
                 cover_search='<button type="button" class="entry-action entry-cover-search" disabled>'
-                             'Run online cover search</button>',
+                             'Run online cover search</button>'
+                             '<button type="button" class="entry-action entry-run-lookup" disabled>'
+                             'Run audiobook lookup</button>',
             ), turnstile_widget="",
             collapsed_providers='<span class="entry-provider-summary" hidden></span>',
         ),

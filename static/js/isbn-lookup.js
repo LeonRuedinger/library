@@ -288,7 +288,22 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
       logo.alt = service.name;
       name.appendChild(logo);
 
-      const status = createElement("span", "audiobook-status");
+      let href;
+      if (result.status === "found" && typeof result.url === "string") {
+        try {
+          const url = new URL(result.url);
+          if (url.protocol === "https:" && !url.username && !url.password) href = url.href;
+        } catch {
+          // An invalid provider URL leaves the result without a direct link.
+        }
+      }
+      const status = createElement(href ? "a" : "span", "audiobook-status");
+      if (href) {
+        status.href = href;
+        status.target = "_blank";
+        status.rel = "noopener noreferrer";
+        status.setAttribute("aria-label", `Open audiobook on ${service.name}`);
+      }
 
       if (
         result.status === "found" &&
@@ -337,6 +352,9 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
         status.appendChild(cart);
         status.classList.add("cart");
         status.title = "Purchase required";
+      } else if (href) {
+        status.textContent = "?";
+        status.title = "Audiobook found. Plan availability unknown.";
       } else {
         const template = AUDIOBOOK_SEARCH_URLS[service.key];
 
@@ -354,17 +372,6 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
       }
 
       row.append(name, status);
-      if (result.status === "found" && URL.canParse(result.url)) {
-        const url = new URL(result.url);
-        if (url.protocol === "https:" && !url.username && !url.password) {
-          const link = createElement("a", "audiobook-result-link", "Open ↗");
-          link.href = url.href;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.setAttribute("aria-label", `Open audiobook on ${service.name}`);
-          row.append(link);
-        }
-      }
       table.appendChild(row);
     }
 
