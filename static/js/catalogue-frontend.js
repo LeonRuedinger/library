@@ -158,7 +158,9 @@
       return box;
     };
     const uploaded = book.cover_ref === "d1:jpeg";
-    if (!uploaded && (!coverIds.has(book.id) || !book.cover_ref)) return tile();
+    const localCover = coverIds.has(book.id) && book.cover_ref;
+    const remote = httpsLink(book.cover_url);
+    if (!uploaded && !localCover && !remote) return tile();
     const box = element("div", "cover");
     const image = element("img");
     image.alt = "";
@@ -184,8 +186,11 @@
           image.src = source;
         })
         .catch(() => box.replaceWith(tile()));
-    } else {
+    } else if (localCover) {
       image.src = new URL(`${book.id}/cover.jpg`, root);
+    } else {
+      image.referrerPolicy = "no-referrer";
+      image.src = remote;
     }
     return box;
   }
@@ -276,32 +281,124 @@
     return button;
   }
 
+  function bookCard(book, manage = false) {
+    const wrapper = element("div", "book-card-wrapper");
+    wrapper.dataset.s = `${book.title} ${book.author}`.toLowerCase();
+    const target = new URL("book.html", root);
+    if (book.id) target.searchParams.set("id", book.id);
+    const href = book.id ? target : book.availability.map(entry => httpsLink(entry.url)).find(Boolean);
+    const link = element(href ? "a" : "div", "cardlink");
+    if (href) link.href = href;
+    if (book.current) {
+      wrapper.classList.add("series-current");
+      link.setAttribute("aria-current", "page");
+    }
+    const title = element("div", "t", book.title);
+    title.title = book.title;
+    const author = element("div", "a", book.author);
+    author.title = book.author;
+    link.append(cover(book), title, author);
+    if (book.lookup_state === "pending") link.append(lookupBadge(book));
+    const stack = element("div", "catalogue-card");
+    const overlay = element("div", "cover-provider-overlay");
+    overlay.append(providerIcons(book.availability, book.title));
+    stack.append(link, overlay);
+    if (manage) stack.append(archiveButton(book, true));
+    if (book.sequence != null) {
+      const badge = element("span", "series-part-number", String(book.sequence));
+      badge.setAttribute("aria-label", `Part ${book.sequence}`);
+      stack.append(badge);
+    }
+    wrapper.append(stack);
+    return wrapper;
+  }
+
+  function seriesSection(book, series) {
+    const section = element("section", "detail-series");
+    section.id = "book-series";
+    section.tabIndex = -1;
+    const heading = element("h2", "", series.title);
+    const feedback = element("p", "", "");
+    feedback.setAttribute("role", "status");
+    const grid = element("div", "grid");
+    section.append(heading, feedback, grid);
+
+    async function checkPart(card, part) {
+      if (!card.isConnected) return;
+      try {
+        const token = sessionStorage.getItem(tokenKey);
+        const results = await request("/availability", token, "POST", {
+          title: part.title, author: part.author, language: part.lang,
+        });
+        if (!results || !card.isConnected) return;
+        const availability = Object.keys(providers).map(provider => {
+          const saved = part.availability.find(item => item.provider === provider);
+          const result = results[provider];
+          const url = result?.status === "found" && httpsLink(result.url);
+          if (saved?.url) return saved;
+          if (url) return { provider, url, status: result.availability };
+          return { provider, status: result?.status === "not_found" ? "none" : null };
+        });
+        card.querySelector(".cover-provider-overlay").replaceChildren(providerIcons(availability, part.title));
+      } catch {
+        // Keep the provider links found while discovering the series.
+      }
+    }
+
+    async function loadSeries() {
+      feedback.textContent = "Looking up series books…";
+      try {
+        const token = sessionStorage.getItem(tokenKey);
+        const result = await request(`/catalogue/${book.id}/series`, token);
+        if (!section.isConnected || !result) return;
+        const related = result.series?.parts ?? [];
+        if (result.series) heading.textContent = result.series.title;
+        feedback.textContent = related.length > 1 ? "" : "No other audiobook parts found.";
+        let queue = Promise.resolve();
+        const parts = new Map();
+        const observer = new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            observer.unobserve(entry.target);
+            const part = parts.get(entry.target);
+            parts.delete(entry.target);
+            queue = queue.then(() => checkPart(entry.target, part));
+          }
+        });
+        for (const part of related) {
+          const card = bookCard(part);
+          grid.append(card);
+          if (!part.current) {
+            parts.set(card, part);
+            observer.observe(card);
+          }
+        }
+      } catch (error) {
+        feedback.textContent = error.message;
+        const retry = element("button", "detail-about-lookup", "Retry series lookup");
+        retry.type = "button";
+        retry.addEventListener("click", () => {
+          retry.remove();
+          loadSeries();
+        });
+        section.append(retry);
+      }
+    }
+
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      loadSeries();
+    }, { rootMargin: "120px" });
+    observer.observe(section);
+    return section;
+  }
+
   function showShelf(books) {
     const grid = document.querySelector(".grid");
     const search = document.getElementById("q");
     const counter = document.getElementById("n");
-    const cards = books.map(book => {
-      const wrapper = element("div", "book-card-wrapper");
-      wrapper.dataset.s = `${book.title} ${book.author}`.toLowerCase();
-      const link = element("a", "cardlink");
-      const target = new URL("book.html", root);
-      target.searchParams.set("id", book.id);
-      link.href = target;
-      const title = element("div", "t", book.title);
-      title.title = book.title;
-      const author = element("div", "a", book.author);
-      author.title = book.author;
-      link.append(cover(book), title, author);
-      if (book.lookup_state === "pending") {
-        link.append(lookupBadge(book));
-      }
-      const stack = element("div", "catalogue-card");
-      const overlay = element("div", "cover-provider-overlay");
-      overlay.append(providerIcons(book.availability, book.title));
-      stack.append(link, overlay, archiveButton(book, true));
-      wrapper.append(stack);
-      return wrapper;
-    });
+    const cards = books.map(book => bookCard(book, true));
     grid.querySelectorAll(".book-card-wrapper").forEach(card => card.remove());
     grid.append(...cards);
     function filter() {
@@ -510,7 +607,11 @@
     const back = document.querySelector(".detail-back");
     if (back) back.href = shelfUrl(Boolean(book.archived));
     const metadata = element("div", "book-audiobook-metadata barcode-book-extra-details");
-    renderAudiobookMetadata(metadata, availability);
+    const series = availability.find(entry => entry.series?.title)?.series;
+    const seriesView = series && seriesSection(book, series);
+    renderAudiobookMetadata(metadata, availability, seriesView && (() => {
+      seriesView.focus();
+    }));
     if (metadata.childElementCount) heading.parentElement.append(metadata);
     if (book.finished) marker.append(element("span", "chip", strings.finished.replace("{d}", formatDate(book.finished))));
     const description = (book.description || "").split(/\r?\n+/).map(p => p.trim()).filter(Boolean);
@@ -566,6 +667,7 @@
       about.append(text, lookup);
     }
     marker.append(about);
+    if (seriesView) marker.append(seriesView);
     status.textContent = "";
   }
 

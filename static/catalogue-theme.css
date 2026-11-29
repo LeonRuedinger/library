@@ -128,13 +128,13 @@
     gap: 14px;
 }
 
-.catalogue-shelf .cardlink .cover {
+:is(.catalogue-shelf, .detail-series) .cardlink .cover {
     border: 1px solid #493d50;
     border-radius: 9px;
     box-shadow: 0 6px 16px #08060b88;
 }
 
-.catalogue-shelf .cardlink .t {
+:is(.catalogue-shelf, .detail-series) .cardlink .t {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -144,7 +144,7 @@
     overflow: hidden;
 }
 
-.catalogue-shelf .cardlink .a {
+:is(.catalogue-shelf, .detail-series) .cardlink .a {
     height: 1.25em;
     margin-top: 2px;
     font-size: .74rem;
@@ -153,12 +153,12 @@
     white-space: nowrap;
 }
 
-.catalogue-shelf .cover-provider-overlay .provider-icons {
+:is(.catalogue-shelf, .detail-series) .cover-provider-overlay .provider-icons {
     border: 1px solid #6559658f;
     background: #242129f5;
 }
 
-.catalogue-shelf .provider-icon.included::after {
+:is(.catalogue-shelf, .detail-series) .provider-icon.included::after {
     content: "";
     position: absolute;
     right: -2px;
@@ -285,13 +285,13 @@
         gap: 13px 10px;
     }
 
-    .catalogue-shelf .cover-provider-overlay .provider-icons {
+    :is(.catalogue-shelf, .detail-series) .cover-provider-overlay .provider-icons {
         width: calc(100% - 4px);
         padding: 0;
         gap: 0;
     }
 
-    .catalogue-shelf .cover-provider-overlay .provider-icons > * {
+    :is(.catalogue-shelf, .detail-series) .cover-provider-overlay .provider-icons > * {
         display: flex;
         flex: 1 1 0;
         align-items: center;
@@ -300,8 +300,8 @@
         height: 44px;
     }
 
-    .catalogue-shelf .cover-provider-overlay .provider-link > .provider-icon,
-    .catalogue-shelf .cover-provider-overlay .provider-icon img {
+    :is(.catalogue-shelf, .detail-series) .cover-provider-overlay .provider-link > .provider-icon,
+    :is(.catalogue-shelf, .detail-series) .cover-provider-overlay .provider-icon img {
         width: 28px;
         height: 28px;
     }
@@ -849,4 +849,32 @@
 .catalogue-action-dialog .dialog-delete {
     border-color: #b96172;
     background: #723748;
+}
+
+
+.detail-series {
+    margin-top: 24px;
+    scroll-margin-top: 16px;
+}
+
+.detail-series .grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 14px;
+}
+
+.detail-series .series-current {
+    outline: 2px solid var(--sky);
+    outline-offset: 3px;
+    border-radius: 9px;
+}
+
+.series-part-number {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #242129;
+    color: #fff;
+    pointer-events: none;
 }

@@ -1,4 +1,4 @@
-import { lookupAvailability, providerCoverUrl } from "./availability.mjs";
+import { discoverAudiobookSeries, lookupAvailability, providerCoverUrl } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
@@ -423,6 +423,80 @@ function snapshot(value) {
   }
 }
 
+async function catalogueSeries(db, book) {
+  const { results: saved } = await db.prepare(
+    "SELECT provider, url, status, lookup_state_json FROM book_availability WHERE book_id = ?"
+  ).bind(book.id).all();
+  const seeds = {};
+  const currentTitles = new Set([metadataName(book.title)]);
+  for (const row of saved) {
+    const result = snapshot(row.lookup_state_json);
+    if (row.url && providerLink(row.provider, result) === row.url && result.series?.title) {
+      seeds[row.provider] = result.series;
+      if (result.title) currentTitles.add(metadataName(result.title));
+    }
+  }
+  const series = Object.values(seeds)[0];
+  if (!series) return null;
+  const groups = await discoverAudiobookSeries(book, seeds);
+  const reference = groups.find(group => group.parts.length);
+  const selected = seeds[reference?.provider] ?? series;
+  const position = value => {
+    const text = String(value ?? "").trim();
+    return /^\d+(?:[.,]\d+)?$/.test(text) ? Number(text.replace(",", ".")) : null;
+  };
+  const currentPosition = position(selected.sequence ?? series.sequence);
+  const parts = new Map();
+  const current = { ...book, sequence: currentPosition, availability: saved.map(detailAvailability), current: true };
+  if (currentPosition !== null) parts.set(currentPosition, current);
+  for (const { provider, parts: candidates } of groups) {
+    const providerSeries = seeds[provider] ?? series;
+    if (metadataName(providerSeries.title) !== metadataName(selected.title)) continue;
+    for (const candidate of candidates) {
+      const url = providerLink(provider, { ...candidate, status: "found" });
+      if (!url) continue;
+      const sequence = position(candidate.series.sequence);
+      const existing = parts.get(sequence);
+      const candidateTitle = metadataName(candidate.title);
+      if (currentTitles.has(candidateTitle)) {
+        if (current.sequence === null) {
+          current.sequence = sequence;
+          parts.set(sequence, current);
+        }
+        continue;
+      }
+      if ((existing && metadataName(existing.title) !== candidateTitle) ||
+          (!existing && parts.size >= 50)) continue;
+      const part = existing ?? {
+        title: candidate.title, author: book.author, lang: book.lang, sequence,
+        cover_url: providerCoverUrl(candidate.cover, [provider]), availability: [],
+      };
+      if (!part.availability.some(entry => entry.provider === provider)) {
+        part.availability.push({ provider, url, status: candidate.status });
+      }
+      parts.set(sequence, part);
+    }
+  }
+  const entries = [...parts.values()].sort((a, b) => a.sequence - b.sequence);
+  if (!entries.includes(current)) entries.unshift(current);
+  const related = entries.filter(part => !part.current);
+  if (related.length) {
+    const keys = related.map(part => bookKey(part.title, part.author));
+    const { results } = await db.prepare(
+      `SELECT id, normalized_key, cover_ref FROM books WHERE normalized_key IN (${keys.map(() => "?").join(",")})`
+    ).bind(...keys).all();
+    const local = new Map(results.map(row => [row.normalized_key, row]));
+    for (const part of related) {
+      const match = local.get(bookKey(part.title, part.author));
+      if (match) {
+        part.id = match.id;
+        part.cover_ref = match.cover_ref;
+      }
+    }
+  }
+  return { title: selected.title, parts: entries };
+}
+
 async function refreshScheduledBook(db, book, now) {
   const attemptedAt = new Date(now).toISOString();
   const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
@@ -674,6 +748,7 @@ export default {
       return json({ success: true, token, expiresIn });
     }
 
+    const series = url.pathname.match(/^\/catalogue\/([^/]+)\/series$/);
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
     const canonicalTitle = url.pathname.match(/^\/catalogue\/([^/]+)\/canonical-title$/);
     const about = url.pathname.match(/^\/catalogue\/([^/]+)\/about$/);
@@ -682,7 +757,7 @@ export default {
     const coverProxy = url.pathname === "/cover";
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
-    if (url.pathname !== "/catalogue" && !detail && !refresh && !canonicalTitle && !about && !standalone && !storedCover && !coverProxy && !coverSearch) {
+    if (url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
@@ -690,7 +765,7 @@ export default {
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
       : refresh || canonicalTitle || about || standalone ? ["POST"]
-      : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
+      : series || storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
       return json({ error: "Method not allowed." }, 405);
@@ -735,6 +810,16 @@ export default {
         headers.set("Content-Type", "image/jpeg");
         headers.set("X-Content-Type-Options", "nosniff");
         return new Response(Uint8Array.from(atob(row.jpeg), character => character.charCodeAt(0)), { headers });
+      }
+
+      if (series) {
+        const id = series[1];
+        if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        const db = env.CATALOGUE_DB;
+        const book = await db.prepare("SELECT id, title, author, lang, cover_ref FROM books WHERE id = ?")
+          .bind(id).first();
+        if (!book) return json({ error: "Book not found." }, 404);
+        return json({ series: await catalogueSeries(db, book) });
       }
 
       if (canonicalTitle) {

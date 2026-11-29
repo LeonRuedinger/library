@@ -21,7 +21,7 @@
     }
   });
 
-  function addPill(container, type, label, description, rows) {
+  function addPill(container, type, label, description, rows, jump) {
     const wrapper = document.createElement("span");
     wrapper.className = "barcode-duration-wrapper";
     const button = document.createElement("button");
@@ -29,6 +29,13 @@
     button.className = `barcode-book-${type}`;
     button.textContent = label;
     button.setAttribute("aria-label", `${description}: ${label}`);
+    if (jump) {
+      button.setAttribute("aria-controls", "book-series");
+      button.addEventListener("click", jump);
+      wrapper.append(button);
+      container.append(wrapper);
+      return;
+    }
     button.setAttribute("aria-expanded", "false");
     const panel = document.createElement("span");
     panel.className = `barcode-${type}-popover audiobook-metadata-popover`;
@@ -65,7 +72,7 @@
     return `${remainder} min`;
   }
 
-  window.renderAudiobookMetadata = (container, availability) => {
+  window.renderAudiobookMetadata = (container, availability, jumpToSeries) => {
     container.replaceChildren();
     const lang = document.documentElement.lang;
     const german = lang === "de";
@@ -90,7 +97,7 @@
       addPill(container, "series", label, german ? "Hörbuchreihe" : "Audiobook series",
         series.map(({ name, series: info }) => ({
           name, value: info.sequence != null ? `${info.title} · ${partLabel} ${info.sequence}` : info.title,
-        })));
+        })), jumpToSeries);
     }
 
     const durations = results.filter(({ durationMinutes }) =>

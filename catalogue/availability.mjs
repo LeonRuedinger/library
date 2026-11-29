@@ -16,7 +16,7 @@ const API_GROUPS = [
   "series"
 ];
 
-async function audibleApiProducts(title, signal) {
+async function audibleApiProducts(title, signal, seriesId) {
   let lastError;
 
   for (const groups of [
@@ -27,10 +27,15 @@ async function audibleApiProducts(title, signal) {
   ]) {
     const params = new URLSearchParams({
       title,
-      num_results: "10",
+      num_results: seriesId ? "50" : "10",
       products_sort_by: "Relevance",
       response_groups: groups.join(",")
     });
+
+    if (seriesId) {
+      params.delete("title");
+      params.set("series_asin", seriesId);
+    }
 
     try {
       const response = await fetch(
@@ -513,6 +518,9 @@ function audibleApiScored(products, title, author, expectedLanguage) {
       note += note ? " · abridged" : "abridged";
     }
 
+    const series = Array.isArray(product.series)
+      ? product.series.find(item => item?.title)
+      : product.series;
     results.push({
       asin: product.asin,
       title: candidateTitle,
@@ -530,11 +538,11 @@ function audibleApiScored(products, title, author, expectedLanguage) {
         ? Number(product.rating.overall_distribution.average_rating)
         : null,
       ratingCount: Number(product.rating?.overall_distribution?.num_ratings) || 0,
-      series: product.series?.title
+      series: series?.title
         ? {
-            title: product.series.title,
-            sequence: product.series.sequence || null,
-            asin: product.series.asin || null
+            title: series.title,
+            sequence: series.sequence || null,
+            asin: series.asin || null
           }
         : null,
       score: audiobookScore(
@@ -890,4 +898,50 @@ export async function lookupAvailability(title, author, language) {
     lookupBookbeat(title, author, expectedLanguage, signal),
   ]);
   return { audible, storytel, bookbeat };
+}
+
+// Reuse provider search and audiobook filtering, then require an explicit series match.
+export async function discoverAudiobookSeries(book, seeds) {
+  const signal = AbortSignal.timeout(12000);
+  const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
+  const firstSeries = Object.values(seeds)[0];
+  const discovery = {
+    audible: [audibleApiProducts, audibleApiScored],
+    storytel: [storytelApiBooks, storytelApiScored],
+    bookbeat: [bookbeatApiBooks, bookbeatApiScored],
+  };
+  const groups = await Promise.all(Object.entries(discovery).map(async ([provider, [search, score]]) => {
+    const series = seeds[provider] ?? firstSeries;
+    const expected = normalizeMatch(series.title);
+    const filter = items => score(items, book.title, book.author, language).filter(candidate => {
+      const number = String(candidate.series?.sequence ?? "").trim();
+      const candidateLanguage = AUDIOBOOK_LANGUAGES[String(candidate.lang ?? "").toLowerCase()];
+      return candidate.title && candidate.url && /^\d+(?:[.,]\d+)?$/.test(number)
+        && Number.isFinite(Number(number.replace(",", ".")))
+        && candidate.exactAuthor && (!language || !candidateLanguage || language === candidateLanguage)
+        && (normalizeMatch(candidate.series?.title) === expected ||
+          (provider === "audible" && series.asin && candidate.series?.asin === series.asin));
+    });
+    try {
+      const seriesId = provider === "audible" && seeds.audible?.asin;
+      let matching = [];
+      if (seriesId) {
+        matching = await search(series.title, signal, seriesId).then(filter).catch(() => []);
+      }
+      if (matching.length <= 1) {
+        const byTitle = await search(series.title, signal).then(filter).catch(error => {
+          if (!matching.length) throw error;
+          return [];
+        });
+        matching = [...matching, ...byTitle];
+      }
+      return { provider, parts: matching };
+    } catch (error) {
+      console.warn("Series lookup failed", provider, error.message);
+      return { provider, parts: [] };
+    }
+  }));
+  return groups.sort((a, b) =>
+    new Set(b.parts.map(part => part.series.sequence)).size -
+    new Set(a.parts.map(part => part.series.sequence)).size);
 }
