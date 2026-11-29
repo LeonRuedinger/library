@@ -626,7 +626,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    const allowedOrigin = env.FRONTEND_ORIGIN || "http://localhost:8000";
+    const allowedOrigins = [
+      env.FRONTEND_ORIGIN || "http://localhost:8000",
+      env.PAGES_FRONTEND_ORIGIN,
+    ].filter(Boolean);
     const headers = new Headers({
       "Cache-Control": "no-store",
       "Vary": "Origin",
@@ -636,12 +639,12 @@ export default {
       return Response.json(data, { status, headers });
     }
 
-    if (origin && origin !== allowedOrigin) {
+    if (origin && !allowedOrigins.includes(origin)) {
       return json({ error: "Origin not allowed." }, 403);
     }
 
     if (origin) {
-      headers.set("Access-Control-Allow-Origin", allowedOrigin);
+      headers.set("Access-Control-Allow-Origin", origin);
       headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
       headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     }

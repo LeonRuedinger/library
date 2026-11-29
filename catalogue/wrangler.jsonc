@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-29",
   "workers_dev": true,
   "keep_vars": true,
+  "vars": { "PAGES_FRONTEND_ORIGIN": "https://leonruedinger.github.io" },
   "triggers": { "crons": ["*/10 * * * *"] },
   "d1_databases": [
     {
