@@ -2,9 +2,12 @@
 
 import argparse
 import getpass
+import io
 import json
 import re
+import subprocess
 import time
+from functools import partial
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -12,18 +15,36 @@ from urllib.request import Request, urlopen
 from import_catalogue import source_records
 
 
-def request(worker, path, token=None, method="GET", body=None):
+def request(worker, path, token=None, method="GET", body=None, *, use_curl=False):
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if body is not None:
         headers["Content-Type"] = "application/json"
         body = json.dumps(body).encode()
+    if use_curl:
+        # Keep the password and bearer token off the process command line.
+        options = [("header", f"{name}: {value}") for name, value in headers.items()]
+        if body is not None:
+            options.append(("data-binary", body.decode("ascii")))
+        config = "".join(f"{name} = {json.dumps(value)}\n" for name, value in options)
+        response = subprocess.run(
+            ["curl", "-q", "--config", "-", "--silent", "--show-error", "--max-time", "15",
+             "--request", method, "--write-out", r"\n%{http_code}", "--url", worker + path],
+            input=config.encode("ascii"), capture_output=True, timeout=20,
+        )
+        if response.returncode:
+            raise OSError(f"{method} {path}: {response.stderr.decode(errors='replace').strip()}")
+        payload, _, code = response.stdout.rpartition(b"\n")
+        status = int(code)
+        if not 200 <= status < 300:
+            raise HTTPError(worker + path, status, f"{method} {path}", None, io.BytesIO(payload))
+        return json.loads(payload)
     with urlopen(Request(worker + path, data=body, headers=headers, method=method), timeout=15) as response:
         return json.load(response)
 
 
-def refresh(worker, ids, token):
+def refresh(worker, ids, token, request):
     completed = incomplete = missing = timed_out = 0
     for number, book_id in enumerate(ids, start=1):
         path = f"/catalogue/{book_id}"
@@ -65,7 +86,7 @@ def refresh(worker, ids, token):
     return int(bool(incomplete or timed_out))
 
 
-def refresh_titles(worker, ids, token, apply):
+def refresh_titles(worker, ids, token, apply, request):
     changed = skipped = 0
     path_suffix = "?apply=1" if apply else ""
     for book_id in ids:
@@ -93,6 +114,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker-url", required=True)
     parser.add_argument("--limit", type=int, help="Refresh only the first N original books")
+    parser.add_argument("--curl", action="store_true", help="Use the system curl HTTP client (curl.exe on Windows)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--titles", action="store_true", help="Preview API title corrections for original books")
     mode.add_argument("--apply-titles", action="store_true", help="Apply API title corrections to original books")
@@ -109,15 +131,16 @@ def main():
         parser.error("--limit must be positive")
     worker = args.worker_url.rstrip("/")
     ids = [row[0] for row in source_records()[0]][:args.limit]
+    send = partial(request, use_curl=args.curl)
     try:
-        token = request(
+        token = send(
             worker, "/admin/login", method="POST",
             body={"password": getpass.getpass("Development library password: ")},
         )["token"]
         if args.titles or args.apply_titles:
-            return refresh_titles(worker, ids, token, args.apply_titles)
-        return refresh(worker, ids, token)
-    except (OSError, KeyError, ValueError, URLError) as error:
+            return refresh_titles(worker, ids, token, args.apply_titles, send)
+        return refresh(worker, ids, token, send)
+    except (OSError, KeyError, ValueError, URLError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"Refresh stopped: {error}\n")
 
 
