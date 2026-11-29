@@ -424,7 +424,7 @@ function rankMatches(a, b) {
 
 const COVER_HOSTS = {
   audible: ["media-amazon.com", "ssl-images-amazon.com", "audible.com", "audible.de"],
-  bookbeat: ["bookbeat.com", "bookbeat.se"],
+  bookbeat: ["bookbeat.com", "bookbeat.se", "prod-bb-images.akamaized.net"],
   storytel: ["storytel.com", "storytel.net"],
 };
 
@@ -619,7 +619,8 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
       series: book.series?.name
         ? {
             title: book.series.name,
-            sequence: book.series.partnumber || null
+            sequence: book.series.partnumber ?? null,
+            id: seriesId(book.series.id)
           }
         : null,
       score,
@@ -717,7 +718,8 @@ function storytelApiScored(items, title, author, expectedLanguage) {
         series: item.seriesInfo?.name
           ? {
               title: item.seriesInfo.name,
-              sequence: item.seriesInfo.orderInSeries ?? null
+              sequence: item.seriesInfo.orderInSeries ?? null,
+              id: seriesId(item.seriesInfo.id)
             }
           : null,
         score,
@@ -900,6 +902,11 @@ export async function lookupAvailability(title, author, language) {
   return { audible, storytel, bookbeat };
 }
 
+function seriesId(value) {
+  const id = typeof value === "string" || typeof value === "number" ? String(value) : "";
+  return /^\d+$/.test(id) ? id : null;
+}
+
 export const SERIES_PROVIDER_ORDER = ["bookbeat", "audible", "storytel"];
 
 // Reuse provider search and audiobook filtering, then require an explicit series match.
@@ -919,11 +926,16 @@ export async function discoverAudiobookSeries(book, seeds) {
     const filter = items => score(items, book.title, book.author, language).filter(candidate => {
       const number = String(candidate.series?.sequence ?? "").trim();
       const candidateLanguage = AUDIOBOOK_LANGUAGES[String(candidate.lang ?? "").toLowerCase()];
+      const saved = seeds[provider];
+      const savedId = provider === "audible" ? saved?.asin : seriesId(saved?.id);
+      const candidateId = provider === "audible" ? candidate.series?.asin : candidate.series?.id;
+      const sameSeries = savedId && candidateId
+        ? savedId === candidateId
+        : normalizeMatch(candidate.series?.title) === expected;
       return candidate.title && candidate.url && /^\d+(?:[.,]\d+)?$/.test(number)
         && Number.isFinite(Number(number.replace(",", ".")))
         && candidate.exactAuthor && (!language || !candidateLanguage || language === candidateLanguage)
-        && (normalizeMatch(candidate.series?.title) === expected ||
-          (provider === "audible" && series.asin && candidate.series?.asin === series.asin));
+        && sameSeries;
     });
     try {
       const seriesId = provider === "audible" && seeds.audible?.asin;
