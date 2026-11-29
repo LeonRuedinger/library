@@ -748,3 +748,76 @@
         height: 44px;
     }
 }
+
+.catalogue-detail .hero {
+    position: relative;
+    align-items: start;
+}
+
+.catalogue-detail .detail-heading {
+    padding-top: 38px;
+}
+
+.metadata-edit-button {
+    position: absolute;
+    inset: 0 0 auto auto;
+}
+
+.metadata-editor {
+    box-sizing: border-box;
+    width: min(480px, calc(100% - 24px));
+    max-height: 90dvh;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+.metadata-editor::backdrop {
+    background: #08060bbd;
+}
+
+.metadata-editor form,
+.metadata-editor label,
+.metadata-suggestions {
+    display: grid;
+    gap: 8px;
+}
+
+.metadata-editor form {
+    gap: 12px;
+}
+
+.metadata-editor input,
+.metadata-editor textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px;
+}
+
+.metadata-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.metadata-edit-button,
+.metadata-editor button {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 7px 12px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.metadata-editor button[type="submit"] {
+    border-color: var(--sky);
+}

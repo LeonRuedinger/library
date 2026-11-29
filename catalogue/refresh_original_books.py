@@ -98,15 +98,20 @@ def refresh_titles(worker, ids, token, apply, request):
             skipped += 1
             print(f"{book_id}: missing book or title endpoint", flush=True)
             continue
+        differences = []
         if result["before"] != result["title"]:
+            differences.append(f"title: {result['before']} -> {result['title']}")
+        if result.get("beforeAuthor") != result.get("author"):
+            differences.append(f"author: {result['beforeAuthor']} -> {result['author']}")
+        if differences:
             status = "updated" if result["updated"] else "skipped" if apply else "proposed"
             changed += int(status != "skipped")
             skipped += int(status == "skipped")
-            print(f"{book_id}: {result['before']} -> {result['title']} ({result['source']}, {status})", flush=True)
+            print(f"{book_id}: {'; '.join(differences)} ({result['source']}, {status})", flush=True)
         time.sleep(1)
 
     action = "updated" if apply else "proposed"
-    print(f"{changed} title changes {action}, {skipped} skipped.")
+    print(f"{changed} books with metadata changes {action}, {skipped} skipped.")
     return int(bool(skipped))
 
 
@@ -116,8 +121,8 @@ def main():
     parser.add_argument("--limit", type=int, help="Refresh only the first N original books")
     parser.add_argument("--curl", action="store_true", help="Use the system curl HTTP client (curl.exe on Windows)")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--titles", action="store_true", help="Preview API title corrections for original books")
-    mode.add_argument("--apply-titles", action="store_true", help="Apply API title corrections to original books")
+    mode.add_argument("--titles", action="store_true", help="Preview API title and author corrections for original books")
+    mode.add_argument("--apply-titles", action="store_true", help="Apply API title and author corrections to original books")
     args = parser.parse_args()
     url = urlsplit(args.worker_url)
     dev = url.scheme == "https" and re.fullmatch(

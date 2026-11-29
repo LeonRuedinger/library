@@ -359,15 +359,108 @@
     return date.toLocaleDateString(lang, options);
   }
 
+  function editMetadata(book) {
+    const dialog = element("dialog", "metadata-editor");
+    const form = element("form");
+    const heading = element("h2", "", "Edit book metadata");
+    heading.id = "metadata-editor-heading";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    form.append(heading);
+    const inputs = {};
+    const fields = [
+      ["title", "Title", 250, true],
+      ["author", "Author", 200, true],
+      ["publisher", "Publisher", 200, false],
+      ["lang", "Language code", 20, true],
+      ["description", "Description", 4000, false],
+    ];
+    for (const [name, caption, limit, required] of fields) {
+      const label = element("label", "", caption);
+      const input = element(name === "description" ? "textarea" : "input");
+      input.name = name;
+      input.value = book[name] ?? "";
+      input.maxLength = limit;
+      input.required = required;
+      if (name === "description") input.rows = 5;
+      inputs[name] = input;
+      label.append(input);
+      form.append(label);
+    }
+    const suggestions = element("div", "metadata-suggestions");
+    const lookupStatus = element("p", "", "Checking title and author…");
+    lookupStatus.setAttribute("role", "status");
+    suggestions.append(lookupStatus);
+    const feedback = element("p", "", "");
+    feedback.setAttribute("role", "alert");
+    const actions = element("div", "metadata-edit-actions");
+    const cancel = element("button", "", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => dialog.close());
+    const save = element("button", "", "Save changes");
+    save.type = "submit";
+    actions.append(cancel, save);
+    form.append(suggestions, feedback, actions);
+    dialog.append(form);
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+
+    const path = `/catalogue/${book.id}`;
+    const token = sessionStorage.getItem(tokenKey);
+    request(path + "/canonical-title", token, "POST").then(result => {
+      if (!dialog.open || !result) return;
+      const changes = ["title", "author"]
+        .filter(field => typeof result[field] === "string" && result[field] !== book[field]);
+      lookupStatus.textContent = changes.length
+        ? `Suggestions from ${result.source}`
+        : "No title or author changes suggested.";
+      for (const field of changes) {
+        const use = element("button", "", `Use suggested ${field} — ${result[field]}`);
+        use.type = "button";
+        use.addEventListener("click", () => {
+          inputs[field].value = result[field];
+          inputs[field].focus();
+        });
+        suggestions.append(use);
+      }
+    }).catch(() => {
+      lookupStatus.textContent = "Could not check for suggestions. You can still edit the details.";
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const metadata = Object.fromEntries(new FormData(form));
+      save.disabled = true;
+      cancel.disabled = true;
+      feedback.textContent = "";
+      try {
+        if (await request(path, token, "PATCH", { metadata })) {
+          dialog.close();
+          await load();
+        }
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        cancel.disabled = false;
+        save.disabled = false;
+      }
+    });
+  }
+
   function showBook({ book, availability }) {
     const hero = document.querySelector(".hero");
     const heading = hero.querySelector("h1");
     hero.querySelector(".cover")?.remove();
+    hero.querySelector(".metadata-edit-button")?.remove();
     heading.parentElement.querySelectorAll(".author, .pub, .detail-publication, .book-audiobook-metadata").forEach(node => node.remove());
     marker.replaceChildren();
     heading.textContent = book.title;
     document.title = `${book.title} · ${strings.mini}`;
     hero.prepend(cover(book));
+    const edit = element("button", "metadata-edit-button", "Edit");
+    edit.type = "button";
+    edit.addEventListener("click", () => editMetadata(book));
+    hero.append(edit);
     if (book.author) heading.parentElement.append(element("p", "author", book.author));
     if (book.publisher) heading.parentElement.append(element("p", "pub", book.publisher));
     const publication = [];

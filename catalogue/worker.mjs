@@ -248,7 +248,7 @@ function matchedProviderDescription(results) {
   return null;
 }
 
-function isTitleTypo(expected, candidate) {
+function isSingleTypo(expected, candidate) {
   const a = Array.from(expected);
   const b = Array.from(candidate);
   if (a.length < 8 || Math.abs(a.length - b.length) > 1) return false;
@@ -260,7 +260,7 @@ function isTitleTypo(expected, candidate) {
     || (b.length > a.length && left === right.slice(1));
 }
 
-async function lookupCanonicalTitle(db, book) {
+async function lookupCanonicalMetadata(db, book) {
   const title = metadataName(book.title);
   const search = new URL("https://openlibrary.org/search.json");
   search.search = new URLSearchParams({
@@ -271,18 +271,30 @@ async function lookupCanonicalTitle(db, book) {
   const data = await metadataResponse(search);
   const works = Array.isArray(data?.docs) ? data.docs : [];
   const closeTitles = new Map();
+  const closeAuthors = new Map();
+  const foldAuthor = value => metadataName(value).normalize("NFD").replace(/\p{M}/gu, "");
+  const expectedAuthor = foldAuthor(book.author);
   for (const work of works) {
-    const authors = work?.author_name;
-    if (!Array.isArray(authors) || !authors.some(author => matchesMetadataAuthor(book.author, author))) continue;
-    const exactAuthor = authors.some(author => metadataName(author) === metadataName(book.author));
-    const editions = Array.isArray(work.editions?.docs) ? work.editions.docs : [];
-    for (const value of [...editions.map(edition => edition?.title), work.title]) {
+    const authors = (Array.isArray(work?.author_name) ? work.author_name : [])
+      .filter(value => typeof value === "string" && value.trim() && value.trim().length <= BOOK_INPUT.author);
+    const matchedAuthors = authors.filter(value => foldAuthor(value) === expectedAuthor ||
+      matchesMetadataAuthor(book.author, value));
+    const author = matchedAuthors.length === 1 ? matchedAuthors[0].trim() : book.author;
+    const editions = Array.isArray(work?.editions?.docs) ? work.editions.docs : [];
+    for (const value of [...editions.map(edition => edition?.title), work?.title]) {
       if (typeof value !== "string" || !value.trim() || value.trim().length > BOOK_INPUT.title) continue;
       const candidate = metadataName(value);
-      if (candidate === title) return { title: value.trim(), source: "Open Library" };
-      if (exactAuthor && isTitleTypo(title, candidate)) closeTitles.set(candidate, value.trim());
+      const correction = { title: value.trim(), author, source: "Open Library" };
+      if (candidate === title && matchedAuthors.length) return correction;
+      if (candidate === title && authors.length === 1 && isSingleTypo(expectedAuthor, foldAuthor(authors[0]))) {
+        closeAuthors.set(foldAuthor(authors[0]), { ...correction, author: authors[0].trim() });
+      }
+      if (matchedAuthors.length === 1 && foldAuthor(author) === expectedAuthor && isSingleTypo(title, candidate)) {
+        closeTitles.set(candidate, correction);
+      }
     }
   }
+  if (closeAuthors.size === 1) return closeAuthors.values().next().value;
   const { results } = await db.prepare(
     "SELECT provider, url, lookup_state_json FROM book_availability WHERE book_id = ? ORDER BY provider"
   ).bind(book.id).all();
@@ -290,10 +302,10 @@ async function lookupCanonicalTitle(db, book) {
     const result = snapshot(row.lookup_state_json);
     if (typeof result.title === "string" && result.title.trim().length <= BOOK_INPUT.title &&
         row.url && providerLink(row.provider, result) === row.url && metadataName(result.title) === title) {
-      return { title: result.title.trim(), source: row.provider };
+      return { title: result.title.trim(), author: book.author, source: row.provider };
     }
   }
-  if (closeTitles.size === 1) return { title: closeTitles.values().next().value, source: "Open Library" };
+  if (closeTitles.size === 1) return closeTitles.values().next().value;
   return null;
 }
 
@@ -704,22 +716,22 @@ export default {
         const db = env.CATALOGUE_DB;
         const book = await db.prepare("SELECT id, title, author, lang FROM books WHERE id = ?").bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
-        const candidate = book.author && await lookupCanonicalTitle(db, book);
-        if (!candidate || candidate.title === book.title) {
-          return json({ before: book.title, title: book.title, source: candidate?.source ?? null, updated: false });
+        const candidate = book.author && await lookupCanonicalMetadata(db, book);
+        if (!candidate || (candidate.title === book.title && candidate.author === book.author)) {
+          return json({ before: book.title, title: book.title, beforeAuthor: book.author, author: book.author, source: candidate?.source ?? null, updated: false });
         }
         let updated = false;
         if (url.searchParams.get("apply") === "1") {
-          const key = bookKey(candidate.title, book.author);
+          const key = bookKey(candidate.title, candidate.author);
           const result = await db.prepare(
-            `UPDATE books SET title = ?, normalized_key = ?
+            `UPDATE books SET title = ?, author = ?, normalized_key = ?
              WHERE id = ? AND title = ? AND author = ?
                AND NOT EXISTS (SELECT 1 FROM books WHERE normalized_key = ? AND id != ?)
              RETURNING id`
-          ).bind(candidate.title, key, id, book.title, book.author, key, id).first();
+          ).bind(candidate.title, candidate.author, key, id, book.title, book.author, key, id).first();
           updated = Boolean(result);
         }
-        return json({ before: book.title, ...candidate, updated });
+        return json({ before: book.title, beforeAuthor: book.author, ...candidate, updated });
       }
 
       if (about) {
@@ -820,6 +832,29 @@ export default {
             body = await request.json();
           } catch {
             return json({ error: "Invalid request." }, 400);
+          }
+          if (body?.metadata) {
+            const fields = {};
+            for (const [field, limit] of Object.entries({ ...BOOK_INPUT, description: 4000 })) {
+              const value = body.metadata[field];
+              if (typeof value !== "string" || value.trim().length > limit ||
+                  (!["publisher", "description"].includes(field) && !value.trim())) {
+                return json({ error: `Invalid ${field}.` }, 400);
+              }
+              fields[field] = value.trim();
+            }
+            const { title, author, publisher, lang, description } = fields;
+            const key = bookKey(title, author);
+            const db = env.CATALOGUE_DB;
+            const book = await db.prepare(
+              `UPDATE books SET title = ?, author = ?, publisher = ?, lang = ?, description = ?, normalized_key = ?
+               WHERE id = ? AND NOT EXISTS (SELECT 1 FROM books WHERE normalized_key = ? AND id != ?)
+               RETURNING ${BOOK_FIELDS}`
+            ).bind(title, author, publisher, lang, description || null, key, id, key, id).first();
+            if (book) return json({ book });
+            const existing = await db.prepare("SELECT id FROM books WHERE id = ?").bind(id).first();
+            return existing ? json({ error: "A book with this title and author already exists." }, 409)
+              : json({ error: "Book not found." }, 404);
           }
           if (typeof body?.archived !== "boolean") {
             return json({ error: "archived must be true or false." }, 400);
