@@ -55,6 +55,7 @@ jobs:
             "${args[@]}" \
             --covers-dir . \
             --out site
+            --master-csv books.csv
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
