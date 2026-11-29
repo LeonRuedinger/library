@@ -148,6 +148,11 @@ function providerLink(provider, result) {
   return null;
 }
 
+function savedCover(provider, url, snapshotValue) {
+  const result = snapshot(snapshotValue);
+  return url && providerLink(provider, result) === url ? providerCoverUrl(result.cover, [provider]) : null;
+}
+
 function detailAvailability({ lookup_state_json, ...provider }) {
   const result = snapshot(lookup_state_json);
   if (!provider.url) {
@@ -423,7 +428,7 @@ function snapshot(value) {
   }
 }
 
-async function catalogueSeries(db, book) {
+async function catalogueSeries(db, book, findSibling = true) {
   const { results: saved } = await db.prepare(
     "SELECT provider, url, status, lookup_state_json FROM book_availability WHERE book_id = ?"
   ).bind(book.id).all();
@@ -448,6 +453,7 @@ async function catalogueSeries(db, book) {
   };
   const currentPosition = position(series.sequence);
   const parts = new Map();
+  const discoveries = new Map();
   const current = { ...book, sequence: currentPosition, cover_urls: currentCovers,
     availability: saved.map(detailAvailability), current: true };
   if (currentPosition !== null) parts.set(currentPosition, current);
@@ -460,7 +466,9 @@ async function catalogueSeries(db, book) {
       const sequence = position(candidate.series.sequence);
       const existing = parts.get(sequence);
       const candidateTitle = metadataName(candidate.title);
+      const cover = providerCoverUrl(candidate.cover, [provider]);
       if (currentTitles.has(candidateTitle)) {
+        if (cover && !currentCovers.includes(cover)) currentCovers.push(cover);
         if (current.sequence === null) {
           current.sequence = sequence;
           parts.set(sequence, current);
@@ -473,10 +481,16 @@ async function catalogueSeries(db, book) {
         title: candidate.title, author: book.author, lang: book.lang, sequence,
         cover_urls: [], availability: [],
       };
-      const cover = providerCoverUrl(candidate.cover, [provider]);
       if (cover && !part.cover_urls.includes(cover)) part.cover_urls.push(cover);
       if (!part.availability.some(entry => entry.provider === provider)) {
         part.availability.push({ provider, url, status: candidate.status });
+        const results = discoveries.get(part) ?? {};
+        results[provider] = {
+          status: "found", title: candidate.title, url, cover, availability: candidate.status,
+          series: candidate.series, description: candidate.description, note: candidate.note,
+          durationMinutes: candidate.durationMinutes, rating: candidate.rating,
+        };
+        discoveries.set(part, results);
       }
       parts.set(sequence, part);
     }
@@ -498,7 +512,30 @@ async function catalogueSeries(db, book) {
       }
     }
   }
-  return { title: series.title, parts: entries };
+  if (findSibling && entries.length === 1) {
+    const { results: siblings } = await db.prepare(
+      `SELECT DISTINCT b.id, b.title, b.author, b.lang, b.cover_ref
+       FROM books b JOIN book_availability a ON a.book_id = b.id
+       WHERE b.id != ? AND b.author = ? COLLATE NOCASE AND b.lang = ? COLLATE NOCASE
+         AND a.url IS NOT NULL AND json_valid(a.lookup_state_json)
+         AND json_extract(a.lookup_state_json, '$.series.title') IS NOT NULL
+       ORDER BY b.sort_order LIMIT 2`
+    ).bind(book.id, book.author, book.lang).all();
+    for (const sibling of siblings) {
+      const discovered = await catalogueSeries(db, sibling, false);
+      const match = discovered?.parts.find(part => part.id === book.id || currentTitles.has(metadataName(part.title)));
+      if (!match) continue;
+      const roster = discovered.parts.map(part => part === match
+        ? { ...current, sequence: match.sequence, cover_urls: [...match.cover_urls, ...currentCovers] }
+        : part);
+      for (const part of roster) {
+        if (part.id !== book.id) part.current = false;
+      }
+      discovered.discoveries.delete(match);
+      return { title: discovered.title, parts: roster, discoveries: discovered.discoveries };
+    }
+  }
+  return { title: series.title, parts: entries, discoveries };
 }
 
 async function refreshScheduledBook(db, book, now) {
@@ -769,7 +806,8 @@ export default {
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
       : refresh || canonicalTitle || about || standalone ? ["POST"]
-      : series || storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
+      : series ? ["GET", "POST"]
+      : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
       return json({ error: "Method not allowed." }, 405);
@@ -823,7 +861,27 @@ export default {
         const book = await db.prepare("SELECT id, title, author, lang, cover_ref FROM books WHERE id = ?")
           .bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
-        return json({ series: await catalogueSeries(db, book) });
+        const result = await catalogueSeries(db, book);
+        if (!result) return json({ series: null });
+        if (request.method === "POST" && !book.cover_ref) {
+          const current = result.parts.find(part => part.current);
+          const image = current?.cover_urls.find(Boolean);
+          if (image) {
+            await db.prepare("UPDATE books SET cover_ref = ? WHERE id = ? AND cover_ref IS NULL")
+              .bind(image, id).run();
+          }
+        }
+        const parts = await Promise.all(result.parts.map(async part => {
+          const results = result.discoveries.get(part);
+          if (part.id || !results) return part;
+          const seriesReceipt = await signPayload({
+            purpose: "series-part", exp: Math.floor(Date.now() / 1000) + 3600,
+            metadata: { title: part.title, author: part.author, lang: part.lang.toLowerCase() },
+            covers: part.cover_urls, results,
+          }, env.ADMIN_TOKEN_SECRET);
+          return { ...part, seriesReceipt };
+        }));
+        return json({ series: { title: result.title, parts } });
       }
 
       if (canonicalTitle) {
@@ -902,11 +960,21 @@ export default {
         }
         const db = env.CATALOGUE_DB;
         const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
-        const reuse = preview && preview.metadata.title === title && preview.metadata.author === author &&
-          preview.metadata.lang === lang.toLowerCase();
-        const description = reuse
-          ? matchedProviderDescription(preview.results) || descriptionText(body.description)
-          : null;
+        const seriesPart = await readSignedPayload(body.seriesReceipt, env.ADMIN_TOKEN_SECRET, "series-part");
+        const matches = receipt => receipt && receipt.metadata.title === title && receipt.metadata.author === author &&
+          receipt.metadata.lang === lang.toLowerCase();
+        const previewResults = matches(preview) ? preview.results : null;
+        const seriesResults = matches(seriesPart) ? seriesPart.results : null;
+        const results = previewResults || seriesResults ? { ...previewResults, ...seriesResults } : null;
+        if (seriesResults && !previewResults) {
+          for (const provider of Object.keys(PROVIDER_HOSTS)) {
+            results[provider] ??= { status: "unknown" };
+          }
+        }
+        const checkedAt = seriesResults ? new Date().toISOString() : preview?.checkedAt;
+        const discoveredCover = seriesResults && (seriesPart.covers.map(cover => providerCoverUrl(cover)).find(Boolean) ||
+          Object.values(results).map(result => providerCoverUrl(result.cover)).find(Boolean));
+        const description = results ? matchedProviderDescription(results) || descriptionText(body.description) : null;
         const insert = db.prepare(
           `INSERT INTO books (
              id, normalized_key, title, author, publisher, lang, description, cover_ref, sort_order, created_at, lookup_state
@@ -915,24 +983,24 @@ export default {
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, bookKey(title, author), title, author, publisher, lang, description,
-          jpeg ? UPLOADED_COVER : null, new Date().toISOString());
+          jpeg ? UPLOADED_COVER : discoveredCover || null, new Date().toISOString());
         const statements = [insert];
         if (jpeg) {
           statements.push(db.prepare(
             "INSERT INTO book_covers (book_id, jpeg) SELECT id, ? FROM books WHERE id = ?"
           ).bind(jpeg, id));
         }
-        if (reuse) {
-          statements.push(...availabilityStatements(db, id, preview.results, preview.checkedAt));
+        if (results) {
+          statements.push(...availabilityStatements(db, id, results, checkedAt));
           statements.push(db.prepare(`SELECT ${BOOK_FIELDS} FROM books WHERE id = ?`).bind(id));
         }
         const batch = await db.batch(statements);
         if (!batch[0].results.length) return json({ error: "Book already exists." }, 409);
-        const book = (reuse ? batch.at(-1) : batch[0]).results[0];
-        if (!reuse) {
+        const book = (results ? batch.at(-1) : batch[0]).results[0];
+        if (!results) {
           scheduleAvailability(ctx, db, book, body.description);
         } else {
-          ctx.waitUntil(bibliographyStatements(db, book, preview.results, body.description).then(statements => {
+          ctx.waitUntil(bibliographyStatements(db, book, results, body.description).then(statements => {
             if (statements.length) return db.batch(statements);
           }).catch(error => console.error("Could not save book metadata", book.id, error.message)));
         }
@@ -999,7 +1067,8 @@ export default {
         if (!book) return json({ error: "Book not found." }, 404);
         const firstPublishedYear = await readFirstPublication(env.CATALOGUE_DB, id);
         return json({
-          book: { ...book, first_published_year: firstPublishedYear ?? null },
+          book: { ...book, first_published_year: firstPublishedYear ?? null,
+            cover_urls: availability.map(row => savedCover(row.provider, row.url, row.lookup_state_json)).filter(Boolean) },
           availability: availability.map(detailAvailability),
         });
       }
@@ -1017,19 +1086,28 @@ export default {
                   CASE WHEN a.url IS NULL AND json_valid(a.lookup_state_json)
                        THEN CASE WHEN json_extract(a.lookup_state_json, '$.status') = 'review'
                                  THEN 'none' ELSE a.status END
-                       ELSE a.status END AS status
+                       ELSE a.status END AS status,
+                  CASE WHEN json_valid(a.lookup_state_json)
+                       THEN json_extract(a.lookup_state_json, '$.cover') END AS cover
            FROM book_availability a JOIN books b ON a.book_id = b.id
            WHERE b.archived = ? ORDER BY a.book_id, a.provider`
         ).bind(Number(archived)),
       ]);
       const availabilityByBook = new Map();
-      for (const { book_id, ...provider } of availability) {
+      const coversByBook = new Map();
+      for (const { book_id, cover, ...provider } of availability) {
         if (!availabilityByBook.has(book_id)) availabilityByBook.set(book_id, []);
         availabilityByBook.get(book_id).push(provider);
+        const image = provider.url && providerCoverUrl(cover, [provider.provider]);
+        if (image) {
+          if (!coversByBook.has(book_id)) coversByBook.set(book_id, []);
+          coversByBook.get(book_id).push(image);
+        }
       }
       return json({ books: books.map(book => ({
         ...book,
         availability: availabilityByBook.get(book.id) || [],
+        cover_urls: coversByBook.get(book.id) || [],
       })) });
     } catch {
       return json({ error: "Catalogue unavailable." }, 503);

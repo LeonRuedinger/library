@@ -160,7 +160,7 @@
     const uploaded = book.cover_ref === "d1:jpeg";
     const localCover = coverIds.has(book.id) && book.cover_ref;
     const attempted = new Set();
-    const nextRemote = () => [book.cover_url, ...(book.cover_urls ?? [])]
+    const nextRemote = () => [book.cover_ref, book.cover_url, ...(book.cover_urls ?? [])]
       .map(httpsLink).find(url => url && !attempted.has(url));
     if (!uploaded && !localCover && !nextRemote()) return tile();
     const box = element("div", "cover");
@@ -385,7 +385,9 @@
             const preview = await previewPart(part);
             if (preview === null) return;
             const result = await request("/catalogue", token, "POST", {
-              title: part.title, author: part.author, lang: part.lang, ...(preview?.receipt && { receipt: preview.receipt }),
+              title: part.title, author: part.author, lang: part.lang,
+              ...(preview?.receipt && { receipt: preview.receipt }),
+              ...(part.seriesReceipt && { seriesReceipt: part.seriesReceipt }),
             });
             if (result === null) return;
             const button = addButtons.get(part);
@@ -450,10 +452,14 @@
       feedback.textContent = "Looking up series books…";
       try {
         const token = sessionStorage.getItem(tokenKey);
-        const result = await request(`/catalogue/${book.id}/series`, token);
+        const result = await request(`/catalogue/${book.id}/series`, token, "POST");
         if (!section.isConnected || !result) return;
         const related = result.series?.parts ?? [];
         if (result.series) heading.textContent = result.series.title;
+        const current = related.find(part => part.current);
+        if (current?.cover_urls?.length) {
+          document.querySelector(".hero .cover.tile")?.replaceWith(cover(current));
+        }
         feedback.textContent = related.length > 1 ? "" : "No other audiobook parts found.";
         let queue = Promise.resolve();
         const parts = new Map();
