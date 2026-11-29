@@ -201,7 +201,6 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
     }
 
     if (!resultsContainer) return data;
-    const query = encodeURIComponent(book.title + " " + book.author);
     const table = createElement("div", "audiobook-results");
 
     for (const service of services) {
@@ -284,15 +283,16 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
       } else {
         const template = AUDIOBOOK_SEARCH_URLS[service.key];
 
-        const searchLink = createElement("a", "manual-search", "?");
+        const missing = ["not_found", "review"].includes(result.status);
+        const query = encodeURIComponent(missing ? book.title : [book.title, book.author].filter(Boolean).join(" "));
+        const searchLink = createElement("a", "manual-search", missing ? "–" : "?");
         searchLink.href = template.replace("{q}", query);
         searchLink.target = "_blank";
         searchLink.rel = "noopener noreferrer";
-        searchLink.title = "Search manually on " + service.name;
-        searchLink.setAttribute(
-          "aria-label",
-          "Search manually on " + service.name
-        );
+        searchLink.title = missing
+          ? `Not available on ${service.name}. Search manually.`
+          : `Search manually on ${service.name}`;
+        searchLink.setAttribute("aria-label", searchLink.title);
 
         status.appendChild(searchLink);
       }

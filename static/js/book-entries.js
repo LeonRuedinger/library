@@ -115,11 +115,12 @@ function entryProviderIcons(data) {
   return ["audible", "storytel", "bookbeat"].map(provider => {
     const result = data?.[provider];
     const available = result?.status === "found";
+    const missing = ["not_found", "review"].includes(result?.status);
     const purchased = available && ["purchase", "buy"].includes(result.availability);
     const icon = document.createElement("span");
     icon.className = "entry-provider-icon";
     const status = available ? (purchased ? "Purchase" : "Available")
-      : result?.status === "not_found" ? "Unavailable" : "Unconfirmed";
+      : missing ? "Unavailable" : "Unconfirmed";
     const label = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" }[provider];
     icon.title = data ? `${label}: ${status}` : label;
     icon.setAttribute("aria-label", icon.title);
@@ -131,7 +132,7 @@ function entryProviderIcons(data) {
     if (data) {
       const marker = document.createElement("span");
       marker.className = available && !purchased ? "entry-provider-check" : "";
-      marker.textContent = available ? (purchased ? "€" : "✓") : result?.status === "not_found" ? "–" : "?";
+      marker.textContent = available ? (purchased ? "€" : "✓") : missing ? "–" : "?";
       marker.setAttribute("aria-hidden", "true");
       icon.append(marker);
     }

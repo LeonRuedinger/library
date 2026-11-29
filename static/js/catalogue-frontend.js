@@ -301,15 +301,13 @@
   function listening(availability, title) {
     const section = element("div");
     const buttons = element("div", "btns");
-    let linked = false;
     section.append(element("h2", "", strings.listen));
     for (const [key, name] of Object.entries(providers)) {
       const entry = availability.find(item => item.provider === key);
       const href = httpsLink(entry?.url);
       const missing = !href && ["none", "unavailable"].includes(entry?.status);
-      const fallback = !missing && searchLinks[key]?.replace("{q}", encodeURIComponent(title));
+      const fallback = searchLinks[key]?.replace("{q}", encodeURIComponent(title));
       const actionable = href || fallback;
-      linked ||= Boolean(href);
       const row = element(actionable ? "a" : "div", "book-listen-link");
       if (actionable) row.href = actionable;
       if (missing) row.classList.add("is-unavailable");
@@ -326,7 +324,8 @@
       const state = included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
       const planText = included ? (lang === "de" ? "Enthalten" : "Included")
         : purchase ? strings.st_buy : missing ? strings.none_on.replace("{s}", name)
-        : strings.st_unchecked;
+        : href ? strings.st_plan_unknown
+        : entry?.lookupFailed ? strings.st_check_failed : strings.st_unchecked;
       label.append(element("small", "", [planText, entry?.note].filter(Boolean).join(" · ")));
       row.append(icon, label, listenPlan(state, plan));
       if (actionable) {
@@ -336,7 +335,6 @@
       }
       buttons.append(row);
     }
-    if (!linked) section.append(element("div", "empty", strings.none));
     if (buttons.childElementCount) section.append(buttons);
     return section;
   }

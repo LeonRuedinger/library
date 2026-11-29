@@ -37,7 +37,10 @@ def build(out, worker, lang):
         "unifiedShelf": True,
         "tokenKey": f"library_catalogue_token:{worker}",
         "strings": strings,
-        "searchLinks": DEFAULT_SEARCH,
+        "searchLinks": {
+            **DEFAULT_SEARCH,
+            "audible": "https://www.audible.de/search?keywords={q}",
+        },
         "covers": [book["id"] for book in books if book["has_cover"]],
     }
     (out / "static/js/catalogue-config.js").write_text(

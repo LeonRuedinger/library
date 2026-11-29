@@ -148,12 +148,11 @@ function providerLink(provider, result) {
   return null;
 }
 
-function detailAvailability({ lookup_state_json: snapshot, ...provider }) {
-  if (!snapshot || !provider.url) return provider;
-  let result;
-  try {
-    result = JSON.parse(snapshot);
-  } catch {
+function detailAvailability({ lookup_state_json, ...provider }) {
+  const result = snapshot(lookup_state_json);
+  if (!provider.url) {
+    if (result.status === "review") return { ...provider, status: "none" };
+    if (result.status === "unknown") return { ...provider, lookupFailed: true };
     return provider;
   }
   if (!result || providerLink(provider.provider, result) !== provider.url) return provider;
@@ -178,7 +177,7 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
     const failed = result.status === "unknown" || (result.status === "found" && !url);
     incomplete ||= failed;
     const status = url && PROVIDER_STATUSES.has(result.availability) ? result.availability
-      : result.status === "not_found" ? "none" : null;
+      : ["not_found", "review"].includes(result.status) ? "none" : null;
 
     return db.prepare(
       `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
@@ -789,7 +788,11 @@ export default {
           `SELECT ${BOOK_FIELDS} FROM books WHERE archived = ? ORDER BY sort_order DESC, id`
         ).bind(Number(archived)),
         env.CATALOGUE_DB.prepare(
-          `SELECT a.book_id, a.provider, a.url, a.status
+          `SELECT a.book_id, a.provider, a.url,
+                  CASE WHEN a.url IS NULL AND json_valid(a.lookup_state_json)
+                       THEN CASE WHEN json_extract(a.lookup_state_json, '$.status') = 'review'
+                                 THEN 'none' ELSE a.status END
+                       ELSE a.status END AS status
            FROM book_availability a JOIN books b ON a.book_id = b.id
            WHERE b.archived = ? ORDER BY a.book_id, a.provider`
         ).bind(Number(archived)),

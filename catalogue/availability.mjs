@@ -1,3 +1,5 @@
+const MATCH_THRESHOLD = 0.80;
+
 const AUDIBLE_API = "https://api.audible.de/1.0/catalog/products";
 
 const API_GROUPS = [
@@ -731,10 +733,11 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
 
     const best = matches[0];
 
-    if (!best) {
+    if (!best || best.score < MATCH_THRESHOLD) {
       return {
         status: "not_found",
-        message: "No candidates found."
+        score: best?.score ?? null,
+        message: best ? "No candidate met the match threshold." : "No candidates found."
       };
 
     } else {
@@ -752,7 +755,7 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
         );
       }
       return {
-        status: best.score >= 0.80 ? "found" : "review",
+        status: "found",
         exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
@@ -789,14 +792,15 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
 
     const best = matches[0];
 
-    if (!best) {
+    if (!best || best.score < MATCH_THRESHOLD) {
       return {
         status: "not_found",
-        message: "No candidates found."
+        score: best?.score ?? null,
+        message: best ? "No candidate met the match threshold." : "No candidates found."
       };
     } else {
       return {
-        status: best.score >= 0.80 ? "found" : "review",
+        status: "found",
         exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
@@ -831,10 +835,11 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
 
     const best = matches[0];
 
-    if (!best) {
+    if (!best || best.score < MATCH_THRESHOLD) {
       return {
         status: "not_found",
-        message: "No candidates found."
+        score: best?.score ?? null,
+        message: best ? "No candidate met the match threshold." : "No candidates found."
       };
     } else {
       let durationMinutes = null;
@@ -852,7 +857,7 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
         );
       }
       return {
-        status: best.score >= 0.80 ? "found" : "review",
+        status: "found",
         exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
