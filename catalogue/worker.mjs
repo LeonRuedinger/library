@@ -458,8 +458,12 @@ async function catalogueSeries(db, book, findSibling = true) {
     availability: saved.map(detailAvailability), current: true };
   if (currentPosition !== null) parts.set(currentPosition, current);
   for (const { provider, parts: candidates } of groups) {
-    const providerSeries = seeds[provider] ?? series;
-    if (metadataName(providerSeries.title) !== metadataName(series.title)) continue;
+    const providerSeries = seeds[provider];
+    const providerPosition = position(providerSeries?.sequence);
+    // A saved match for this book anchors both providers' numbering.
+    const aligned = providerPosition !== null && providerPosition === currentPosition;
+    const sameName = metadataName((providerSeries ?? series).title) === metadataName(series.title);
+    if (!aligned && (!sameName || (providerPosition !== null && currentPosition !== null))) continue;
     for (const candidate of candidates) {
       const url = providerLink(provider, { ...candidate, status: "found" });
       if (!url) continue;
@@ -475,7 +479,8 @@ async function catalogueSeries(db, book, findSibling = true) {
         }
         continue;
       }
-      if ((existing && metadataName(existing.title) !== candidateTitle) ||
+      if (existing?.current ||
+          (existing && !aligned && metadataName(existing.title) !== candidateTitle) ||
           (!existing && parts.size >= 50)) continue;
       const part = existing ?? {
         title: candidate.title, author: book.author, lang: book.lang, sequence,
@@ -499,13 +504,21 @@ async function catalogueSeries(db, book, findSibling = true) {
   if (!entries.includes(current)) entries.unshift(current);
   const related = entries.filter(part => !part.current);
   if (related.length) {
-    const keys = related.map(part => bookKey(part.title, part.author));
-    const { results } = await db.prepare(
-      `SELECT id, normalized_key, cover_ref FROM books WHERE normalized_key IN (${keys.map(() => "?").join(",")})`
-    ).bind(...keys).all();
-    const local = new Map(results.map(row => [row.normalized_key, row]));
-    for (const part of related) {
-      const match = local.get(bookKey(part.title, part.author));
+    const keysByPart = new Map(related.map(part => [part, [part.title,
+      ...Object.values(discoveries.get(part) ?? {}).map(edition => edition.title),
+    ].map(title => bookKey(title, part.author))]));
+    const keys = [...new Set([...keysByPart.values()].flat())];
+    // D1 allows 100 bound parameters per statement.
+    const local = new Map();
+    for (let offset = 0; offset < keys.length; offset += 100) {
+      const chunk = keys.slice(offset, offset + 100);
+      const { results } = await db.prepare(
+        `SELECT id, normalized_key, cover_ref FROM books WHERE normalized_key IN (${chunk.map(() => "?").join(",")})`
+      ).bind(...chunk).all();
+      for (const row of results) local.set(row.normalized_key, row);
+    }
+    for (const [part, partKeys] of keysByPart) {
+      const match = partKeys.map(key => local.get(key)).find(Boolean);
       if (match) {
         part.id = match.id;
         part.cover_ref = match.cover_ref;
