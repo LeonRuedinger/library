@@ -318,10 +318,18 @@
     if (book.sequence != null) {
       const badge = element("span", "series-part-number", String(book.sequence));
       badge.setAttribute("aria-label", `Part ${book.sequence}`);
+      if (book.id) markSeriesBookAdded(badge, book.sequence);
       stack.append(badge);
     }
     wrapper.append(stack);
     return wrapper;
+  }
+
+  function markSeriesBookAdded(badge, sequence) {
+    if (!badge) return;
+    badge.classList.add("series-part-owned");
+    badge.setAttribute("aria-label", `Part ${sequence} · In your catalogue`);
+    badge.title = "In your catalogue";
   }
 
   function seriesSection(book, series) {
@@ -329,18 +337,93 @@
     section.id = "book-series";
     section.tabIndex = -1;
     const heading = element("h2", "", series.title);
+    const header = element("div", "detail-series-header");
+    const addSeries = element("button", "detail-about-lookup", "Add series");
+    addSeries.type = "button";
+    addSeries.hidden = true;
+    header.append(heading, addSeries);
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "status");
     const grid = element("div", "grid");
-    section.append(heading, feedback, grid);
+    section.append(header, feedback, grid);
+    const addButtons = new Map();
+    const previews = new Map();
+    let adding = false;
+
+    function previewPart(part) {
+      if (!previews.has(part)) {
+        const token = sessionStorage.getItem(tokenKey);
+        const pending = request("/availability", token, "POST", {
+          title: part.title, author: part.author, language: part.lang,
+        }).catch(() => {
+          previews.delete(part);
+          return undefined;
+        });
+        previews.set(part, pending);
+      }
+      return previews.get(part);
+    }
+
+    async function addParts(parts, wholeSeries) {
+      if (adding || !parts.length) return;
+      adding = true;
+      addSeries.disabled = true;
+      for (const button of addButtons.values()) button.disabled = true;
+      try {
+        const message = wholeSeries
+          ? `Add ${parts.length} ${parts.length === 1 ? "book" : "books"} from “${heading.textContent}”?`
+          : `Add “${parts[0].title}”?`;
+        if (!await actionDialog(message, { action: wholeSeries ? "Add series" : "Add book" })) return;
+
+        let added = 0;
+        let existing = 0;
+        let failed = 0;
+        const token = sessionStorage.getItem(tokenKey);
+        for (const part of parts) {
+          feedback.textContent = `Adding “${part.title}”…`;
+          try {
+            const preview = await previewPart(part);
+            if (preview === null) return;
+            const result = await request("/catalogue", token, "POST", {
+              title: part.title, author: part.author, lang: part.lang, ...(preview?.receipt && { receipt: preview.receipt }),
+            });
+            if (result === null) return;
+            const button = addButtons.get(part);
+            const card = button.closest(".catalogue-card");
+            if (result?.book) {
+              const target = new URL("book.html", root);
+              target.searchParams.set("id", result.book.id);
+              card.querySelector(".cardlink").href = target;
+              added++;
+            } else {
+              existing++;
+            }
+            markSeriesBookAdded(card.querySelector(".series-part-number"), part.sequence);
+            button.remove();
+            addButtons.delete(part);
+          } catch {
+            failed++;
+          }
+        }
+        feedback.textContent = [
+          added ? `${added} added` : "",
+          existing ? `${existing} already in the catalogue` : "",
+          failed ? `${failed} could not be added. Try again.` : "",
+        ].filter(Boolean).join(" · ");
+      } finally {
+        adding = false;
+        addSeries.disabled = false;
+        addSeries.hidden = !addButtons.size;
+        for (const button of addButtons.values()) button.disabled = false;
+      }
+    }
+
+    addSeries.addEventListener("click", () => addParts([...addButtons.keys()], true));
 
     async function checkPart(card, part) {
       if (!card.isConnected) return;
       try {
-        const token = sessionStorage.getItem(tokenKey);
-        const results = await request("/availability", token, "POST", {
-          title: part.title, author: part.author, language: part.lang,
-        });
+        const results = await previewPart(part);
         if (!results || !card.isConnected) return;
         const availability = Object.keys(providers).map(provider => {
           const saved = part.availability.find(item => item.provider === provider);
@@ -386,11 +469,21 @@
         for (const part of related) {
           const card = bookCard(part);
           grid.append(card);
+          if (!part.id && !part.current) {
+            const add = element("button", "cover-archive-button series-add-book", "+");
+            add.type = "button";
+            add.title = `Add ${part.title}`;
+            add.setAttribute("aria-label", add.title);
+            add.addEventListener("click", () => addParts([part], false));
+            addButtons.set(part, add);
+            card.querySelector(".catalogue-card").append(add);
+          }
           if (!part.current) {
             parts.set(card, part);
             observer.observe(card);
           }
         }
+        addSeries.hidden = !addButtons.size;
       } catch (error) {
         feedback.textContent = error.message;
         const retry = element("button", "detail-about-lookup", "Retry series lookup");

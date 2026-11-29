@@ -878,3 +878,25 @@
     color: #fff;
     pointer-events: none;
 }
+
+.detail-series-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.detail-series-header h2 {
+    margin: 0;
+}
+
+.series-add-book {
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.series-part-number.series-part-owned {
+    background: #335c48;
+    border: 1px solid #8bbc9d;
+}
