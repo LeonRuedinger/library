@@ -69,7 +69,7 @@ TEMPLATE_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
 
 SERVICES = [("audible", "Audible"), ("storytel", "Storytel"), ("bookbeat", "BookBeat")]
-STATUSES = {"included", "credit", "buy", "none"}
+STATUSES = {"included", "credit", "buy", "purchase", "none"}
 
 # Search addresses copied from the services' own websites ({q} = book title).
 # Add audible=... once confirmed.
@@ -270,6 +270,58 @@ def listen_section(b, S, search):
     return heading + empty + extra_html
 
 
+def provider_icons(b):
+    providers = [
+        ("audible", "Audible"),
+        ("storytel", "Storytel"),
+        ("bookbeat", "BookBeat"),
+    ]
+
+    icons = []
+
+    for key, label in providers:
+        url = (b.get(key) or "").strip()
+        status = (b.get(f"{key}_status") or "").strip().lower()
+
+        if not url:
+            state = "unavailable" if status == "unavailable" else "unknown"
+            href = ""
+        elif status in ("included", "credit"):
+            state = "included"
+            href = url
+        elif status in ("purchase", "buy"):
+            state = "purchase"
+            href = url
+        else:
+            state = "unknown"
+            href = url
+
+        marker = (
+            '<span class="provider-purchase-marker" aria-hidden="true">€</span>'
+            if state == "purchase" else
+            '<span class="provider-unknown-marker" aria-hidden="true">?</span>'
+            if state == "unknown" else ""
+        )
+
+        icon = (
+            f'<span class="provider-icon provider-{key} {state}" '
+            f'title="{label}: {state}" aria-label="{label}: {state}">'
+            f'<img src="static/images/{key}.svg" alt="" loading="lazy">'
+            f'{marker}'
+            f'</span>'
+        )
+
+        if href:
+            icon = (
+                f'<a class="provider-link" href="{esc(href)}" '
+                f'target="_blank" rel="noopener noreferrer" '
+                f'title="Open on {label}">{icon}</a>'
+            )
+
+        icons.append(icon)
+
+    return '<div class="provider-icons">' + "".join(icons) + '</div>'
+
 
 def book_card(b, S, archived=False):
     if b.get("processing"):
@@ -288,6 +340,7 @@ def book_card(b, S, archived=False):
         f'<div class="t">{esc(b["title"])}</div>'
         f'<div class="a">{esc(b["author"])}</div>{badge}'
         f'</{tag}>'
+        f'{"" if b.get("processing") else provider_icons(b)}'        
         f'<div class="admin-book-actions" hidden>'
         f'<button type="button" data-admin-action="{"restore" if archived else "archive"}" data-book-id="{b["id"]}">'
         f'{"Restore" if archived else "Archive"}'
@@ -442,7 +495,14 @@ def load_books(rows, store, warnings, out, covers_dir, use_covers, missing_cover
         links, absent = parse_links(row, title, warnings)
         book = dict(
             id=book_id, title=title, author=row.get("author", ""),
-            publisher=row.get("publisher", ""), description=row.get("description", ""),
+            publisher=row.get("publisher", ""),
+            audible=row.get("audible", ""),
+            audible_status=row.get("audible_status", ""),
+            storytel=row.get("storytel", ""),
+            storytel_status=row.get("storytel_status", ""),
+            bookbeat=row.get("bookbeat", ""),
+            bookbeat_status=row.get("bookbeat_status", ""),
+            description=row.get("description", ""),
             finished=row.get("finished", ""), checked=row.get("checked", ""),
             links=links, absent=absent, has_cover=False,
         )
@@ -482,6 +542,12 @@ def collect_index_books(books, master_csv, store):
         return list(books)
 
     built = {norm_key(b["title"], b["author"]): b for b in books}
+    master_keys = {
+        norm_key(row.get("title", ""), row.get("author", ""))
+        for row in map(normalize_row, read_csv_rows(master_csv))
+    }
+    print(f"DEBUG: {len(master_keys)} master keys, "
+          f"{len(master_keys & built.keys())} matching loaded books")
     index_books = []
     for raw in read_csv_rows(master_csv):
         row = normalize_row(raw)
@@ -497,6 +563,12 @@ def collect_index_books(books, master_csv, store):
         index_books.append(dict(
             id=store.get(key, row.get("id", "")), title=title, author=author,
             publisher=row.get("publisher", ""), links=[], absent=[],
+            audible=row.get("audible", ""),
+            audible_status=row.get("audible_status", ""),
+            storytel=row.get("storytel", ""),
+            storytel_status=row.get("storytel_status", ""),
+            bookbeat=row.get("bookbeat", ""),
+            bookbeat_status=row.get("bookbeat_status", ""),
             has_cover=False, processing=True,
         ))
     return index_books
@@ -567,6 +639,12 @@ def build(csv_path, out, base_url, site, lang, with_index, covers_dir, use_cover
     books, _ = load_books(rows, store, warnings, out, covers_dir, use_covers, missing_covers)
 
     index_books = collect_index_books(books, master_csv, store)
+    print("DEBUG index sample:", {
+        k: index_books[0].get(k)
+        for k in ("title", "audible", "audible_status",
+                  "storytel", "storytel_status",
+                  "bookbeat", "bookbeat_status")
+    })
     archived_ids = load_archived_ids(archive_file)
     active = [b for b in index_books if b["id"] not in archived_ids]
     archived = [b for b in index_books if b["id"] in archived_ids]

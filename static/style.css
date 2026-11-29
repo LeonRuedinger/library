@@ -1568,3 +1568,64 @@ article.card.is-processing.is-restore .cover::before {
     width: 15px;
     height: 15px;
 }
+
+.provider-icons {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 9px;
+    margin-top: 8px;
+}
+
+.provider-link {
+    display: inline-flex;
+    text-decoration: none;
+}
+
+.provider-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 27px;
+    height: 27px;
+}
+
+.provider-icon img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.provider-icon.unknown img,
+.provider-icon.unavailable img {
+    filter: grayscale(1);
+    opacity: 0.4;
+}
+
+.provider-purchase-marker,
+.provider-unknown-marker {
+    position: absolute;
+    right: -5px;
+    top: -5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    color: white;
+    background: #9a6b35;
+}
+
+.provider-unknown-marker {
+    background: #777;
+}
+
+.provider-link:hover .provider-icon img {
+    transform: scale(1.12);
+}
