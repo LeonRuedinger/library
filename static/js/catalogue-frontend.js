@@ -538,7 +538,10 @@
   async function load() {
     const version = ++loadVersion;
     const token = sessionStorage.getItem(tokenKey);
-    if (!token) return;
+    if (!token) {
+      login();
+      return;
+    }
     const id = marker && (marker.dataset.bookId || new URL(location.href).searchParams.get("id") || "");
     if (marker && !idPattern.test(id)) {
       status.textContent = strings.nf_p;

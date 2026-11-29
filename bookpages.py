@@ -353,10 +353,10 @@ def book_card(b, S, archived=False):
 
 
 # ------------------------------------------------------------------ pages
-def page(title, body, site, lang, root="", scripts="", catalogue_config="", script_version=""):
+def page(title, body, site, lang, root="", scripts="", catalogue_config=""):
     return render("base.html", lang=lang, title=esc(title), site=esc(site),
                   root=root, body=body, scripts=scripts, catalogue_config=catalogue_config,
-                  auth_script=script_tags(("auth",), root=root, version=script_version))
+                  auth_script="" if catalogue_config else script_tags(("auth",), root=root))
 
 
 def book_page(b, site, S, lang, with_index, search=None, archived=False):

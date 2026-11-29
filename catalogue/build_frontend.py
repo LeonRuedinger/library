@@ -57,7 +57,7 @@ def build(out, worker, lang):
         script_markup = script_tags(scripts, root=root, external=external, version=script_version)
         path.write_text(
             page(title, body, site, lang, root=root, scripts=script_markup,
-                 catalogue_config=config_tag + "\n", script_version=script_version),
+                 catalogue_config=config_tag + "\n"),
             encoding="utf-8",
         )
 

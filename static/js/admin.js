@@ -16,7 +16,7 @@ async function adminLogin(password) {
 
   const data = await response.json();
 
-  if (!response.ok) {
+  if (!response.ok || typeof data.token !== "string" || !data.token) {
     throw new Error(data.error || "Login failed.");
   }
 
@@ -64,6 +64,14 @@ const loginForm = document.getElementById("admin-login-form");
 const loginError = document.getElementById("admin-login-error");
 const adminStatus = document.getElementById("admin-status");
 const logoutButton = document.getElementById("admin-logout");
+const shelfLink = document.getElementById("admin-open-shelf");
+const siteRoot = new URL("./", window.location.href);
+const shelfTarget = new URL(shelfLink?.href ?? siteRoot);
+if (shelfLink) {
+  const release = new URL(document.currentScript.src).searchParams.get("v");
+  if (release) shelfTarget.searchParams.set("v", release);
+  shelfLink.href = shelfTarget.href;
+}
 
 function showAdminPanel(loggedIn) {
   loginSection.hidden = loggedIn;
@@ -84,15 +92,20 @@ loginForm.addEventListener("submit", async (event) => {
     const returnTo = new URLSearchParams(window.location.search).get("return");
 
     if (returnTo) {
-      const target = new URL(returnTo);
-
-      if (target.origin === window.location.origin) {
-        window.location.replace(target.href);
-        return;
+      const target = new URL(returnTo, siteRoot);
+      if (target.origin === siteRoot.origin && (!shelfLink || target.pathname.startsWith(siteRoot.pathname))) {
+        if (shelfLink && [siteRoot.pathname, shelfTarget.pathname].includes(target.pathname)) {
+          for (const [name, value] of target.searchParams) {
+            if (name !== "v") shelfTarget.searchParams.set(name, value);
+          }
+        } else {
+          window.location.replace(target.href);
+          return;
+        }
       }
     }
 
-    window.location.replace(new URL("./", window.location.href).href);
+    window.location.replace(shelfTarget.href);
   } catch (error) {
     loginError.textContent = error.message;
   }
@@ -100,7 +113,8 @@ loginForm.addEventListener("submit", async (event) => {
 
 logoutButton.addEventListener("click", () => {
   adminLogout();
-  window.location.replace(new URL("./", window.location.href).href);
+  if (shelfLink) showAdminPanel(false);
+  else window.location.replace(siteRoot.href);
 });
 
 showAdminPanel(Boolean(getAdminToken()));
