@@ -248,6 +248,55 @@ function matchedProviderDescription(results) {
   return null;
 }
 
+function isTitleTypo(expected, candidate) {
+  const a = Array.from(expected);
+  const b = Array.from(candidate);
+  if (a.length < 8 || Math.abs(a.length - b.length) > 1) return false;
+  const mismatch = a.findIndex((character, index) => character !== b[index]);
+  if (mismatch === -1) return b.length === a.length + 1;
+  const left = a.slice(mismatch).join("");
+  const right = b.slice(mismatch).join("");
+  return (a.length >= b.length && left.slice(1) === right.slice(a.length === b.length ? 1 : 0))
+    || (b.length > a.length && left === right.slice(1));
+}
+
+async function lookupCanonicalTitle(db, book) {
+  const title = metadataName(book.title);
+  const search = new URL("https://openlibrary.org/search.json");
+  search.search = new URLSearchParams({
+    q: `${book.title} ${book.author}`, limit: "10",
+    fields: "title,author_name,editions,editions.title,editions.language",
+  });
+  if (/^[a-z]{2,3}$/i.test(book.lang)) search.searchParams.set("lang", book.lang);
+  const data = await metadataResponse(search);
+  const works = Array.isArray(data?.docs) ? data.docs : [];
+  const closeTitles = new Map();
+  for (const work of works) {
+    const authors = work?.author_name;
+    if (!Array.isArray(authors) || !authors.some(author => matchesMetadataAuthor(book.author, author))) continue;
+    const exactAuthor = authors.some(author => metadataName(author) === metadataName(book.author));
+    const editions = Array.isArray(work.editions?.docs) ? work.editions.docs : [];
+    for (const value of [...editions.map(edition => edition?.title), work.title]) {
+      if (typeof value !== "string" || !value.trim() || value.trim().length > BOOK_INPUT.title) continue;
+      const candidate = metadataName(value);
+      if (candidate === title) return { title: value.trim(), source: "Open Library" };
+      if (exactAuthor && isTitleTypo(title, candidate)) closeTitles.set(candidate, value.trim());
+    }
+  }
+  const { results } = await db.prepare(
+    "SELECT provider, url, lookup_state_json FROM book_availability WHERE book_id = ? ORDER BY provider"
+  ).bind(book.id).all();
+  for (const row of results) {
+    const result = snapshot(row.lookup_state_json);
+    if (typeof result.title === "string" && result.title.trim().length <= BOOK_INPUT.title &&
+        row.url && providerLink(row.provider, result) === row.url && metadataName(result.title) === title) {
+      return { title: result.title.trim(), source: row.provider };
+    }
+  }
+  if (closeTitles.size === 1) return { title: closeTitles.values().next().value, source: "Open Library" };
+  return null;
+}
+
 async function googleDescription(book, title, matchesAuthor) {
   const google = new URL("https://www.googleapis.com/books/v1/volumes");
   const phrase = text => text.replaceAll('"', " ");
@@ -587,20 +636,21 @@ export default {
     }
 
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
+    const canonicalTitle = url.pathname.match(/^\/catalogue\/([^/]+)\/canonical-title$/);
     const about = url.pathname.match(/^\/catalogue\/([^/]+)\/about$/);
     const refresh = url.pathname.match(/^\/catalogue\/([^/]+)\/availability$/);
     const storedCover = url.pathname.match(/^\/catalogue\/([^/]+)\/cover$/);
     const coverProxy = url.pathname === "/cover";
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
-    if (url.pathname !== "/catalogue" && !detail && !refresh && !about && !standalone && !storedCover && !coverProxy && !coverSearch) {
+    if (url.pathname !== "/catalogue" && !detail && !refresh && !canonicalTitle && !about && !standalone && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
-      : refresh || about || standalone ? ["POST"]
+      : refresh || canonicalTitle || about || standalone ? ["POST"]
       : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
@@ -646,6 +696,30 @@ export default {
         headers.set("Content-Type", "image/jpeg");
         headers.set("X-Content-Type-Options", "nosniff");
         return new Response(Uint8Array.from(atob(row.jpeg), character => character.charCodeAt(0)), { headers });
+      }
+
+      if (canonicalTitle) {
+        const id = canonicalTitle[1];
+        if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        const db = env.CATALOGUE_DB;
+        const book = await db.prepare("SELECT id, title, author, lang FROM books WHERE id = ?").bind(id).first();
+        if (!book) return json({ error: "Book not found." }, 404);
+        const candidate = book.author && await lookupCanonicalTitle(db, book);
+        if (!candidate || candidate.title === book.title) {
+          return json({ before: book.title, title: book.title, source: candidate?.source ?? null, updated: false });
+        }
+        let updated = false;
+        if (url.searchParams.get("apply") === "1") {
+          const key = bookKey(candidate.title, book.author);
+          const result = await db.prepare(
+            `UPDATE books SET title = ?, normalized_key = ?
+             WHERE id = ? AND title = ? AND author = ?
+               AND NOT EXISTS (SELECT 1 FROM books WHERE normalized_key = ? AND id != ?)
+             RETURNING id`
+          ).bind(candidate.title, key, id, book.title, book.author, key, id).first();
+          updated = Boolean(result);
+        }
+        return json({ before: book.title, ...candidate, updated });
       }
 
       if (about) {

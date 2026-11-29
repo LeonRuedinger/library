@@ -65,10 +65,37 @@ def refresh(worker, ids, token):
     return int(bool(incomplete or timed_out))
 
 
+def refresh_titles(worker, ids, token, apply):
+    changed = skipped = 0
+    path_suffix = "?apply=1" if apply else ""
+    for book_id in ids:
+        try:
+            result = request(worker, f"/catalogue/{book_id}/canonical-title{path_suffix}", token, method="POST")
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            skipped += 1
+            print(f"{book_id}: missing book or title endpoint", flush=True)
+            continue
+        if result["before"] != result["title"]:
+            status = "updated" if result["updated"] else "skipped" if apply else "proposed"
+            changed += int(status != "skipped")
+            skipped += int(status == "skipped")
+            print(f"{book_id}: {result['before']} -> {result['title']} ({result['source']}, {status})", flush=True)
+        time.sleep(1)
+
+    action = "updated" if apply else "proposed"
+    print(f"{changed} title changes {action}, {skipped} skipped.")
+    return int(bool(skipped))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker-url", required=True)
     parser.add_argument("--limit", type=int, help="Refresh only the first N original books")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--titles", action="store_true", help="Preview API title corrections for original books")
+    mode.add_argument("--apply-titles", action="store_true", help="Apply API title corrections to original books")
     args = parser.parse_args()
     url = urlsplit(args.worker_url)
     dev = url.scheme == "https" and re.fullmatch(
@@ -87,6 +114,8 @@ def main():
             worker, "/admin/login", method="POST",
             body={"password": getpass.getpass("Development library password: ")},
         )["token"]
+        if args.titles or args.apply_titles:
+            return refresh_titles(worker, ids, token, args.apply_titles)
         return refresh(worker, ids, token)
     except (OSError, KeyError, ValueError, URLError) as error:
         parser.exit(1, f"Refresh stopped: {error}\n")
