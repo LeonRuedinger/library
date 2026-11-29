@@ -428,12 +428,15 @@ async function catalogueSeries(db, book) {
     "SELECT provider, url, status, lookup_state_json FROM book_availability WHERE book_id = ?"
   ).bind(book.id).all();
   const seeds = {};
+  const currentCovers = [];
   const currentTitles = new Set([metadataName(book.title)]);
   for (const row of saved) {
     const result = snapshot(row.lookup_state_json);
     if (row.url && providerLink(row.provider, result) === row.url && result.series?.title) {
       seeds[row.provider] = result.series;
       if (result.title) currentTitles.add(metadataName(result.title));
+      const cover = providerCoverUrl(result.cover, [row.provider]);
+      if (cover) currentCovers.push(cover);
     }
   }
   const series = SERIES_PROVIDER_ORDER.map(provider => seeds[provider]).find(Boolean);
@@ -445,7 +448,8 @@ async function catalogueSeries(db, book) {
   };
   const currentPosition = position(series.sequence);
   const parts = new Map();
-  const current = { ...book, sequence: currentPosition, availability: saved.map(detailAvailability), current: true };
+  const current = { ...book, sequence: currentPosition, cover_urls: currentCovers,
+    availability: saved.map(detailAvailability), current: true };
   if (currentPosition !== null) parts.set(currentPosition, current);
   for (const { provider, parts: candidates } of groups) {
     const providerSeries = seeds[provider] ?? series;
@@ -467,8 +471,10 @@ async function catalogueSeries(db, book) {
           (!existing && parts.size >= 50)) continue;
       const part = existing ?? {
         title: candidate.title, author: book.author, lang: book.lang, sequence,
-        cover_url: providerCoverUrl(candidate.cover, [provider]), availability: [],
+        cover_urls: [], availability: [],
       };
+      const cover = providerCoverUrl(candidate.cover, [provider]);
+      if (cover && !part.cover_urls.includes(cover)) part.cover_urls.push(cover);
       if (!part.availability.some(entry => entry.provider === provider)) {
         part.availability.push({ provider, url, status: candidate.status });
       }

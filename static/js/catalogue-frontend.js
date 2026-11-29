@@ -159,15 +159,27 @@
     };
     const uploaded = book.cover_ref === "d1:jpeg";
     const localCover = coverIds.has(book.id) && book.cover_ref;
-    const remote = httpsLink(book.cover_url);
-    if (!uploaded && !localCover && !remote) return tile();
+    const attempted = new Set();
+    const nextRemote = () => [book.cover_url, ...(book.cover_urls ?? [])]
+      .map(httpsLink).find(url => url && !attempted.has(url));
+    if (!uploaded && !localCover && !nextRemote()) return tile();
     const box = element("div", "cover");
     const image = element("img");
     image.alt = "";
     image.loading = "lazy";
     image.width = 112;
     image.height = 168;
-    image.addEventListener("error", () => box.replaceWith(tile()), { once: true });
+    const tryRemote = () => {
+      const url = nextRemote();
+      if (!url) {
+        box.replaceWith(tile());
+        return;
+      }
+      attempted.add(url);
+      image.referrerPolicy = "no-referrer";
+      image.src = url;
+    };
+    image.addEventListener("error", tryRemote);
     box.append(image);
     if (uploaded) {
       const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
@@ -185,12 +197,11 @@
           image.loading = "eager";
           image.src = source;
         })
-        .catch(() => box.replaceWith(tile()));
+        .catch(tryRemote);
     } else if (localCover) {
       image.src = new URL(`${book.id}/cover.jpg`, root);
     } else {
-      image.referrerPolicy = "no-referrer";
-      image.src = remote;
+      tryRemote();
     }
     return box;
   }
@@ -340,6 +351,13 @@
           return { provider, status: result?.status === "not_found" ? "none" : null };
         });
         card.querySelector(".cover-provider-overlay").replaceChildren(providerIcons(availability, part.title));
+        const newCovers = [results.bookbeat, results.audible, results.storytel]
+          .filter(result => result?.status === "found").map(result => httpsLink(result.cover)).filter(Boolean);
+        if (newCovers.length) {
+          const knownCovers = part.cover_urls ?? [];
+          part.cover_urls = [...new Set([...knownCovers, ...newCovers])];
+          card.querySelector(".cover.tile")?.replaceWith(cover(part));
+        }
       } catch {
         // Keep the provider links found while discovering the series.
       }
