@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from bookpages import (
-    DEFAULT_SEARCH, ZXING_SCRIPT, IdStore, esc, load_books, page, read_csv_rows, render, script_tags, write_static,
+    ZXING_SCRIPT, IdStore, esc, load_books, page, read_csv_rows, render, script_tags, write_static,
 )
 from strings import STRINGS
 
@@ -38,10 +38,6 @@ def build(out, worker, lang):
         "unifiedShelf": True,
         "tokenKey": f"library_catalogue_token:{worker}",
         "strings": strings,
-        "searchLinks": {
-            **DEFAULT_SEARCH,
-            "audible": "https://www.audible.de/search?keywords={q}",
-        },
         "covers": [book["id"] for book in books if book["has_cover"]],
     }
     (out / "static/js/catalogue-config.js").write_text(

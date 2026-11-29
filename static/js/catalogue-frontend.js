@@ -1,8 +1,13 @@
 (() => {
-  const { worker, tokenKey, strings, searchLinks, covers, unifiedShelf } = window.catalogueConfig;
+  const { worker, tokenKey, strings, covers, unifiedShelf } = window.catalogueConfig;
   const root = new URL("../../", document.currentScript.src);
   const coverIds = new Set(covers);
   const providers = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" };
+  const providerSearchTemplates = {
+    audible: "https://www.audible.de/search?keywords={q}",
+    storytel: "https://www.storytel.com/de/search/all?query={q}&formats=abook",
+    bookbeat: "https://www.bookbeat.com/de/search?query={q}",
+  };
   const idPattern = /^[a-z0-9][a-z0-9-]{2,23}$/;
   const status = document.getElementById("catalogue-status");
   const marker = document.getElementById("catalogue-book");
@@ -152,7 +157,7 @@
   }
 
   function providerSearch(provider, title) {
-    return searchLinks[provider]?.replace("{q}", encodeURIComponent(title));
+    return providerSearchTemplates[provider].replace("{q}", encodeURIComponent(title));
   }
 
   function providerIcons(availability, title) {
@@ -177,7 +182,7 @@
         badge.setAttribute("aria-hidden", "true");
         icon.append(badge);
       }
-      const destination = href || (state === "unavailable" && providerSearch(key, title));
+      const destination = state === "unavailable" ? providerSearch(key, title) : href;
       if (destination) {
         const link = element("a", "provider-link");
         link.href = destination;
@@ -313,23 +318,18 @@
       const entry = availability.find(item => item.provider === key);
       const href = httpsLink(entry?.url);
       const missing = !href && ["none", "unavailable"].includes(entry?.status);
-      const fallback = providerSearch(key, title);
-      const actionable = href || fallback;
-      const row = element(actionable ? "a" : "div", "book-listen-link");
-      if (actionable) row.href = actionable;
+      const row = element("a", "book-listen-link");
+      row.href = href || providerSearch(key, title);
       if (missing) {
         row.classList.add("is-unavailable");
-        if (fallback) {
-          row.target = "_blank";
-          row.rel = "noopener noreferrer";
-        }
+        row.target = "_blank";
+        row.rel = "noopener noreferrer";
       }
       const icon = element("img", "book-listen-provider");
       icon.src = new URL(`static/images/${key}.svg`, root);
       icon.alt = "";
       const label = element("span", "lbl");
-      label.append(element("strong", "", actionable
-        ? strings[href ? "listen_on" : "search_on"].replace("{s}", name) : name));
+      label.append(element("strong", "", strings[href ? "listen_on" : "search_on"].replace("{s}", name)));
 
       const plan = entry?.status;
       const included = href && ["included", "credit"].includes(plan);
@@ -341,11 +341,9 @@
         : entry?.lookupFailed ? strings.st_check_failed : strings.st_unchecked;
       label.append(element("small", "", [planText, entry?.note].filter(Boolean).join(" · ")));
       row.append(icon, label, listenPlan(state, plan));
-      if (actionable) {
-        const arrow = element("span", "listen-arrow", "→");
-        arrow.setAttribute("aria-hidden", "true");
-        row.append(arrow);
-      }
+      const arrow = element("span", "listen-arrow", "→");
+      arrow.setAttribute("aria-hidden", "true");
+      row.append(arrow);
       buttons.append(row);
     }
     if (buttons.childElementCount) section.append(buttons);
