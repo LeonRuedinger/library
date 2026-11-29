@@ -151,7 +151,11 @@
     return box;
   }
 
-  function providerIcons(availability) {
+  function providerSearch(provider, title) {
+    return searchLinks[provider]?.replace("{q}", encodeURIComponent(title));
+  }
+
+  function providerIcons(availability, title) {
     const icons = element("div", "provider-icons");
     for (const [key, name] of Object.entries(providers)) {
       const entry = availability.find(item => item.provider === key);
@@ -173,9 +177,12 @@
         badge.setAttribute("aria-hidden", "true");
         icon.append(badge);
       }
-      if (href) {
+      const destination = href || (state === "unavailable" && providerSearch(key, title));
+      if (destination) {
         const link = element("a", "provider-link");
-        link.href = href;
+        link.href = destination;
+        link.setAttribute("aria-label", href ? strings.listen_on.replace("{s}", name)
+          : `${strings.none_on.replace("{s}", name)}. ${strings.search_on.replace("{s}", name)}`);
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.append(icon);
@@ -251,7 +258,7 @@
       }
       const stack = element("div", "catalogue-card");
       const overlay = element("div", "cover-provider-overlay");
-      overlay.append(providerIcons(book.availability));
+      overlay.append(providerIcons(book.availability, book.title));
       stack.append(link, overlay, archiveButton(book, true));
       wrapper.append(stack);
       return wrapper;
@@ -306,11 +313,17 @@
       const entry = availability.find(item => item.provider === key);
       const href = httpsLink(entry?.url);
       const missing = !href && ["none", "unavailable"].includes(entry?.status);
-      const fallback = searchLinks[key]?.replace("{q}", encodeURIComponent(title));
+      const fallback = providerSearch(key, title);
       const actionable = href || fallback;
       const row = element(actionable ? "a" : "div", "book-listen-link");
       if (actionable) row.href = actionable;
-      if (missing) row.classList.add("is-unavailable");
+      if (missing) {
+        row.classList.add("is-unavailable");
+        if (fallback) {
+          row.target = "_blank";
+          row.rel = "noopener noreferrer";
+        }
+      }
       const icon = element("img", "book-listen-provider");
       icon.src = new URL(`static/images/${key}.svg`, root);
       icon.alt = "";
