@@ -210,7 +210,7 @@
     return providerSearchTemplates[provider].replace("{q}", encodeURIComponent(title));
   }
 
-  function providerIcons(availability, title) {
+  function providerIcons(availability, title, searchUnconfirmed = false) {
     const icons = element("div", "provider-icons");
     for (const [key, name] of Object.entries(providers)) {
       const entry = availability.find(item => item.provider === key);
@@ -232,12 +232,13 @@
         badge.setAttribute("aria-hidden", "true");
         icon.append(badge);
       }
-      const destination = state === "unavailable" ? providerSearch(key, title) : href;
+      const destination = href || ((state === "unavailable" || searchUnconfirmed) && providerSearch(key, title));
       if (destination) {
         const link = element("a", "provider-link");
         link.href = destination;
         link.setAttribute("aria-label", href ? strings.listen_on.replace("{s}", name)
-          : `${strings.none_on.replace("{s}", name)}. ${strings.search_on.replace("{s}", name)}`);
+          : [state === "unavailable" && strings.none_on.replace("{s}", name),
+            strings.search_on.replace("{s}", name)].filter(Boolean).join(". "));
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.append(icon);
@@ -312,7 +313,7 @@
     if (book.lookup_state === "pending") link.append(lookupBadge(book));
     const stack = element("div", "catalogue-card");
     const overlay = element("div", "cover-provider-overlay");
-    overlay.append(providerIcons(book.availability, book.title));
+    overlay.append(providerIcons(book.availability, book.title, book.sequence != null));
     stack.append(link, overlay);
     if (manage) stack.append(archiveButton(book, true));
     if (book.sequence != null) {
@@ -433,9 +434,9 @@
           const url = result?.status === "found" && httpsLink(result.url);
           if (saved?.url) return saved;
           if (url) return { provider, url, status: result.availability };
-          return { provider, status: result?.status === "not_found" ? "none" : null };
+          return { provider, status: null };
         });
-        card.querySelector(".cover-provider-overlay").replaceChildren(providerIcons(availability, part.title));
+        card.querySelector(".cover-provider-overlay").replaceChildren(providerIcons(availability, part.title, true));
         const newCovers = [results.bookbeat, results.audible, results.storytel]
           .filter(result => result?.status === "found").map(result => httpsLink(result.cover)).filter(Boolean);
         if (newCovers.length) {
@@ -457,6 +458,9 @@
         const related = result.series?.parts ?? [];
         if (result.series) heading.textContent = result.series.title;
         const current = related.find(part => part.current);
+        if (current?.availability.some(entry => entry.url)) {
+          marker.querySelector(".detail-listening")?.replaceWith(listening(current.availability, book.title));
+        }
         if (current?.cover_urls?.length) {
           document.querySelector(".hero .cover.tile")?.replaceWith(cover(current));
         }
@@ -559,7 +563,7 @@
   }
 
   function listening(availability, title) {
-    const section = element("div");
+    const section = element("div", "detail-listening");
     const buttons = element("div", "btns");
     section.append(element("h2", "", strings.listen));
     for (const [key, name] of Object.entries(providers)) {

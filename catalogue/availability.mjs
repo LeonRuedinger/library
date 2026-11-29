@@ -937,23 +937,24 @@ export async function discoverAudiobookSeries(book, seeds) {
         && candidate.exactAuthor && (!language || !candidateLanguage || language === candidateLanguage)
         && sameSeries;
     });
-    try {
-      const seriesId = provider === "audible" && seeds.audible?.asin;
-      let matching = [];
-      if (seriesId) {
-        matching = await search(series.title, signal, seriesId).then(filter).catch(() => []);
+    const seriesAsin = provider === "audible" ? seeds.audible?.asin : null;
+    const queries = [...new Set([series.title, firstSeries.title])];
+    const searches = queries.map(title => search(title, signal));
+    if (seriesAsin) searches.unshift(search(series.title, signal, seriesAsin));
+    const responses = await Promise.allSettled(searches);
+    const matching = responses.flatMap(response => response.status === "fulfilled" ? filter(response.value) : []);
+    if (matching.length && provider === "bookbeat") {
+      const numbers = new Set(matching.map(part => Number(String(part.series.sequence).replace(",", "."))));
+      const last = Math.max(...numbers);
+      // A sparse series-title result can omit earlier editions; search the author as a second route.
+      if (Number.isInteger(last) && last > numbers.size && book.author) {
+        const byAuthor = await search(book.author, signal).then(filter).catch(() => []);
+        matching.push(...byAuthor);
       }
-      if (matching.length <= 1) {
-        const byTitle = await search(series.title, signal).then(filter).catch(error => {
-          if (!matching.length) throw error;
-          return [];
-        });
-        matching = [...matching, ...byTitle];
-      }
-      return { provider, parts: matching };
-    } catch (error) {
-      console.warn("Series lookup failed", provider, error.message);
-      return { provider, parts: [] };
     }
+    for (const response of responses) {
+      if (response.status === "rejected") console.warn("Series lookup failed", provider, response.reason?.message);
+    }
+    return { provider, parts: matching };
   }));
 }

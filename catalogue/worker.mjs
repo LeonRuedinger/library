@@ -500,9 +500,7 @@ async function catalogueSeries(db, book, findSibling = true) {
       parts.set(sequence, part);
     }
   }
-  const entries = [...parts.values()].sort((a, b) => a.sequence - b.sequence);
-  if (!entries.includes(current)) entries.unshift(current);
-  const related = entries.filter(part => !part.current);
+  const related = [...parts.values()].filter(part => !part.current);
   if (related.length) {
     const keysByPart = new Map(related.map(part => [part, [part.title,
       ...Object.values(discoveries.get(part) ?? {}).map(edition => edition.title),
@@ -525,7 +523,7 @@ async function catalogueSeries(db, book, findSibling = true) {
       }
     }
   }
-  if (findSibling && entries.length === 1) {
+  if (findSibling) {
     const { results: siblings } = await db.prepare(
       `SELECT DISTINCT b.id, b.title, b.author, b.lang, b.cover_ref
        FROM books b JOIN book_availability a ON a.book_id = b.id
@@ -534,21 +532,60 @@ async function catalogueSeries(db, book, findSibling = true) {
          AND json_extract(a.lookup_state_json, '$.series.title') IS NOT NULL
        ORDER BY b.sort_order LIMIT 2`
     ).bind(book.id, book.author, book.lang).all();
-    for (const sibling of siblings) {
-      const discovered = await catalogueSeries(db, sibling, false);
-      const match = discovered?.parts.find(part => part.id === book.id || currentTitles.has(metadataName(part.title)));
-      if (!match) continue;
-      const roster = discovered.parts.map(part => part === match
-        ? { ...current, sequence: match.sequence, cover_urls: [...match.cover_urls, ...currentCovers] }
-        : part);
-      for (const part of roster) {
-        if (part.id !== book.id) part.current = false;
+    const relatedRosters = await Promise.allSettled(siblings.map(sibling => catalogueSeries(db, sibling, false)));
+    for (const response of relatedRosters) {
+      if (response.status !== "fulfilled" || !response.value) continue;
+      const roster = response.value;
+      const anchor = roster.parts.find(part => part.id === book.id ||
+        currentTitles.has(metadataName(part.title)));
+      const sharedSeries = SERIES_PROVIDER_ORDER.some(provider => {
+        const own = seeds[provider];
+        const sibling = roster.seeds[provider];
+        const id = own?.id ?? own?.asin;
+        return id && id === (sibling?.id ?? sibling?.asin);
+      });
+      if (!anchor && !sharedSeries) continue;
+      if (anchor?.sequence != null && current.sequence != null && anchor.sequence !== current.sequence) continue;
+      if (!anchor && metadataName(roster.title) !== metadataName(series.title)) continue;
+
+      for (const part of roster.parts) {
+        if (part.sequence == null) continue;
+        const isCurrent = part === anchor || part.id === book.id;
+        const target = isCurrent ? current : parts.get(part.sequence);
+        if (!target) {
+          const relatedPart = { ...part, current: false };
+          parts.set(part.sequence, relatedPart);
+          const results = roster.discoveries.get(part);
+          if (results) discoveries.set(relatedPart, results);
+          continue;
+        }
+        const sameBook = isCurrent || (target.id && target.id === part.id) ||
+          metadataName(target.title) === metadataName(part.title) ||
+          target.availability.some(entry => entry.url && part.availability.some(other =>
+            other.provider === entry.provider && other.url === entry.url));
+        if (!sameBook) continue;
+        target.cover_urls = [...new Set([...target.cover_urls, ...part.cover_urls])];
+        target.id ??= part.id;
+        target.cover_ref ??= part.cover_ref;
+        for (const entry of part.availability) {
+          if (!entry.url) continue;
+          const index = target.availability.findIndex(saved => saved.provider === entry.provider);
+          if (index === -1) target.availability.push(entry);
+          else if (!target.availability[index].url) target.availability[index] = entry;
+        }
+        if (!isCurrent) {
+          const results = { ...roster.discoveries.get(part), ...discoveries.get(target) };
+          if (Object.keys(results).length) discoveries.set(target, results);
+        } else if (current.sequence === null) {
+          current.sequence = part.sequence;
+          parts.set(part.sequence, current);
+        }
       }
-      discovered.discoveries.delete(match);
-      return { title: discovered.title, parts: roster, discoveries: discovered.discoveries };
     }
   }
-  return { title: series.title, parts: entries, discoveries };
+  const roster = [...parts.values()].sort((a, b) => a.sequence - b.sequence);
+  if (!roster.includes(current)) roster.unshift(current);
+  return { title: series.title, parts: roster, discoveries, seeds };
 }
 
 async function refreshScheduledBook(db, book, now) {
