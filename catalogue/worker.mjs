@@ -225,7 +225,12 @@ function matchesMetadataAuthor(expected, candidate) {
   const b = metadataName(candidate).split(" ");
   if (a.join(" ") === b.join(" ")) return true;
   if (a.length < 2 || b.length < 2 || a.at(-1) !== b.at(-1)) return false;
-  return a.slice(0, -1).map(word => word[0]).join("") === b.slice(0, -1).map(word => word[0]).join("");
+  const givenA = a.slice(0, -1);
+  const givenB = b.slice(0, -1);
+  const initials = words => words.map(word => word[0]).join("");
+  if (givenA.length === 1 && givenB.length > 1 && givenA[0] === initials(givenB)) return true;
+  if (givenB.length === 1 && givenA.length > 1 && givenB[0] === initials(givenA)) return true;
+  return initials(givenA) === initials(givenB);
 }
 
 async function metadataResponse(url) {
@@ -264,7 +269,7 @@ async function lookupCanonicalMetadata(db, book) {
   const title = metadataName(book.title);
   const search = new URL("https://openlibrary.org/search.json");
   search.search = new URLSearchParams({
-    q: `${book.title} ${book.author}`, limit: "10",
+    title: book.title, author: metadataName(book.author).split(" ").at(-1), limit: "10",
     fields: "title,author_name,editions,editions.title,editions.language",
   });
   if (/^[a-z]{2,3}$/i.test(book.lang)) search.searchParams.set("lang", book.lang);
