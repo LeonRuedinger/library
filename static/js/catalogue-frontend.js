@@ -365,7 +365,9 @@
     const heading = element("h2", "", "Edit book metadata");
     heading.id = "metadata-editor-heading";
     dialog.setAttribute("aria-labelledby", heading.id);
-    form.append(heading);
+    const lookupStatus = element("p", "metadata-lookup-status", "Checking title and author…");
+    lookupStatus.setAttribute("role", "status");
+    form.append(heading, lookupStatus);
     const inputs = {};
     const fields = [
       ["title", "Title", 250, true],
@@ -384,12 +386,10 @@
       if (name === "description") input.rows = 5;
       inputs[name] = input;
       label.append(input);
-      form.append(label);
+      const group = element("div", "metadata-edit-field");
+      group.append(label);
+      form.append(group);
     }
-    const suggestions = element("div", "metadata-suggestions");
-    const lookupStatus = element("p", "", "Checking title and author…");
-    lookupStatus.setAttribute("role", "status");
-    suggestions.append(lookupStatus);
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "alert");
     const actions = element("div", "metadata-edit-actions");
@@ -399,7 +399,7 @@
     const save = element("button", "", "Save changes");
     save.type = "submit";
     actions.append(cancel, save);
-    form.append(suggestions, feedback, actions);
+    form.append(feedback, actions);
     dialog.append(form);
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     document.body.append(dialog);
@@ -421,7 +421,7 @@
           inputs[field].value = result[field];
           inputs[field].focus();
         });
-        suggestions.append(use);
+        inputs[field].parentElement.after(use);
       }
     }).catch(() => {
       lookupStatus.textContent = "Could not check for suggestions. You can still edit the details.";
