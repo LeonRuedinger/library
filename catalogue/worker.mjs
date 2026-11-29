@@ -1,3 +1,4 @@
+import { lookupAvailability } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
 
 function base64UrlEncode(bytes) {
@@ -128,8 +129,69 @@ const BOOK_FIELDS = `
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
 
+const PROVIDER_HOSTS = {
+  audible: "audible.de",
+  bookbeat: "bookbeat.com",
+  storytel: "storytel.com",
+};
+const PROVIDER_STATUSES = new Set(["buy", "credit", "included", "purchase"]);
+
+function providerLink(provider, result) {
+  if (result.status !== "found" || !result.url) return null;
+  try {
+    const url = new URL(result.url);
+    const host = PROVIDER_HOSTS[provider];
+    if (url.protocol === "https:" && !url.username && !url.password &&
+        (url.hostname === host || url.hostname.endsWith("." + host))) {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function refreshAvailability(db, book) {
+  const attemptedAt = new Date().toISOString();
+  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+  let incomplete = false;
+
+  const updates = Object.entries(results).map(([provider, result]) => {
+    const url = providerLink(provider, result);
+    const failed = result.status === "unknown" || (result.status === "found" && !url);
+    incomplete ||= failed;
+    const status = url && PROVIDER_STATUSES.has(result.availability) ? result.availability
+      : result.status === "not_found" ? "none" : null;
+
+    return db.prepare(
+      `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
+       SELECT id, ?, ?, ?, ?, ? FROM books WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)
+       ON CONFLICT (book_id, provider) DO UPDATE SET
+         url = COALESCE(excluded.url, book_availability.url),
+         status = CASE WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
+                  THEN book_availability.status ELSE excluded.status END,
+         note = CASE WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
+                THEN book_availability.note ELSE excluded.note END,
+         lookup_state_json = excluded.lookup_state_json`
+    ).bind(provider, url, status, url ? result.note ?? null : null,
+      JSON.stringify({ ...result, ts: attemptedAt }), book.id, attemptedAt);
+  });
+
+  updates.push(db.prepare(
+    `UPDATE books SET checked_at = ?, lookup_state = ?
+     WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)`
+  ).bind(attemptedAt, incomplete ? "pending" : "checked", book.id, attemptedAt));
+  await db.batch(updates);
+}
+
+function scheduleAvailability(ctx, db, book) {
+  ctx.waitUntil(refreshAvailability(db, book).catch(error => {
+    console.error("Could not save catalogue availability", book.id, error.message);
+  }));
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
     const allowedOrigin = env.FRONTEND_ORIGIN || "http://localhost:8000";
@@ -175,15 +237,16 @@ export default {
     }
 
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
-    if (url.pathname !== "/catalogue" && !detail) {
+    const refresh = url.pathname.match(/^\/catalogue\/([^/]+)\/availability$/);
+    if (url.pathname !== "/catalogue" && !detail && !refresh) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
     const writeMethod = detail ? "DELETE" : "POST";
-    if (request.method !== "GET" && request.method !== writeMethod) {
-      headers.set("Allow", `GET, ${writeMethod}, OPTIONS`);
+    if (request.method !== writeMethod && (refresh || request.method !== "GET")) {
+      headers.set("Allow", refresh ? "POST, OPTIONS" : `GET, ${writeMethod}, OPTIONS`);
       return json({ error: "Method not allowed." }, 405);
     }
     if (!env.CATALOGUE_DB) {
@@ -191,6 +254,17 @@ export default {
     }
 
     try {
+      if (refresh) {
+        const id = refresh[1];
+        if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        const book = await env.CATALOGUE_DB.prepare(
+          "SELECT id, title, author, lang FROM books WHERE id = ?"
+        ).bind(id).first();
+        if (!book) return json({ error: "Book not found." }, 404);
+        scheduleAvailability(ctx, env.CATALOGUE_DB, book);
+        return json({ id }, 202);
+      }
+
       if (request.method === "POST") {
         let body;
         try {
@@ -219,6 +293,7 @@ export default {
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, bookKey(title, author), title, author, publisher, lang, new Date().toISOString()).first();
         if (!book) return json({ error: "Book already exists." }, 409);
+        scheduleAvailability(ctx, env.CATALOGUE_DB, book);
         return json({ book }, 201);
       }
 

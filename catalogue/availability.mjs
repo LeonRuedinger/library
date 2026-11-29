@@ -1,0 +1,805 @@
+const AUDIBLE_API = "https://api.audible.de/1.0/catalog/products";
+
+const API_GROUPS = [
+  "contributors",
+  "media",
+  "product_attrs",
+  "product_desc",
+  "product_extended_attrs",
+  "product_plan_details",
+  "product_plans",
+  "product_plans",
+  "rating",
+  "rating",
+  "series"
+];
+
+async function audibleApiProducts(title, signal) {
+  let lastError;
+
+  for (const groups of [
+    API_GROUPS,
+    API_GROUPS.slice(0, 5),
+    API_GROUPS.slice(0, 3)
+  ]) {
+    const params = new URLSearchParams({
+      title,
+      num_results: "10",
+      products_sort_by: "Relevance",
+      response_groups: groups.join(",")
+    });
+
+    try {
+      const response = await fetch(
+        `${AUDIBLE_API}?${params}`,
+        {
+          headers: {
+            "User-Agent": "library-audiobook-lookup/1.0",
+            "Accept": "application/json"
+          },
+          signal
+        }
+      );
+
+      if (!response.ok) {
+        if ([400, 422].includes(response.status)) {
+          lastError = new Error(
+            `Audible rejected response groups: HTTP ${response.status}`
+          );
+          continue;
+        }
+
+        throw new Error(`Audible API returned HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data.products)) {
+        throw new Error("Unexpected Audible API response.");
+      }
+
+      return data.products;
+
+    } catch (error) {
+      if (error.name === "TimeoutError") {
+        throw new Error("Audible API request timed out.");
+      }
+
+      if (error.message?.includes("rejected response groups")) {
+        lastError = error;
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw lastError || new Error("Audible API request failed.");
+}
+
+async function audibleApiProductDetails(asin, signal) {
+  const params = new URLSearchParams({
+    response_groups: API_GROUPS.join(",")
+  });
+
+  const response = await fetch(
+    `${AUDIBLE_API}/${encodeURIComponent(asin)}?${params}`,
+    {
+      headers: {
+        "User-Agent": "Audible/3.0",
+        "Accept": "application/json"
+      },
+      signal
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Audible product lookup returned HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  const seriesList = Array.isArray(data.product?.series)
+    ? data.product.series
+    : [];
+
+  const series = seriesList.find(item => item?.title);
+
+  return series
+    ? {
+        title: series.title,
+        sequence: series.sequence ?? null,
+        asin: series.asin || null
+      }
+    : null;
+}
+
+async function bookbeatApiBooks(title, signal) {
+  const params = new URLSearchParams({
+    includeErotic: "false",
+    limit: "50",
+    market: "49",
+    offset: "0",
+    query: title
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    v: "20"
+  });
+
+  const response = await fetch(
+    `https://search-api.bookbeat.com/api/appsearch/books?${params}`,
+    {
+      headers: {
+        "User-Agent": "library-audiobook-lookup/1.0",
+        "Accept": "application/json"
+      },
+      signal
+    }
+  );
+
+  const text = await response.text();
+
+  if (!response.ok) {
+    throw new Error(
+      `BookBeat HTTP ${response.status}: ${text.slice(0, 500)}`
+    );
+  }
+
+  let data;
+
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(
+      `BookBeat returned invalid JSON: ${text.slice(0, 500)}`
+    );
+  }
+
+  if (!Array.isArray(data._embedded?.books)) {
+    throw new Error(
+      `Unexpected BookBeat response structure: ${text.slice(0, 500)}`
+    );
+  }
+
+  return data._embedded.books;
+}
+
+async function storytelApiBooks(title, signal) {
+  const params = new URLSearchParams({
+    query: title
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    store: "STHP-DE",
+    searchFor: "books",
+    includeFormats: "abook,ebook"
+  });
+
+  const response = await fetch(
+    `https://api.storytel.net/search/client/web?${params}`,
+    {
+      headers: {
+        "User-Agent": "library-audiobook-lookup/1.0",
+        "Accept": "application/json"
+      },
+      signal
+    }
+  );
+
+  const text = await response.text();
+
+  if (!response.ok) {
+    throw new Error(
+      `Storytel HTTP ${response.status}: ${text.slice(0, 500)}`
+    );
+  }
+
+  let data;
+
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(
+      `Storytel returned invalid JSON: ${text.slice(0, 500)}`
+    );
+  }
+
+  if (!Array.isArray(data.items)) {
+    throw new Error("Unexpected Storytel response structure.");
+  }
+
+  return data.items;
+}
+
+function audiobookNorm(value) {
+  return String(value || "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function editSimilarity(a, b) {
+  if (!a || !b) return 0;
+
+  const previous = Array.from(
+    { length: b.length + 1 },
+    (_, i) => i
+  );
+
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = previous[0];
+    previous[0] = i;
+
+    for (let j = 1; j <= b.length; j++) {
+      const above = previous[j];
+
+      previous[j] = Math.min(
+        previous[j] + 1,
+        previous[j - 1] + 1,
+        diagonal + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+
+      diagonal = above;
+    }
+  }
+
+  return 1 - previous[b.length] / Math.max(a.length, b.length);
+}
+
+function titleSimilarity(expected, candidate) {
+  const e = audiobookNorm(expected);
+  if (!e || !candidate) return 0;
+
+  const variants = [
+    candidate,
+    candidate.split(/[:\u2013\u2014(\[]| - /)[0]
+  ];
+
+  let best = 0;
+
+  for (const variant of variants) {
+    const n = audiobookNorm(variant);
+    if (!n) continue;
+
+    let similarity = editSimilarity(e, n);
+
+    if (n === e) {
+      similarity = 1;
+    } else {
+      const expectedWords = e.split(" ");
+      const candidateWords = new Set(n.split(" "));
+
+      if (expectedWords.every(word => candidateWords.has(word))) {
+        similarity = Math.max(similarity, 0.92);
+      }
+    }
+
+    best = Math.max(best, similarity);
+  }
+
+  return best;
+}
+
+function authorMatch(author, text) {
+  const parts = String(author || "")
+    .split(/[;,&]|\s+und\s+|\s+and\s+/i)
+    .map(part => part.trim())
+    .filter(Boolean);
+
+  if (!parts.length) return 0.5;
+
+  const hay = audiobookNorm(String(text || "").slice(0, 4000));
+  const words = hay.split(" ");
+
+  for (const part of parts) {
+    const normalized = audiobookNorm(part);
+    const surname = normalized.split(" ").pop();
+
+    if (surname.length < 3) continue;
+
+    if (
+      hay.includes(surname) ||
+      words.some(word =>
+        Math.abs(word.length - surname.length) <= 2 &&
+        editSimilarity(surname, word) >= 0.85
+      )
+    ) {
+      return 1;
+    }
+  }
+
+  return 0;
+}
+
+const AUDIOBOOK_LANGUAGES = {
+  german: "de",
+  deutsch: "de",
+  english: "en",
+  englisch: "en",
+  french: "fr",
+  französisch: "fr",
+  italian: "it",
+  italianisch: "it",
+  spanish: "es",
+  dutch: "nl",
+  portuguese: "pt",
+  russian: "ru",
+  japanese: "ja",
+  de: "de",
+  en: "en",
+  fr: "fr",
+  it: "it",
+  es: "es",
+  nl: "nl",
+  pt: "pt",
+  ru: "ru",
+  ja: "ja"
+};
+
+const AUDIOBOOK_JUNK = [
+  "zusammenfassung", "summary", "analyse", "analysis",
+  "lekturehilfe", "interpretation", "study guide",
+  "leseprobe", "hoerspiel", "dramatized", "workbook",
+  "zusammengefasst", "in 15 minuten", "buchzusammenfassung"
+];
+
+function audiobookScore(expectedTitle, expectedAuthor, expectedLanguage,
+                        candidateTitle, candidateLanguage, candidateText) {
+  const titleScore = titleSimilarity(expectedTitle, candidateTitle);
+  const authorScore = authorMatch(
+    expectedAuthor,
+    candidateTitle + "\n" + candidateText
+  );
+
+  const languageScore =
+    expectedLanguage && candidateLanguage
+      ? (expectedLanguage === candidateLanguage ? 1 : 0)
+      : 0.5;
+
+  let score =
+    0.60 * titleScore +
+    0.25 * authorScore +
+    0.15 * languageScore;
+
+  const candidateNorm = audiobookNorm(candidateTitle);
+  const expectedNorm = audiobookNorm(expectedTitle);
+
+  if (
+    AUDIOBOOK_JUNK.some(term => candidateNorm.includes(audiobookNorm(term))) &&
+    !AUDIOBOOK_JUNK.some(term => expectedNorm.includes(audiobookNorm(term)))
+  ) {
+    score -= 0.40;
+  }
+
+  if (
+    expectedLanguage &&
+    candidateLanguage &&
+    expectedLanguage !== candidateLanguage
+  ) {
+    score = Math.min(score, 0.59);
+  }
+
+  return Math.max(score, 0);
+}
+
+function audibleApiScored(products, title, author, expectedLanguage) {
+  const results = [];
+
+  const normalizeTitle = value =>
+  String(value || "")
+    .normalize("NFKC")
+    .toLocaleLowerCase("de")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+
+const normalizedTitle = normalizeTitle(title);
+
+  for (const product of products) {
+    if (
+      !product.asin ||
+      ["podcast", "episode"].includes(
+        String(product.content_type || "").toLowerCase()
+      )
+    ) {
+      continue;
+    }
+
+    const names = key =>
+      (product[key] || [])
+        .filter(item => item && typeof item === "object")
+        .map(item => item.name || "")
+        .filter(Boolean)
+        .join(", ");
+
+    const candidateTitle = product.title || "";
+    const candidateLanguage =
+      AUDIOBOOK_LANGUAGES[String(product.language || "").toLowerCase()] || null;
+
+    const candidateText = [
+      names("authors"),
+      names("narrators"),
+      product.publisher_name || ""
+    ].join(" ");
+
+    const plans = JSON.stringify(product.plans || "").toLowerCase();
+    const included = Boolean(product.is_ayce) || plans.includes("rodizio");
+
+    let note = included ? "Plus catalog (Premium Plus)" : "";
+
+    if (String(product.format_type || "").toLowerCase() === "abridged") {
+      note += note ? " · abridged" : "abridged";
+    }
+
+    results.push({
+      asin: product.asin,
+      title: candidateTitle,
+      lang: product.language,
+      exactTitle: normalizeTitle(candidateTitle) === normalizedTitle,
+      url: `https://www.audible.de/pd/${encodeURIComponent(product.asin)}`,
+      durationMinutes: Number(product.runtime_length_min) > 0
+        ? Number(product.runtime_length_min)
+        : null,
+      language: candidateLanguage,
+      rating: Number(product.rating?.overall_distribution?.average_rating) > 0
+        ? Number(product.rating.overall_distribution.average_rating)
+        : null,
+      ratingCount: Number(product.rating?.overall_distribution?.num_ratings) || 0,
+      series: product.series?.title
+        ? {
+            title: product.series.title,
+            sequence: product.series.sequence || null,
+            asin: product.series.asin || null
+          }
+        : null,
+      score: audiobookScore(
+        title,
+        author,
+        expectedLanguage,
+        candidateTitle,
+        candidateLanguage,
+        candidateText
+      ),
+      status: included ? "included" : "credit",
+      note
+    });
+  }
+
+  return results.sort((a, b) =>
+    Number(b.exactTitle) - Number(a.exactTitle) ||
+    b.score - a.score
+  );
+}
+
+function bookbeatApiScored(books, title, author, expectedLanguage) {
+  const results = [];
+
+  const normalizeTitle = value =>
+  String(value || "")
+    .normalize("NFKC")
+    .toLocaleLowerCase("de")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+
+  const normalizedTitle = normalizeTitle(title);
+
+  for (const book of books) {
+    // Only consider actual audiobook editions.
+    if (!book.audiobookisbn) continue;
+
+    const candidateTitle = book.title || "";
+    const candidateLanguage =
+      AUDIOBOOK_LANGUAGES[String(book.language || "").toLowerCase()] || null;
+
+    const candidateText = [
+      book.author || "",
+      ...(book._embedded?.contributors || [])
+        .map(person => person.displayname || "")
+    ].join(" ");
+
+    const score = audiobookScore(
+      title,
+      author,
+      expectedLanguage,
+      candidateTitle,
+      candidateLanguage,
+      candidateText
+    );
+
+    // Only an explicit null or object is meaningful.
+    let status = "unknown";
+
+    if (
+      Object.prototype.hasOwnProperty.call(book, "audiobooksinglesale")
+    ) {
+      status = book.audiobooksinglesale === null
+        ? "included"
+        : "purchase";
+    }
+
+    results.push({
+      id: book.id,
+      title: candidateTitle,
+      lang: book.language,
+      exactTitle: normalizeTitle(candidateTitle) === normalizedTitle,
+      url: book.shareurl,
+      rating: Number(book.grade) > 0 ? Number(book.grade) : null,
+      series: book.series?.name
+        ? {
+            title: book.series.name,
+            sequence: book.series.partnumber || null
+          }
+        : null,
+      score,
+      status
+    });
+  }
+
+  return results.sort((a, b) =>
+    Number(b.exactTitle) - Number(a.exactTitle) ||
+    b.score - a.score
+  );
+}
+
+async function bookbeatApiBookDetails(id, signal) {
+  const response = await fetch(
+    `https://edge.bookbeat.com/api/books/49/${encodeURIComponent(id)}`,
+    {
+      headers: {
+        "User-Agent": "library-audiobook-lookup/1.0",
+        "Accept": "application/json"
+      },
+      signal
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`BookBeat details HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  return {
+    durationMinutes: Number(data.audiobooklength) > 0
+      ? Number(data.audiobooklength) / 60
+      : null
+  };
+}
+
+function storytelApiScored(items, title, author, expectedLanguage) {
+  const results = [];
+
+  const normalizeTitle = value =>
+    String(value || "")
+      .normalize("NFKC")
+      .toLocaleLowerCase("de")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+      .replace(/\s+/g, " ");
+
+  const normalizedTitle = normalizeTitle(title);
+
+  for (const item of items) {
+    const candidateTitle = item.title || "";
+    const candidateLanguage =
+      AUDIOBOOK_LANGUAGES[String(item.language || "").toLowerCase()] || null;
+
+    const formats = (item.formats || [])
+      .filter(format => format.type === "abook");
+
+    if (!formats.length) continue;
+
+    const candidateText = [
+      ...(item.authors || []).map(person => person.name || ""),
+      ...(item.narrators || []).map(person => person.name || "")
+    ].join(" ");
+
+    const score = audiobookScore(
+      title,
+      author,
+      expectedLanguage,
+      candidateTitle,
+      candidateLanguage,
+      candidateText
+    );
+
+    for (const format of formats) {
+      const availability = (format.availabilityInfo || [])
+        .find(info => info.isReleased !== false);
+
+      let status = "unknown";
+
+      if (availability?.type === "subscription") {
+        status = "included";
+      } else if (availability?.type === "purchase") {
+        status = "purchase";
+      }
+
+      results.push({
+        title: candidateTitle,
+        lang: item.language,
+        exactTitle: normalizeTitle(candidateTitle) === normalizedTitle,
+        url: item.shareUrl,
+        durationMinutes: (
+          Number(item.duration?.hours || 0) * 60 +
+          Number(item.duration?.minutes || 0) +
+          Number(item.duration?.seconds || 0) / 60
+        ) || null,
+        rating: Number(item.averageRating) > 0
+          ? Number(item.averageRating)
+          : null,
+        series: item.seriesInfo?.name
+          ? {
+              title: item.seriesInfo.name,
+              sequence: item.seriesInfo.orderInSeries ?? null
+            }
+          : null,
+        score,
+        status
+      });
+    }
+  }
+
+  return results.sort((a, b) =>
+    Number(b.exactTitle) - Number(a.exactTitle) ||
+    b.score - a.score
+  );
+}
+
+async function lookupAudible(title, author, expectedLanguage, signal) {
+  try {
+    const products = await audibleApiProducts(title, signal);
+    const matches = audibleApiScored(
+      products,
+      title,
+      author,
+      expectedLanguage
+    );
+
+    const best = matches[0];
+
+    if (!best) {
+      return {
+        status: "not_found",
+        message: "No candidates found."
+      };
+
+    } else {
+      let series = best.series;
+
+      try {
+        series = await audibleApiProductDetails(best.asin, signal);
+      } catch (error) {
+        console.warn(
+          "Audible series lookup failed:",
+          error?.message || String(error)
+        );
+      }
+      return {
+        status: best.score >= 0.80 ? "found" : "review",
+        title: best.title,
+        language: best.lang,
+        url: best.url,
+        durationMinutes: best.durationMinutes,
+        rating: best.rating,
+        series,
+        ratingCount: best.ratingCount,
+        score: best.score,
+        availability: best.status,
+        note: best.note
+      };
+    }
+  } catch (error) {
+    console.error("Audible availability lookup failed:", error?.message || String(error));
+    return {
+      status: "unknown",
+      message: "Audible could not be checked."
+    };
+  }
+}
+
+async function lookupStorytel(title, author, expectedLanguage, signal) {
+  try {
+    const items = await storytelApiBooks(title, signal);
+    const matches = storytelApiScored(
+      items,
+      title,
+      author,
+      expectedLanguage
+    );
+
+    const best = matches[0];
+
+    if (!best) {
+      return {
+        status: "not_found",
+        message: "No candidates found."
+      };
+    } else {
+      return {
+        status: best.score >= 0.80 ? "found" : "review",
+        title: best.title,
+        language: best.lang,
+        url: best.url,
+        durationMinutes: best.durationMinutes,
+        rating: best.rating,
+        series: best.series,
+        score: best.score,
+        availability: best.status
+      };
+    }
+  } catch (error) {
+    console.error("Storytel availability lookup failed:", error?.message || String(error));
+    return {
+      status: "unknown",
+      message: "Storytel could not be checked."
+    };
+  }
+}
+
+async function lookupBookbeat(title, author, expectedLanguage, signal) {
+  try {
+    const books = await bookbeatApiBooks(title, signal);
+    const matches = bookbeatApiScored(
+      books,
+      title,
+      author,
+      expectedLanguage
+    );
+
+    const best = matches[0];
+
+    if (!best) {
+      return {
+        status: "not_found",
+        message: "No candidates found."
+      };
+    } else {
+      let durationMinutes = null;
+      try {
+        const details = await bookbeatApiBookDetails(best.id, signal);
+        durationMinutes = details.durationMinutes;
+      } catch (error) {
+        console.warn(
+          "BookBeat duration lookup failed:",
+          error?.message || String(error)
+        );
+      }
+      return {
+        status: best.score >= 0.80 ? "found" : "review",
+        title: best.title,
+        language: best.lang,
+        url: best.url,
+        durationMinutes: durationMinutes,
+        rating: best.rating,
+        series: best.series,
+        score: best.score,
+        availability: best.status
+      };
+    }
+  } catch (error) {
+    console.error("BookBeat availability lookup failed:", error?.message || String(error));
+    return {
+      status: "unknown",
+      message: "BookBeat could not be checked."
+    };
+  }
+}
+
+export async function lookupAvailability(title, author, language) {
+  const expectedLanguage = Object.hasOwn(AUDIOBOOK_LANGUAGES, language)
+    ? AUDIOBOOK_LANGUAGES[language] : null;
+  const signal = AbortSignal.timeout(22000);
+  const [audible, storytel, bookbeat] = await Promise.all([
+    lookupAudible(title, author, expectedLanguage, signal),
+    lookupStorytel(title, author, expectedLanguage, signal),
+    lookupBookbeat(title, author, expectedLanguage, signal),
+  ]);
+  return { audible, storytel, bookbeat };
+}
