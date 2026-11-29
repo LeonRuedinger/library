@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="robots" content="noindex,nofollow">
+<title>Archived books · Mini Library</title>
+<link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/catalogue-theme.css">
+<script src="static/js/catalogue-config.js"></script>
+<script src="static/js/preview-data.js"></script>
+<script src="static/js/preview-api.js"></script>
+</head>
+<body>
+<header class="shelf-header">
+  <div class="shelf-shell">
+    <span class="shelf-brand">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="1.6" aria-hidden="true"><path d="M3 4h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H3zM21 4h-5a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h5z"/></svg>
+      Mini Library
+    </span>
+  </div>
+</header>
+<main class="shelf-shell catalogue-shelf">
+  <h1>Archive</h1>
+  <p class="count" id="n" data-t="{n} books"></p>
+  <div class="shelf-toolbar">
+    <nav class="shelf-nav" aria-label="Bookshelves"><a href="./" id="library-link">Bookshelf</a><a href="archived.html" aria-current="page">Archive</a></nav>
+    <label class="shelf-search">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
+           stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg>
+      <input id="q" class="search" type="search" placeholder="Search books" aria-label="Search books">
+    </label>
+  </div>
+
+  <p id="catalogue-status" role="status">Loading catalogue…</p>
+  <div class="grid"></div>
+</main>
+
+<div id="operation-notifications" role="status" aria-live="polite"></div>
+<script src="static/js/catalogue-frontend.js"></script>
+</body>
+</html>

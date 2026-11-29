@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interactive bookshelf preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100e16;color:#f4edf6;font:14px/1.5 system-ui,sans-serif}
+header{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 18px;background:#211b2a;border-bottom:1px solid #3c3346}
+h1{font-size:16px;margin:0}p{margin:2px 0;color:#c8b9d1;font-size:12px}
+button{color:inherit;background:#312638;border:1px solid #594660;border-radius:7px;padding:6px 9px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#efcfdf;color:#281b2c}
+button:focus-visible{outline:2px solid #efcfdf;outline-offset:2px}
+nav{display:flex;flex-wrap:wrap;gap:5px}
+main{display:flex;justify-content:center;padding:12px}
+iframe{display:block;width:min(100%,var(--width));height:var(--height);border:0;outline:1px solid #5d4a65;border-radius:12px;background:#11101a}
+</style>
+<header>
+  <div><h1>Interactive bookshelf preview</h1><p>Sample ISBN 9781250857439 · Divine Rivals. Provider responses and saves are simulated.</p></div>
+  <nav aria-label="Preview size">
+    <button type="button" data-size="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-size="se" aria-pressed="false">iPhone SE</button>
+    <button type="button" data-size="s23" aria-pressed="false">Galaxy S23</button>
+  </nav>
+</header>
+<main><iframe title="Bookshelf" src="index.html" allow="camera" style="--width:1080px;--height:calc(100dvh - 95px)"></iframe></main>
+<script>
+const sizes={desktop:["1080px","calc(100dvh - 95px)"],se:["320px","568px"],s23:["360px","780px"]};
+const view=document.querySelector("iframe");
+document.querySelector("nav").addEventListener("click",event=>{
+  const button=event.target.closest("[data-size]");
+  if(!button)return;
+  for(const control of document.querySelectorAll("[data-size]"))control.setAttribute("aria-pressed",String(control===button));
+  const [width,height]=sizes[button.dataset.size];
+  view.style.setProperty("--width",width);
+  view.style.setProperty("--height",height);
+});
+</script>
+</html>
