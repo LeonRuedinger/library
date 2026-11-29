@@ -396,8 +396,8 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 
 /* Shared metadata pill styling */
 .barcode-book-rating,
-.barcode-scanner button.barcode-book-duration,
-.barcode-scanner button.barcode-book-series {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -424,8 +424,8 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Duration and series: subtle metadata appearance */
-.barcode-scanner button.barcode-book-duration,
-.barcode-scanner button.barcode-book-series {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series {
   color: var(--muted);
   background: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
   border-color: transparent;
@@ -435,24 +435,24 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
   transition: background .15s ease, color .15s ease;
 }
 
-.barcode-scanner button.barcode-book-duration:hover,
-.barcode-scanner button.barcode-book-series:hover {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:hover,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:hover {
   background: color-mix(in srgb, var(--text) 9%, var(--surface)) !important;
   color: var(--text);
 }
 
-.barcode-scanner button.barcode-book-duration:active,
-.barcode-scanner button.barcode-book-series:active {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:active,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:active {
   background: color-mix(in srgb, var(--text) 12%, var(--surface)) !important;
 }
 
-.barcode-scanner button.barcode-book-duration:focus:not(:focus-visible),
-.barcode-scanner button.barcode-book-series:focus:not(:focus-visible) {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:focus:not(:focus-visible),
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:focus:not(:focus-visible) {
   outline: none;
 }
 
-.barcode-scanner button.barcode-book-duration:focus-visible,
-.barcode-scanner button.barcode-book-series:focus-visible {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:focus-visible,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
@@ -1640,15 +1640,16 @@ article.card.is-processing.is-restore .cover::before {
     aspect-ratio: 2 / 3;
     display: flex;
     align-items: end;
+    justify-content: center;
+    padding-bottom: 5px;
     pointer-events: none;
 }
 
 .cover-provider-overlay .provider-icons {
-    width: 100%;
-    gap: clamp(4px, 6%, 10px);
-    padding: 5px;
+    gap: 6px;
+    padding: 4px 7px;
     margin: 0;
-    border-radius: 0 0 6px 6px;
+    border-radius: 999px;
     background: rgba(29, 31, 36, .94);
     color: white;
 }
@@ -1720,8 +1721,37 @@ article.card.is-processing.is-restore .cover::before {
     color: var(--text);
 }
 
-.entry-run-lookup {
+.entry-online-cover {
+    flex: 0 1 140px;
+    min-width: 0;
+}
+
+.entry-cover-status {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: .82rem;
+}
+
+#book-form .entry-action {
     margin-top: 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#book-form .entry-action:hover:not(:disabled) {
+    background: var(--chip);
+}
+
+#book-form .entry-action:disabled {
+    opacity: .5;
+    cursor: not-allowed;
 }
 
 .operation-notification {

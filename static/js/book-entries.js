@@ -1,4 +1,5 @@
 const availabilityPreviews = new WeakMap();
+const coverSearches = new WeakMap();
 
 // The list of book entries inside the form (add, collapse, summaries, covers).
 const entries = document.getElementById("book-entries");
@@ -147,7 +148,7 @@ function resetEntryLookup(entry) {
   icons.hidden = false;
   const button = panel.querySelector(".entry-run-lookup");
   button.hidden = false;
-  button.disabled = false;
+  button.disabled = !entryLookupMetadata(entry).title;
   panel.querySelector(".entry-lookup-results").replaceChildren();
   panel.querySelector(".entry-lookup-details").replaceChildren();
   const summary = entry.querySelector(".entry-provider-summary");
@@ -175,6 +176,7 @@ function setupEntryLookup(entry) {
   for (const input of inputs) {
     input.addEventListener("input", () => {
       if (availabilityPreviews.has(entry)) resetEntryLookup(entry);
+      button.disabled = !entryLookupMetadata(entry).title;
     });
   }
   button.addEventListener("click", async () => {
@@ -197,6 +199,55 @@ function setupEntryLookup(entry) {
   });
 }
 
+function resetOnlineCoverSearch(entry) {
+  const button = entry.querySelector(".entry-cover-search");
+  if (!button) return;
+  coverSearches.get(entry)?.abort();
+  coverSearches.delete(entry);
+  button.disabled = !entryLookupMetadata(entry).title;
+  entry.querySelector(".entry-cover-status").textContent = "";
+}
+
+function setupOnlineCoverSearch(entry) {
+  const button = entry.querySelector(".entry-cover-search");
+  if (!button) return;
+  const feedback = entry.querySelector(".entry-cover-status");
+  const coverInput = entry.querySelector('[name="cover"]');
+  resetOnlineCoverSearch(entry);
+  entry.querySelectorAll('[name="title"], [name="author"]').forEach(input => {
+    input.addEventListener("input", () => resetOnlineCoverSearch(entry));
+  });
+  coverInput.addEventListener("change", event => {
+    if (event.isTrusted) resetOnlineCoverSearch(entry);
+  });
+  button.addEventListener("click", async () => {
+    const { title, author } = entryLookupMetadata(entry);
+    const { worker, tokenKey } = window.catalogueConfig;
+    const controller = new AbortController();
+    const { signal } = controller;
+    coverSearches.set(entry, controller);
+    button.disabled = true;
+    feedback.textContent = "Searching Google Books…";
+    try {
+      const query = new URLSearchParams({ title, author });
+      const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
+      const response = await fetch(`${worker}/cover-search?${query}`, { headers, signal });
+      if (response.status === 401) return window.catalogueSessionExpired();
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Cover search failed.");
+      await attachCover(result, coverInput, signal);
+      if (!signal.aborted) feedback.textContent = `Cover found for ${result.title}.`;
+    } catch (error) {
+      if (!signal.aborted) feedback.textContent = error.message;
+    } finally {
+      if (coverSearches.get(entry) === controller) {
+        coverSearches.delete(entry);
+        button.disabled = !entryLookupMetadata(entry).title;
+      }
+    }
+  });
+}
+
 function setupEntry(entry) {
   entry.querySelector(".entry-toggle").addEventListener("click", () => {
     setEntryCollapsed(entry, !entry.classList.contains("collapsed"));
@@ -209,6 +260,7 @@ function setupEntry(entry) {
 
   setupCoverInput(entry);
   setupEntryLookup(entry);
+  setupOnlineCoverSearch(entry);
   updateEntrySummary(entry);
 }
 
@@ -219,6 +271,7 @@ function resetBookEntries() {
 
   const first = entries.querySelector(".book-entry");
   resetEntryLookup(first);
+  resetOnlineCoverSearch(first);
   clearCoverPreview(first);
   setEntryCollapsed(first, false);
   updateBookNumbers();

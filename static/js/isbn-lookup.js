@@ -600,12 +600,12 @@ function renderManualBookLookup(isbn, language, cover) {
 }
 
 // Downloads the cover through the proxy and puts it into the entry's file input.
-async function attachCover(book, coverInput) {
+async function attachCover(book, coverInput, signal) {
   const catalogue = window.catalogueConfig;
   const proxy = catalogue ? catalogue.worker + "/cover" : COVER_PROXY_URL;
   const coverUrl = proxy + "?url=" + encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
   const headers = catalogue ? { Authorization: `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}` } : {};
-  const response = await fetch(coverUrl, { headers });
+  const response = await fetch(coverUrl, { headers, signal });
   if (response.status === 401 && catalogue) window.catalogueSessionExpired();
   if (!response.ok) throw new Error("Cover download failed.");
 
@@ -621,7 +621,8 @@ async function attachCover(book, coverInput) {
     "image/gif": "gif"
   }[blob.type] || "jpg";
 
-  const file = new File([blob], `cover-${book.isbn}.${extension}`, { type: blob.type });
+  signal?.throwIfAborted();
+  const file = new File([blob], `cover-${book.isbn || "online"}.${extension}`, { type: blob.type });
   const transfer = new DataTransfer();
   transfer.items.add(file);
   coverInput.files = transfer.files;

@@ -207,6 +207,41 @@ function coverData(value) {
   throw new Error("Invalid JPEG cover.");
 }
 
+async function searchGoogleCover(url, json) {
+  const title = url.searchParams.get("title")?.trim() ?? "";
+  const author = url.searchParams.get("author")?.trim() ?? "";
+  if (!title || title.length > 250 || author.length > 200) {
+    return json({ error: "Enter a valid book title to search for a cover." }, 400);
+  }
+
+  const search = new URL("https://www.googleapis.com/books/v1/volumes");
+  const phrase = value => value.replaceAll('"', " ");
+  const query = `intitle:"${phrase(title)}"` + (author ? ` inauthor:"${phrase(author)}"` : "");
+  search.search = new URLSearchParams({
+    q: query, maxResults: "10", fields: "items(volumeInfo(title,authors,imageLinks))",
+  });
+
+  try {
+    const response = await fetch(search.href, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("Google Books search failed");
+    const data = await response.json();
+    const expectedTitle = bookKey(title, "");
+    for (const { volumeInfo } of data.items ?? []) {
+      if (typeof volumeInfo?.title !== "string" || bookKey(volumeInfo.title, "") !== expectedTitle) continue;
+      const image = volumeInfo.imageLinks?.thumbnail || volumeInfo.imageLinks?.smallThumbnail;
+      if (typeof image !== "string") continue;
+      const source = new URL(image.replace(/^http:\/\//i, "https://"));
+      if (source.origin === "https://books.google.com" && !source.username && !source.password &&
+          source.pathname === "/books/content") {
+        return json({ cover: source.href, title: volumeInfo.title });
+      }
+    }
+    return json({ error: "No cover found for this title." }, 404);
+  } catch {
+    return json({ error: "Google Books cover search is unavailable." }, 502);
+  }
+}
+
 async function googleCover(url, headers, json) {
   let source;
   try {
@@ -303,8 +338,9 @@ export default {
     const refresh = url.pathname.match(/^\/catalogue\/([^/]+)\/availability$/);
     const storedCover = url.pathname.match(/^\/catalogue\/([^/]+)\/cover$/);
     const coverProxy = url.pathname === "/cover";
+    const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
-    if (url.pathname !== "/catalogue" && !detail && !refresh && !standalone && !storedCover && !coverProxy) {
+    if (url.pathname !== "/catalogue" && !detail && !refresh && !standalone && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
@@ -312,12 +348,13 @@ export default {
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
       : refresh || standalone ? ["POST"]
-      : storedCover || coverProxy ? ["GET"] : ["GET", "POST"];
+      : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
       return json({ error: "Method not allowed." }, 405);
     }
     if (coverProxy) return googleCover(url, headers, json);
+    if (coverSearch) return searchGoogleCover(url, json);
     if (standalone) {
       let body;
       try {
