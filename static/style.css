@@ -1629,3 +1629,112 @@ article.card.is-processing.is-restore .cover::before {
 .provider-link:hover .provider-icon img {
     transform: scale(1.12);
 }
+/* Catalogue cover controls overlay the art without nesting links. */
+.catalogue-card {
+    position: relative;
+}
+
+.cover-provider-overlay {
+    position: absolute;
+    inset: 0 0 auto;
+    aspect-ratio: 2 / 3;
+    display: flex;
+    align-items: end;
+    pointer-events: none;
+}
+
+.cover-provider-overlay .provider-icons {
+    width: 100%;
+    gap: clamp(4px, 6%, 10px);
+    padding: 5px;
+    margin: 0;
+    border-radius: 0 0 6px 6px;
+    background: rgba(29, 31, 36, .94);
+    color: white;
+}
+
+.cover-provider-overlay .provider-icon {
+    width: clamp(16px, 5vw, 24px);
+    height: clamp(16px, 5vw, 24px);
+}
+
+.cover-provider-overlay .provider-link {
+    pointer-events: auto;
+}
+
+.entry-cover-lookup {
+    display: flex;
+    align-items: start;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.entry-cover-lookup .cover-preview {
+    flex: none;
+    margin: 0;
+}
+
+.entry-lookup {
+    flex: 1;
+    min-width: 0;
+}
+
+.entry-lookup .audiobook-results {
+    margin-top: 0;
+}
+
+.entry-lookup .audiobook-service img {
+    width: 100%;
+    height: 20px;
+    object-fit: contain;
+}
+
+.entry-lookup-providers:not([hidden]),
+.book-entry.collapsed .entry-provider-summary:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.entry-provider-summary {
+    display: none;
+    flex: none;
+}
+
+.entry-provider-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--muted);
+    font-size: .8rem;
+    font-weight: 650;
+}
+
+.entry-provider-icon img {
+    width: 23px;
+    height: 19px;
+    object-fit: contain;
+}
+
+.entry-provider-check {
+    color: var(--text);
+}
+
+.entry-run-lookup {
+    margin-top: 6px;
+}
+
+.operation-notification {
+    white-space: pre-line;
+}
+
+@media (max-width: 480px) {
+    .entry-provider-summary .entry-provider-icon {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .entry-provider-summary .entry-provider-icon img {
+        width: 17px;
+    }
+}

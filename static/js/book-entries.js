@@ -102,6 +102,101 @@ function setupCoverInput(entry) {
   });
 }
 
+function entryLookupMetadata(entry) {
+  return {
+    title: entry.querySelector('[name="title"]').value.trim(),
+    author: entry.querySelector('[name="author"]').value.trim(),
+    language: entry.querySelector('[name="lang"]').value,
+  };
+}
+
+function entryProviderIcons(data) {
+  return ["audible", "storytel", "bookbeat"].map(provider => {
+    const result = data?.[provider];
+    const available = result?.status === "found";
+    const purchased = available && ["purchase", "buy"].includes(result.availability);
+    const icon = document.createElement("span");
+    icon.className = "entry-provider-icon";
+    const status = available ? (purchased ? "Purchase" : "Available")
+      : result?.status === "not_found" ? "Unavailable" : "Unconfirmed";
+    const label = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" }[provider];
+    icon.title = data ? `${label}: ${status}` : label;
+    icon.setAttribute("aria-label", icon.title);
+    icon.setAttribute("role", "img");
+    const image = document.createElement("img");
+    image.src = `static/images/${provider}.svg`;
+    image.alt = "";
+    icon.append(image);
+    if (data) {
+      const marker = document.createElement("span");
+      marker.className = available && !purchased ? "entry-provider-check" : "";
+      marker.textContent = available ? (purchased ? "€" : "✓") : result?.status === "not_found" ? "–" : "?";
+      marker.setAttribute("aria-hidden", "true");
+      icon.append(marker);
+    }
+    return icon;
+  });
+}
+
+function resetEntryLookup(entry) {
+  const panel = entry.querySelector(".entry-lookup");
+  if (!panel) return;
+  availabilityPreviews.delete(entry);
+  const icons = panel.querySelector(".entry-lookup-providers");
+  icons.replaceChildren(...entryProviderIcons());
+  icons.hidden = false;
+  const button = panel.querySelector(".entry-run-lookup");
+  button.hidden = false;
+  button.disabled = false;
+  panel.querySelector(".entry-lookup-results").replaceChildren();
+  panel.querySelector(".entry-lookup-details").replaceChildren();
+  const summary = entry.querySelector(".entry-provider-summary");
+  summary.replaceChildren();
+  summary.hidden = true;
+}
+
+function applyEntryLookup(entry, book, data) {
+  availabilityPreviews.set(entry, book);
+  if (!data) return;
+  const summary = entry.querySelector(".entry-provider-summary");
+  summary.replaceChildren(...entryProviderIcons(data));
+  summary.hidden = false;
+  entry.querySelector(".entry-lookup-providers").hidden = true;
+  entry.querySelector(".entry-run-lookup").hidden = true;
+  checkAudiobookAvailability(book, entry.querySelector(".entry-lookup-results"),
+    entry.querySelector(".entry-lookup-details"), data);
+}
+
+function setupEntryLookup(entry) {
+  const button = entry.querySelector(".entry-run-lookup");
+  if (!button) return;
+  resetEntryLookup(entry);
+  const inputs = entry.querySelectorAll('[name="title"], [name="author"], [name="lang"]');
+  for (const input of inputs) {
+    input.addEventListener("input", () => {
+      if (availabilityPreviews.has(entry)) resetEntryLookup(entry);
+    });
+  }
+  button.addEventListener("click", async () => {
+    for (const input of inputs) {
+      if (!input.reportValidity()) return;
+    }
+    const book = entryLookupMetadata(entry);
+    availabilityPreviews.set(entry, book);
+    button.disabled = true;
+    const feedback = entry.querySelector(".entry-lookup-results");
+    feedback.textContent = "Checking audiobook availability…";
+    const data = await checkAudiobookAvailability(book);
+    if (!entry.isConnected || availabilityPreviews.get(entry) !== book) return;
+    button.disabled = false;
+    if (data) {
+      applyEntryLookup(entry, book, data);
+    } else {
+      feedback.textContent = "Availability could not be checked. Try again.";
+    }
+  });
+}
+
 function setupEntry(entry) {
   entry.querySelector(".entry-toggle").addEventListener("click", () => {
     setEntryCollapsed(entry, !entry.classList.contains("collapsed"));
@@ -113,6 +208,7 @@ function setupEntry(entry) {
   });
 
   setupCoverInput(entry);
+  setupEntryLookup(entry);
   updateEntrySummary(entry);
 }
 
@@ -122,7 +218,7 @@ function resetBookEntries() {
     .forEach(entry => entry.remove());
 
   const first = entries.querySelector(".book-entry");
-  availabilityPreviews.delete(first);
+  resetEntryLookup(first);
   clearCoverPreview(first);
   setEntryCollapsed(first, false);
   updateBookNumbers();

@@ -150,7 +150,7 @@ function renderBookPreview(book) {
   button.addEventListener("click", addBookMetadata);
   details.appendChild(button);
 
-  checkAudiobookAvailability(book, availabilityResults, extraDetails);
+  book.availabilityCheck = checkAudiobookAvailability(book, availabilityResults, extraDetails);
   card.appendChild(details);
   barcodePreview.appendChild(card);
   barcodePreview.hidden = false;
@@ -162,11 +162,11 @@ const AUDIOBOOK_SEARCH_URLS = {
   bookbeat: "https://www.bookbeat.com/de/search?query={q}"
 };
 
-async function checkAudiobookAvailability(book, resultsContainer, extraDetails) {
-  resultsContainer.innerHTML = "";
-  resultsContainer.appendChild(
-    createElement("p", "audiobook-loading", "Checking audiobook availability…")
-  );
+async function checkAudiobookAvailability(book, resultsContainer, extraDetails, cached) {
+  resultsContainer?.replaceChildren();
+  if (!cached) {
+    resultsContainer?.append(createElement("p", "audiobook-loading", "Checking audiobook availability…"));
+  }
 
   const services = [
     { key: "audible", name: "Audible", logo: "images/audible.svg" },
@@ -175,32 +175,31 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
   ];
 
   try {
-    console.log("Availability request:", {
-      title: book.title,
-      author: book.author,
-      language: book.language
-    });
-    const catalogue = window.catalogueConfig;
-    const headers = { "Content-Type": "application/json" };
-    if (catalogue) headers.Authorization = `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}`;
-    const response = await fetch((catalogue?.worker ?? SUBMISSIONS_URL) + "/availability", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        title: book.title,
-        author: book.author,
-        language: book.language
-      })
-    });
+    let data = cached;
+    if (!data) {
+      const catalogue = window.catalogueConfig;
+      const headers = { "Content-Type": "application/json" };
+      if (catalogue) headers.Authorization = `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}`;
+      const response = await fetch((catalogue?.worker ?? SUBMISSIONS_URL) + "/availability", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: book.title,
+          author: book.author,
+          language: book.language
+        })
+      });
 
-    const data = await response.json();
+      data = await response.json();
 
-    if (response.status === 401 && catalogue) window.catalogueSessionExpired();
-    if (!response.ok) {
-      throw new Error(data.error || "Availability check failed.");
+      if (response.status === 401 && catalogue) window.catalogueSessionExpired();
+      if (!response.ok) {
+        throw new Error(data.error || "Availability check failed.");
+      }
+      if (catalogue && data.receipt) book.availabilityReceipt = data.receipt;
     }
-    if (catalogue && data.receipt) book.availabilityReceipt = data.receipt;
 
+    if (!resultsContainer) return data;
     const ratings = services
       .map(service => Number(data[service.key]?.rating))
       .filter(rating => Number.isFinite(rating) && rating > 0);
@@ -508,9 +507,11 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       extraDetails.appendChild(durationWrapper);
     }
 
+    return data;
   } catch (error) {
     console.error("Audiobook availability check failed:", error);
 
+    if (!resultsContainer) return;
     resultsContainer.innerHTML = "";
 
     const message = createElement(
@@ -645,7 +646,6 @@ async function addBookMetadata() {
 
   const book = currentBookMetadata;
 
-  if (window.catalogueConfig) availabilityPreviews.set(target, book);
   target.querySelector('[name="title"]').value = book.title;
   target.querySelector('[name="author"]').value = book.author;
   target.querySelector('[name="publisher"]').value = book.publisher;
@@ -658,7 +658,17 @@ async function addBookMetadata() {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  setEntryCollapsed(target, false);
+  if (window.catalogueConfig) {
+    setEntryCollapsed(target, true);
+    applyEntryLookup(target, book);
+    book.availabilityCheck?.then(data => {
+      if (data && availabilityPreviews.get(target) === book) {
+        applyEntryLookup(target, book, data);
+      }
+    });
+  } else {
+    setEntryCollapsed(target, false);
+  }
 
   const coverInput = target.querySelector('input[name="cover"]');
   let coverAdded = false;

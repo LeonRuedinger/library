@@ -58,7 +58,10 @@ def build(out, worker, lang):
         "index.html", **common, cards=render("partials/add_book_card.html"),
         book_form=render(
             "partials/book_form.html",
-            cover_fields=render("partials/cover_fields.html"), turnstile_widget="",
+            cover_fields=render(
+                "partials/cover_fields.html", cover_preview=render("partials/entry_lookup.html"),
+            ), turnstile_widget="",
+            collapsed_providers='<span class="entry-provider-summary" hidden></span>',
         ),
         availability_control=render("partials/availability_check.html")
         + render("partials/availability_dialog.html"),

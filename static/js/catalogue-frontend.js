@@ -194,7 +194,11 @@
       }
       const actions = element("div", "admin-book-actions");
       actions.append(archiveButton(book));
-      wrapper.append(link, providerIcons(book.availability), actions);
+      const stack = element("div", "catalogue-card");
+      const overlay = element("div", "cover-provider-overlay");
+      overlay.append(providerIcons(book.availability));
+      stack.append(link, overlay);
+      wrapper.append(stack, actions);
       return wrapper;
     });
     grid.querySelectorAll(".book-card-wrapper").forEach(card => card.remove());
@@ -358,6 +362,10 @@
       }
       addForm.reset();
       resetBookEntries();
+      bookDialog.close();
+      const notice = element("div", "operation-notification", results.join("\n"));
+      document.getElementById("operation-notifications").replaceChildren(notice);
+      setTimeout(() => notice.remove(), 5000);
     } catch (error) {
       results.push(error.message);
     } finally {
