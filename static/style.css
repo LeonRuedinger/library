@@ -1646,8 +1646,9 @@ article.card.is-processing.is-restore .cover::before {
 }
 
 .cover-provider-overlay .provider-icons {
-    gap: 6px;
-    padding: 4px 7px;
+    width: 80%;
+    gap: clamp(3px, 5%, 8px);
+    padding: 6px 4px;
     margin: 0;
     border-radius: 999px;
     background: rgba(29, 31, 36, .94);
@@ -1655,8 +1656,8 @@ article.card.is-processing.is-restore .cover::before {
 }
 
 .cover-provider-overlay .provider-icon {
-    width: clamp(16px, 5vw, 24px);
-    height: clamp(16px, 5vw, 24px);
+    width: clamp(14px, 4.5vw, 24px);
+    height: clamp(14px, 4.5vw, 24px);
 }
 
 .cover-provider-overlay .provider-link {
@@ -1767,4 +1768,48 @@ article.card.is-processing.is-restore .cover::before {
     .entry-provider-summary .entry-provider-icon img {
         width: 17px;
     }
+}
+
+.cover-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#book-form .cover-input-row input[type="file"] {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+#book-form .cover-input-row .entry-cover-search {
+    flex: 0 0 auto;
+    max-width: 45%;
+    margin: 0;
+}
+
+.entry-lookup-details {
+    justify-content: center;
+    margin-top: 10px;
+    row-gap: 6px;
+}
+
+.entry-lookup-details:empty,
+.entry-cover-status:empty {
+    display: none;
+}
+
+.entry-lookup-details .barcode-duration-popover,
+.entry-lookup-details .barcode-series-popover {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(240px, 70vw);
+    white-space: normal;
+}
+
+.entry-online-cover:not(:has(.cover-preview img)) {
+    display: none;
+}
+
+.book-entry:has(.entry-lookup):not(.collapsed) {
+    overflow: visible;
 }

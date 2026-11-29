@@ -60,6 +60,8 @@ def build(out, worker, lang):
             "partials/book_form.html",
             cover_fields=render(
                 "partials/cover_fields.html", cover_preview=render("partials/entry_lookup.html"),
+                cover_search='<button type="button" class="entry-action entry-cover-search" disabled>'
+                             'Run online cover search</button>',
             ), turnstile_widget="",
             collapsed_providers='<span class="entry-provider-summary" hidden></span>',
         ),

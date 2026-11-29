@@ -227,7 +227,7 @@ function setupOnlineCoverSearch(entry) {
     const { signal } = controller;
     coverSearches.set(entry, controller);
     button.disabled = true;
-    feedback.textContent = "Searching Google Books…";
+    feedback.textContent = "Searching for a cover…";
     try {
       const query = new URLSearchParams({ title, author });
       const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
@@ -236,7 +236,7 @@ function setupOnlineCoverSearch(entry) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Cover search failed.");
       await attachCover(result, coverInput, signal);
-      if (!signal.aborted) feedback.textContent = `Cover found for ${result.title}.`;
+      if (!signal.aborted) feedback.textContent = `Cover found on ${result.source}.`;
     } catch (error) {
       if (!signal.aborted) feedback.textContent = error.message;
     } finally {

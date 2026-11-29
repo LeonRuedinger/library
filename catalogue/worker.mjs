@@ -207,52 +207,80 @@ function coverData(value) {
   throw new Error("Invalid JPEG cover.");
 }
 
-async function searchGoogleCover(url, json) {
+function allowedCover(source) {
+  if (source.username || source.password) return false;
+  return (source.origin === "https://books.google.com" && source.pathname === "/books/content") ||
+    (source.origin === "https://covers.openlibrary.org" && /^\/b\/id\/[1-9]\d*-M\.jpg$/.test(source.pathname));
+}
+
+async function coverSearchResults(url) {
+  const response = await fetch(url.href, { redirect: "manual", signal: AbortSignal.timeout(7000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+async function searchCover(url, json) {
   const title = url.searchParams.get("title")?.trim() ?? "";
   const author = url.searchParams.get("author")?.trim() ?? "";
   if (!title || title.length > 250 || author.length > 200) {
     return json({ error: "Enter a valid book title to search for a cover." }, 400);
   }
 
-  const search = new URL("https://www.googleapis.com/books/v1/volumes");
+  const expectedTitle = bookKey(title, "");
+  const matchesTitle = value => typeof value === "string" && bookKey(value, "") === expectedTitle;
+  const google = new URL("https://www.googleapis.com/books/v1/volumes");
   const phrase = value => value.replaceAll('"', " ");
   const query = `intitle:"${phrase(title)}"` + (author ? ` inauthor:"${phrase(author)}"` : "");
-  search.search = new URLSearchParams({
-    q: query, maxResults: "10", fields: "items(volumeInfo(title,authors,imageLinks))",
+  google.search = new URLSearchParams({
+    q: query, maxResults: "10", fields: "items(volumeInfo(title,imageLinks))",
   });
 
+  let googleFailed = false;
   try {
-    const response = await fetch(search.href, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error("Google Books search failed");
-    const data = await response.json();
-    const expectedTitle = bookKey(title, "");
+    const data = await coverSearchResults(google);
     for (const { volumeInfo } of data.items ?? []) {
-      if (typeof volumeInfo?.title !== "string" || bookKey(volumeInfo.title, "") !== expectedTitle) continue;
-      const image = volumeInfo.imageLinks?.thumbnail || volumeInfo.imageLinks?.smallThumbnail;
-      if (typeof image !== "string") continue;
-      const source = new URL(image.replace(/^http:\/\//i, "https://"));
-      if (source.origin === "https://books.google.com" && !source.username && !source.password &&
-          source.pathname === "/books/content") {
-        return json({ cover: source.href, title: volumeInfo.title });
+      const image = volumeInfo?.imageLinks?.thumbnail || volumeInfo?.imageLinks?.smallThumbnail;
+      if (!matchesTitle(volumeInfo?.title) || typeof image !== "string") continue;
+      const address = image.replace(/^http:\/\//i, "https://");
+      if (!URL.canParse(address)) continue;
+      const source = new URL(address);
+      if (allowedCover(source)) {
+        return json({ cover: source.href, title: volumeInfo.title, source: "Google Books" });
       }
     }
-    return json({ error: "No cover found for this title." }, 404);
-  } catch {
-    return json({ error: "Google Books cover search is unavailable." }, 502);
+  } catch (error) {
+    googleFailed = true;
+    console.warn("Google Books cover search failed:", error.message);
   }
+
+  const openLibrary = new URL("https://openlibrary.org/search.json");
+  openLibrary.search = new URLSearchParams({ title, fields: "title,cover_i", limit: "10" });
+  if (author) openLibrary.searchParams.set("author", author);
+  try {
+    const data = await coverSearchResults(openLibrary);
+    for (const book of data.docs ?? []) {
+      if (matchesTitle(book.title) && Number.isSafeInteger(book.cover_i) && book.cover_i > 0) {
+        return json({
+          cover: `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg?default=false`,
+          title: book.title, source: "Open Library",
+        });
+      }
+    }
+    if (!googleFailed) return json({ error: "No cover found for this title." }, 404);
+  } catch (error) {
+    console.warn("Open Library cover search failed:", error.message);
+  }
+  return json({ error: "Could not find a cover online. Try again or select a local image." }, 502);
 }
 
-async function googleCover(url, headers, json) {
+async function downloadCover(url, headers, json) {
   let source;
   try {
     source = new URL(url.searchParams.get("url"));
   } catch {
     return json({ error: "Invalid cover URL." }, 400);
   }
-  if (source.origin !== "https://books.google.com" || source.username || source.password ||
-      source.pathname !== "/books/content") {
-    return json({ error: "Cover source not allowed." }, 403);
-  }
+  if (!allowedCover(source)) return json({ error: "Cover source not allowed." }, 403);
   try {
     const response = await fetch(source.href, {
       redirect: "manual",
@@ -280,7 +308,7 @@ async function googleCover(url, headers, json) {
     headers.set("X-Content-Type-Options", "nosniff");
     return new Response(new Blob(chunks), { headers });
   } catch (error) {
-    console.warn("Google Books cover retrieval failed:", error.message);
+    console.warn("Cover retrieval failed:", error.message);
     return json({ error: "Could not retrieve cover image." }, 502);
   }
 }
@@ -353,8 +381,8 @@ export default {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
       return json({ error: "Method not allowed." }, 405);
     }
-    if (coverProxy) return googleCover(url, headers, json);
-    if (coverSearch) return searchGoogleCover(url, json);
+    if (coverProxy) return downloadCover(url, headers, json);
+    if (coverSearch) return searchCover(url, json);
     if (standalone) {
       let body;
       try {

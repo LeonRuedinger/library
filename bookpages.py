@@ -418,7 +418,7 @@ def index_page(books, site, S, lang):
         count=esc(S["count"].format(n=len(books))),
         book_form=render(
             "partials/book_form.html",
-            cover_fields=render("partials/cover_fields.html", cover_preview='<div class="cover-preview"></div>'),
+            cover_fields=render("partials/cover_fields.html", cover_preview='<div class="cover-preview"></div>', cover_search=""),
             collapsed_providers="",
             turnstile_widget='<div id="turnstile-widget"></div>',
         ),
