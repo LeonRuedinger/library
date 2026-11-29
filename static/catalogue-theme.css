@@ -763,7 +763,8 @@
     inset: 0 0 auto auto;
 }
 
-.metadata-editor {
+.metadata-editor,
+.catalogue-action-dialog {
     box-sizing: border-box;
     width: min(480px, calc(100% - 24px));
     max-height: 90dvh;
@@ -774,7 +775,8 @@
     color: var(--text);
 }
 
-.metadata-editor::backdrop {
+.metadata-editor::backdrop,
+.catalogue-action-dialog::backdrop {
     background: #08060bbd;
 }
 
@@ -813,7 +815,8 @@
 }
 
 .metadata-edit-button,
-.metadata-editor button {
+.metadata-editor button,
+.catalogue-action-dialog button {
     border: 1px solid var(--line);
     border-radius: 7px;
     padding: 7px 12px;
@@ -825,4 +828,25 @@
 
 .metadata-editor button[type="submit"] {
     border-color: var(--sky);
+}
+
+
+.catalogue-action-dialog form {
+    display: grid;
+    gap: 12px;
+}
+
+.catalogue-action-dialog h2,
+.catalogue-action-dialog p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.catalogue-action-dialog p {
+    color: var(--muted);
+}
+
+.catalogue-action-dialog .dialog-delete {
+    border-color: #b96172;
+    background: #723748;
 }

@@ -60,7 +60,7 @@ function setupCoverInput(entry) {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Please select an image file.");
+      (window.catalogueNotice ?? window.alert)("Please select an image file.");
       coverInput.value = "";
       return;
     }
@@ -95,7 +95,7 @@ function setupCoverInput(entry) {
       const thumbnail = entry.querySelector(".entry-cover");
       thumbnail.src = compressedCover;
     } catch (error) {
-      alert("Could not load this image.");
+      (window.catalogueNotice ?? window.alert)("Could not load this image.");
       coverInput.value = "";
     } finally {
       URL.revokeObjectURL(objectUrl);

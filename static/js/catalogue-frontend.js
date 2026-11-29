@@ -73,6 +73,40 @@
     return node;
   }
 
+  function actionDialog(message, { action, destructive = false } = {}) {
+    const dialog = element("dialog", "catalogue-action-dialog");
+    const form = element("form");
+    form.method = "dialog";
+    const heading = element("h2", "", message);
+    heading.id = "catalogue-action-heading";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    const actions = element("div", "metadata-edit-actions");
+    const dismiss = element("button", "", action ? "Cancel" : "OK");
+    dismiss.value = "cancel";
+    dismiss.autofocus = true;
+    actions.append(dismiss);
+    form.append(heading);
+    if (action) {
+      const submit = element("button", destructive ? "dialog-delete" : "", action);
+      submit.value = "confirm";
+      actions.append(submit);
+      if (destructive) form.append(element("p", "", "This permanently removes the book from the catalogue."));
+    }
+    form.append(actions);
+    dialog.append(form);
+
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(dialog.returnValue === "confirm");
+      }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  window.catalogueNotice = actionDialog;
+
   function httpsLink(value) {
     try {
       const url = new URL(value);
@@ -222,7 +256,7 @@
       button.append(svg);
     }
     button.addEventListener("click", async () => {
-      if (!confirm(`${label} “${book.title}”?`)) return;
+      if (!await actionDialog(`${label} “${book.title}”?`, { action: label })) return;
       button.disabled = true;
       try {
         const token = sessionStorage.getItem(tokenKey);
@@ -485,7 +519,7 @@
     const remove = element("button", "manage-delete", "Delete");
     remove.type = "button";
     remove.addEventListener("click", async () => {
-      if (!confirm(`Permanently delete “${book.title}”?`)) return;
+      if (!await actionDialog(`Delete “${book.title}”?`, { action: "Delete", destructive: true })) return;
       remove.disabled = true;
       try {
         const token = sessionStorage.getItem(tokenKey);
