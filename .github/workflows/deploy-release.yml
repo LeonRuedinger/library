@@ -14,6 +14,11 @@ on:
         default: false
         type: boolean
 
+      advent_d1_availability:
+        description: Use current D1 audiobook availability for the Advent release
+        default: false
+        type: boolean
+
 permissions:
   contents: read
   pages: write
@@ -44,17 +49,42 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Checkout Advent overlay tool
+        if: inputs.ref == 'advent-preparation' && inputs.advent_d1_availability
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: catalogue/overlay_advent_availability.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Overlay Advent availability from D1
+        if: inputs.ref == 'advent-preparation' && inputs.advent_d1_availability
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          CATALOGUE_D1_DATABASE_ID: 63c45d3d-0561-4717-829c-77543835b0c1
+        run: |
+          python -B .release-tools/catalogue/overlay_advent_availability.py \
+            books_linked.csv books_linked.ids.json "$RUNNER_TEMP/advent-books-linked.csv"
+
       - name: Build legacy release
         if: inputs.ref != 'feature/dynamic-book-catalogue'
         env:
           WITH_INDEX: ${{ inputs.with_index }}
         run: |
           args=()
+          csv=books_linked.csv
+          if [[ -f "$RUNNER_TEMP/advent-books-linked.csv" ]]; then
+            csv="$RUNNER_TEMP/advent-books-linked.csv"
+            args+=(--ids-file books_linked.ids.json --tags-out "$RUNNER_TEMP/advent-tag-urls.csv")
+          fi
           if [[ "$WITH_INDEX" == "true" ]]; then
             args+=(--with-index)
           fi
 
-          python bookpages.py books_linked.csv \
+          python bookpages.py "$csv" \
             "${args[@]}" \
             --covers-dir . \
             --out site \
