@@ -1,0 +1,21 @@
+<dialog id="availability-dialog" class="book-form-dialog" aria-labelledby="availability-title">
+  <form method="dialog">
+    <button type="submit" class="book-form-close" aria-label="Close">×</button>
+  </form>
+  <section class="submission">
+    <h2 id="availability-title">Check audiobook availability</h2>
+    <form id="availability-form">
+      <label>Title <input name="title" required maxlength="250"></label>
+      <label>Author <input name="author" required maxlength="200"></label>
+      <label>Language
+        <select name="lang">
+          <option value="de">Deutsch</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <button type="submit">Check availability</button>
+    </form>
+    <div id="availability-result" aria-live="polite"></div>
+    <div id="availability-details"></div>
+  </section>
+</dialog>

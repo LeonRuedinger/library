@@ -127,6 +127,9 @@ const BOOK_FIELDS = `
   cover_ref, archived, checked_at, lookup_state
 `;
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
+const UPLOADED_COVER = "d1:jpeg";
+const MAX_COVER_BYTES = 512 * 1024;
+const JPEG_PREFIX = "data:image/jpeg;base64,";
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
 
 const PROVIDER_HOSTS = {
@@ -190,6 +193,66 @@ function scheduleAvailability(ctx, db, book) {
   }));
 }
 
+function coverData(value) {
+  if (value == null) return null;
+  if (typeof value !== "string" || !value.startsWith(JPEG_PREFIX) ||
+      value.length > JPEG_PREFIX.length + Math.ceil(MAX_COVER_BYTES / 3) * 4) {
+    throw new Error("Cover must be a JPEG of at most 512 KiB.");
+  }
+  const encoded = value.slice(JPEG_PREFIX.length);
+  try {
+    const bytes = atob(encoded);
+    if (bytes.length <= MAX_COVER_BYTES && bytes.startsWith("\xFF\xD8\xFF") &&
+        bytes.endsWith("\xFF\xD9")) return encoded;
+  } catch {
+    // Reject malformed base64.
+  }
+  throw new Error("Invalid JPEG cover.");
+}
+
+async function googleCover(url, headers, json) {
+  let source;
+  try {
+    source = new URL(url.searchParams.get("url"));
+  } catch {
+    return json({ error: "Invalid cover URL." }, 400);
+  }
+  if (source.origin !== "https://books.google.com" || source.username || source.password ||
+      source.pathname !== "/books/content") {
+    return json({ error: "Cover source not allowed." }, 403);
+  }
+  try {
+    const response = await fetch(source.href, {
+      redirect: "manual",
+      headers: { Accept: "image/*" },
+      signal: AbortSignal.timeout(10000),
+    });
+    const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+    if (!response.ok || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(type)) {
+      return json({ error: "Could not retrieve cover image." }, 502);
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2 * 1024 * 1024) {
+        await reader.cancel();
+        return json({ error: "Cover image is too large." }, 413);
+      }
+      chunks.push(value);
+    }
+    headers.set("Content-Type", type);
+    headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(new Blob(chunks), { headers });
+  } catch (error) {
+    console.warn("Google Books cover retrieval failed:", error.message);
+    return json({ error: "Could not retrieve cover image." }, 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -210,7 +273,7 @@ export default {
 
     if (origin) {
       headers.set("Access-Control-Allow-Origin", allowedOrigin);
-      headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+      headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
       headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     }
     if (request.method === "OPTIONS") {
@@ -238,22 +301,56 @@ export default {
 
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
     const refresh = url.pathname.match(/^\/catalogue\/([^/]+)\/availability$/);
-    if (url.pathname !== "/catalogue" && !detail && !refresh) {
+    const storedCover = url.pathname.match(/^\/catalogue\/([^/]+)\/cover$/);
+    const coverProxy = url.pathname === "/cover";
+    const standalone = url.pathname === "/availability";
+    if (url.pathname !== "/catalogue" && !detail && !refresh && !standalone && !storedCover && !coverProxy) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
-    const writeMethod = detail ? "DELETE" : "POST";
-    if (request.method !== writeMethod && (refresh || request.method !== "GET")) {
-      headers.set("Allow", refresh ? "POST, OPTIONS" : `GET, ${writeMethod}, OPTIONS`);
+    const methods = detail ? ["GET", "PATCH", "DELETE"]
+      : refresh || standalone ? ["POST"]
+      : storedCover || coverProxy ? ["GET"] : ["GET", "POST"];
+    if (!methods.includes(request.method)) {
+      headers.set("Allow", [...methods, "OPTIONS"].join(", "));
       return json({ error: "Method not allowed." }, 405);
     }
+    if (coverProxy) return googleCover(url, headers, json);
+    if (standalone) {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid request." }, 400);
+      }
+      const { title, author, language = "" } = body ?? {};
+      if (typeof title !== "string" || !title.trim() || title.length > 300 ||
+          typeof author !== "string" || !author.trim() || author.length > 300 ||
+          typeof language !== "string" || language.length > 20) {
+        return json({ error: "Invalid book metadata." }, 400);
+      }
+      return json(await lookupAvailability(title.trim(), author.trim(), language.trim().toLowerCase()));
+    }
+
     if (!env.CATALOGUE_DB) {
       return json({ error: "Catalogue unavailable." }, 503);
     }
 
     try {
+      if (storedCover) {
+        const id = storedCover[1];
+        if (!ID_PATTERN.test(id)) return json({ error: "Cover not found." }, 404);
+        const row = await env.CATALOGUE_DB.prepare(
+          "SELECT jpeg FROM book_covers WHERE book_id = ?"
+        ).bind(id).first();
+        if (!row) return json({ error: "Cover not found." }, 404);
+        headers.set("Content-Type", "image/jpeg");
+        headers.set("X-Content-Type-Options", "nosniff");
+        return new Response(Uint8Array.from(atob(row.jpeg), character => character.charCodeAt(0)), { headers });
+      }
+
       if (refresh) {
         const id = refresh[1];
         if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
@@ -284,14 +381,27 @@ export default {
         }
         const { title, author, publisher, lang } = fields;
         const id = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-        const book = await env.CATALOGUE_DB.prepare(
+        let jpeg;
+        try {
+          jpeg = coverData(body.cover);
+        } catch (error) {
+          return json({ error: error.message }, 400);
+        }
+        const db = env.CATALOGUE_DB;
+        const insert = db.prepare(
           `INSERT INTO books (
-             id, normalized_key, title, author, publisher, lang, sort_order, created_at, lookup_state
+             id, normalized_key, title, author, publisher, lang, cover_ref, sort_order, created_at, lookup_state
            )
-           VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
-        ).bind(id, bookKey(title, author), title, author, publisher, lang, new Date().toISOString()).first();
+        ).bind(id, bookKey(title, author), title, author, publisher, lang,
+          jpeg ? UPLOADED_COVER : null, new Date().toISOString());
+        const book = jpeg
+          ? (await db.batch([insert, db.prepare(
+              "INSERT INTO book_covers (book_id, jpeg) SELECT id, ? FROM books WHERE id = ?"
+            ).bind(jpeg, id)]))[0].results[0]
+          : await insert.first();
         if (!book) return json({ error: "Book already exists." }, 409);
         scheduleAvailability(ctx, env.CATALOGUE_DB, book);
         return json({ book }, 201);
@@ -300,6 +410,22 @@ export default {
       if (detail) {
         const id = detail[1];
         if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        if (request.method === "PATCH") {
+          let body;
+          try {
+            body = await request.json();
+          } catch {
+            return json({ error: "Invalid request." }, 400);
+          }
+          if (typeof body?.archived !== "boolean") {
+            return json({ error: "archived must be true or false." }, 400);
+          }
+          const book = await env.CATALOGUE_DB.prepare(
+            `UPDATE books SET archived = ? WHERE id = ? RETURNING ${BOOK_FIELDS}`
+          ).bind(Number(body.archived), id).first();
+          if (!book) return json({ error: "Book not found." }, 404);
+          return json({ book });
+        }
         if (request.method === "DELETE") {
           const deleted = await env.CATALOGUE_DB.prepare(
             "DELETE FROM books WHERE id = ? RETURNING id"

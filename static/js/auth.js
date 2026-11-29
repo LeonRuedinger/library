@@ -1,5 +1,5 @@
 (() => {
-  const ADMIN_TOKEN_KEY = "library_admin_token";
+  const ADMIN_TOKEN_KEY = window.catalogueConfig?.tokenKey ?? "library_admin_token";
 
   // Determine the site root, including when this script runs
   // from a nested book page.

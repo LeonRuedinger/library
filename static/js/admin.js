@@ -1,12 +1,12 @@
 
-const ADMIN_TOKEN_KEY = "library_admin_token";
+const ADMIN_TOKEN_KEY = window.catalogueConfig?.tokenKey ?? "library_admin_token";
 
 function getAdminToken() {
   return sessionStorage.getItem(ADMIN_TOKEN_KEY);
 }
 
 async function adminLogin(password) {
-  const response = await fetch(`${SUBMISSIONS_URL}/admin/login`, {
+  const response = await fetch(`${window.catalogueConfig?.worker ?? SUBMISSIONS_URL}/admin/login`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -35,7 +35,7 @@ async function adminRequest(path, body = {}) {
     throw new Error("Not logged in.");
   }
 
-  const response = await fetch(`${SUBMISSIONS_URL}/admin/${path}`, {
+  const response = await fetch(`${window.catalogueConfig?.worker ?? SUBMISSIONS_URL}/admin/${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

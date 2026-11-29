@@ -68,10 +68,7 @@
               <option value="en">English</option>
             </select>
 
-            <label>Book cover (optional)</label>
-            <input name="cover" type="file" accept="image/*" capture="environment">
-
-            <div class="cover-preview"></div>
+$cover_fields
           </div>
 
         </div>
@@ -79,7 +76,7 @@
 
       <button type="button" id="add-book">+ Add another book</button>
 
-      <div id="turnstile-widget"></div>
+      $turnstile_widget
 
       <button type="submit" id="submit-book">Submit all books</button>
 

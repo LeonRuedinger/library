@@ -180,11 +180,12 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       author: book.author,
       language: book.language
     });
-    const response = await fetch(SUBMISSIONS_URL + "/availability", {
+    const catalogue = window.catalogueConfig;
+    const headers = { "Content-Type": "application/json" };
+    if (catalogue) headers.Authorization = `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}`;
+    const response = await fetch((catalogue?.worker ?? SUBMISSIONS_URL) + "/availability", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers,
       body: JSON.stringify({
         title: book.title,
         author: book.author,
@@ -194,6 +195,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
 
     const data = await response.json();
 
+    if (response.status === 401 && catalogue) window.catalogueSessionExpired();
     if (!response.ok) {
       throw new Error(data.error || "Availability check failed.");
     }
@@ -597,11 +599,12 @@ function renderManualBookLookup(isbn, language, cover) {
 
 // Downloads the cover through the proxy and puts it into the entry's file input.
 async function attachCover(book, coverInput) {
-  const coverUrl =
-    COVER_PROXY_URL + "?url=" +
-    encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
-
-  const response = await fetch(coverUrl);
+  const catalogue = window.catalogueConfig;
+  const proxy = catalogue ? catalogue.worker + "/cover" : COVER_PROXY_URL;
+  const coverUrl = proxy + "?url=" + encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
+  const headers = catalogue ? { Authorization: `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}` } : {};
+  const response = await fetch(coverUrl, { headers });
+  if (response.status === 401 && catalogue) window.catalogueSessionExpired();
   if (!response.ok) throw new Error("Cover download failed.");
 
   const blob = await response.blob();
@@ -670,7 +673,8 @@ async function addBookMetadata() {
 
   barcodeMessage.textContent = coverAdded
     ? "Book and cover added to the form. You can edit the details."
-    : "Book added to the form. Please upload the cover manually if needed.";
+    : coverInput ? "Book added to the form. Please upload the cover manually if needed."
+      : "Book added to the form. You can edit the details.";
 
   barcodePreview.hidden = true;
   isbnInput.value = "";

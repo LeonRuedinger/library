@@ -29,3 +29,8 @@ CREATE TABLE IF NOT EXISTS book_availability (
     lookup_state_json TEXT,
     PRIMARY KEY (book_id, provider)
 );
+
+CREATE TABLE IF NOT EXISTS book_covers (
+    book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    jpeg TEXT NOT NULL CHECK (length(jpeg) <= 699052)
+);

@@ -352,9 +352,9 @@ def book_card(b, S, archived=False):
 
 
 # ------------------------------------------------------------------ pages
-def page(title, body, site, lang, root="", scripts=""):
+def page(title, body, site, lang, root="", scripts="", catalogue_config=""):
     return render("base.html", lang=lang, title=esc(title), site=esc(site),
-                  root=root, body=body, scripts=scripts)
+                  root=root, body=body, scripts=scripts, catalogue_config=catalogue_config)
 
 
 def book_page(b, site, S, lang, with_index, search=None, archived=False):
@@ -414,8 +414,14 @@ def index_page(books, site, S, lang):
         site=esc(site),
         search=esc(S["search"]),
         count_template=esc(S["count"]),
+        catalogue_status="",
         count=esc(S["count"].format(n=len(books))),
-        book_form=render("partials/book_form.html"),
+        book_form=render(
+            "partials/book_form.html",
+            cover_fields=render("partials/cover_fields.html"),
+            turnstile_widget='<div id="turnstile-widget"></div>',
+        ),
+        availability_control=render("partials/availability_check.html"),
         cards="".join(cards),
     )
     return page(S["all"], body, site, lang,
@@ -437,6 +443,7 @@ def archive_page(books, site, S, lang):
         site=esc(site),
         search=esc(S["search"]),
         count_template=esc(S["count"]),
+        catalogue_status="",
         count=esc(S["count"].format(n=len(books))),
         cards="".join(book_card(b, S, archived=True) for b in books),
     )

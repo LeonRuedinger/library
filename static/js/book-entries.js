@@ -29,8 +29,10 @@ function setEntryCollapsed(entry, collapsed) {
 
 function clearCoverPreview(entry) {
   const preview = entry.querySelector(".cover-preview");
-  preview.innerHTML = "";
-  preview.style.display = "none";
+  if (preview) {
+    preview.innerHTML = "";
+    preview.style.display = "none";
+  }
   entry.dataset.compressedCover = "";
 
   const thumbnail = entry.querySelector(".entry-cover");
@@ -40,9 +42,10 @@ function clearCoverPreview(entry) {
   }
 }
 
-// Shrinks the chosen image to max 1200px and keeps it as a JPEG data URL.
+// Shrinks the chosen image and keeps it as a JPEG data URL.
 function setupCoverInput(entry) {
   const coverInput = entry.querySelector('input[name="cover"]');
+  if (!coverInput) return;
   const coverPreview = entry.querySelector(".cover-preview");
 
   coverInput.addEventListener("change", async () => {
@@ -69,7 +72,7 @@ function setupCoverInput(entry) {
         image.onerror = reject;
       });
 
-      const maxSize = 1200;
+      const maxSize = window.catalogueConfig ? 600 : 1200;
       const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
 
       const canvas = document.createElement("canvas");
