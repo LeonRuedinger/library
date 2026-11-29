@@ -1,0 +1,232 @@
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function constantTimeEqual(a, b) {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+
+  let diff = x.length ^ y.length;
+  const length = Math.max(x.length, y.length);
+
+  for (let i = 0; i < length; i++) {
+    diff |= (x[i] || 0) ^ (y[i] || 0);
+  }
+
+  return diff === 0;
+}
+
+async function createAdminToken(secret) {
+  const payload = {
+    purpose: "library-admin",
+    exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60
+  };
+
+  const encoded = base64UrlEncode(
+    new TextEncoder().encode(JSON.stringify(payload))
+  );
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(encoded)
+  );
+
+  return encoded + "." + base64UrlEncode(new Uint8Array(signature));
+}
+
+async function verifyAdminToken(token, secret) {
+  if (!token || !secret) return false;
+
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+
+  const [payloadPart, signaturePart] = parts;
+
+  let payload;
+
+  try {
+    const binary = atob(
+      signaturePart.replace(/-/g, "+").replace(/_/g, "/") +
+      "=".repeat((4 - signaturePart.length % 4) % 4)
+    );
+
+    const signature = Uint8Array.from(
+      binary,
+      c => c.charCodeAt(0)
+    );
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      signature,
+      new TextEncoder().encode(payloadPart)
+    );
+
+    if (!valid) return false;
+
+    const decoded = atob(
+      payloadPart.replace(/-/g, "+").replace(/_/g, "/") +
+      "=".repeat((4 - payloadPart.length % 4) % 4)
+    );
+
+    payload = JSON.parse(decoded);
+
+  } catch {
+    return false;
+  }
+
+  return (
+    payload.purpose === "library-admin" &&
+    Number.isInteger(payload.exp) &&
+    payload.exp > Math.floor(Date.now() / 1000)
+  );
+}
+
+async function requireAdmin(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+
+  if (!authorization.startsWith("Bearer ")) {
+    return false;
+  }
+
+  const token = authorization.slice(7);
+
+  return verifyAdminToken(token, env.ADMIN_TOKEN_SECRET);
+}
+
+const BOOK_FIELDS = `
+  id, title, author, publisher, lang, description, finished,
+  cover_ref, archived, checked_at, lookup_state
+`;
+const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    const allowedOrigin = env.FRONTEND_ORIGIN || "http://localhost:8000";
+    const headers = new Headers({
+      "Cache-Control": "no-store",
+      "Vary": "Origin",
+    });
+
+    function json(data, status = 200) {
+      return Response.json(data, { status, headers });
+    }
+
+    if (origin && origin !== allowedOrigin) {
+      return json({ error: "Origin not allowed." }, 403);
+    }
+
+    if (origin) {
+      headers.set("Access-Control-Allow-Origin", allowedOrigin);
+      headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    }
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (url.pathname === "/admin/login" && request.method === "POST") {
+      if (!env.ADMIN_PASSWORD || !env.ADMIN_TOKEN_SECRET) {
+        return json({ error: "Login unavailable." }, 503);
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid request." }, 400);
+      }
+      if (typeof body?.password !== "string" ||
+          !constantTimeEqual(body.password, env.ADMIN_PASSWORD)) {
+        return json({ error: "Invalid password." }, 401);
+      }
+      return json({ success: true, token: await createAdminToken(env.ADMIN_TOKEN_SECRET),
+        expiresIn: 12 * 60 * 60 });
+    }
+
+    const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
+    if (url.pathname !== "/catalogue" && !detail) {
+      return json({ error: "Not found." }, 404);
+    }
+    if (!await requireAdmin(request, env)) {
+      return json({ error: "Login required." }, 401);
+    }
+    if (request.method !== "GET") {
+      headers.set("Allow", "GET, OPTIONS");
+      return json({ error: "Method not allowed." }, 405);
+    }
+    if (!env.CATALOGUE_DB) {
+      return json({ error: "Catalogue unavailable." }, 503);
+    }
+
+    try {
+      if (detail) {
+        const id = detail[1];
+        if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
+        const [{ results: [book] }, { results: availability }] = await env.CATALOGUE_DB.batch([
+          env.CATALOGUE_DB.prepare(
+            `SELECT ${BOOK_FIELDS} FROM books WHERE id = ?`
+          ).bind(id),
+          env.CATALOGUE_DB.prepare(
+            "SELECT provider, url, status, note FROM book_availability WHERE book_id = ? ORDER BY provider"
+          ).bind(id),
+        ]);
+        if (!book) return json({ error: "Book not found." }, 404);
+        return json({ book, availability });
+      }
+
+      const archived = url.searchParams.get("archived") ?? "0";
+      if (archived !== "0" && archived !== "1") {
+        return json({ error: "archived must be 0 or 1." }, 400);
+      }
+      const [{ results: books }, { results: availability }] = await env.CATALOGUE_DB.batch([
+        env.CATALOGUE_DB.prepare(
+          `SELECT ${BOOK_FIELDS} FROM books WHERE archived = ? ORDER BY sort_order DESC, id`
+        ).bind(Number(archived)),
+        env.CATALOGUE_DB.prepare(
+          `SELECT a.book_id, a.provider, a.url, a.status
+           FROM book_availability a JOIN books b ON a.book_id = b.id
+           WHERE b.archived = ? ORDER BY a.book_id, a.provider`
+        ).bind(Number(archived)),
+      ]);
+      const availabilityByBook = new Map();
+      for (const { book_id, ...provider } of availability) {
+        if (!availabilityByBook.has(book_id)) availabilityByBook.set(book_id, []);
+        availabilityByBook.get(book_id).push(provider);
+      }
+      return json({ books: books.map(book => ({
+        ...book,
+        availability: availabilityByBook.get(book.id) || [],
+      })) });
+    } catch {
+      return json({ error: "Catalogue unavailable." }, 503);
+    }
+  },
+};

@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "library-submissions-dev",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "CATALOGUE_DB",
+      "database_name": "library-catalogue-dev",
+      "database_id": "63c45d3d-0561-4717-829c-77543835b0c1"
+    }
+  ]
+}
