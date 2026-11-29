@@ -258,17 +258,50 @@
     return date.toLocaleDateString(lang, options);
   }
 
+  function audiobookMetadata(availability) {
+    const metadata = element("div", "book-audiobook-metadata barcode-book-extra-details");
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    const ratings = availability.map(entry => entry.rating).filter(Number.isFinite);
+    if (ratings.length) {
+      const average = ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length;
+      const rating = element("span", "barcode-book-rating", `★ ${number.format(average)}`);
+      rating.title = lang === "de" ? "Durchschnittliche Hörbuchbewertung" : "Average audiobook rating";
+      metadata.append(rating);
+    }
+
+    const durations = availability.map(entry => entry.durationMinutes).filter(Number.isFinite).map(Math.round);
+    if (durations.length) {
+      const format = minutes => [Math.floor(minutes / 60) && `${Math.floor(minutes / 60)} h`,
+        (minutes % 60 || minutes < 60) && `${minutes % 60} min`].filter(Boolean).join(" ");
+      const min = Math.min(...durations);
+      const max = Math.max(...durations);
+      metadata.append(element("span", "book-audiobook-pill",
+        min === max ? `◴ ${format(min)}` : `◴ ${format(min)} – ${format(max)}`));
+    }
+
+    const series = new Set(availability.filter(entry => entry.series).map(({ series }) =>
+      series.sequence != null && String(series.sequence).trim()
+        ? `${series.title} · ${lang === "de" ? "Teil" : "Part"} ${series.sequence}`
+        : series.title));
+    for (const label of series) {
+      metadata.append(element("span", "book-audiobook-pill", label));
+    }
+    return metadata;
+  }
+
   function showBook({ book, availability }) {
     const hero = document.querySelector(".hero");
     const heading = hero.querySelector("h1");
     hero.querySelector(".cover")?.remove();
-    heading.parentElement.querySelectorAll(".author, .pub").forEach(node => node.remove());
+    heading.parentElement.querySelectorAll(".author, .pub, .book-audiobook-metadata").forEach(node => node.remove());
     marker.replaceChildren();
     heading.textContent = book.title;
     document.title = `${book.title} · ${strings.mini}`;
     hero.prepend(cover(book));
     if (book.author) heading.parentElement.append(element("p", "author", book.author));
     if (book.publisher) heading.parentElement.append(element("p", "pub", book.publisher));
+    const metadata = audiobookMetadata(availability);
+    if (metadata.childElementCount) heading.parentElement.append(metadata);
     if (book.finished) marker.append(element("span", "chip", strings.finished.replace("{d}", formatDate(book.finished))));
     for (const paragraph of (book.description || "").split(/\r?\n+/)) {
       if (paragraph.trim()) marker.append(element("p", "desc", paragraph.trim()));

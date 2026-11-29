@@ -147,6 +147,28 @@ function providerLink(provider, result) {
   return null;
 }
 
+function detailAvailability({ lookup_state_json: snapshot, ...provider }) {
+  if (!snapshot || !provider.url) return provider;
+  let result;
+  try {
+    result = JSON.parse(snapshot);
+  } catch {
+    return provider;
+  }
+  if (!result || providerLink(provider.provider, result) !== provider.url) return provider;
+  const positiveNumber = value => Number.isFinite(value) && value > 0 ? value : null;
+  const series = result.series;
+  return {
+    ...provider,
+    durationMinutes: positiveNumber(result.durationMinutes),
+    rating: positiveNumber(result.rating),
+    series: typeof series?.title === "string" && series.title.trim()
+      ? { title: series.title.trim(), sequence: ["number", "string"].includes(typeof series.sequence)
+          ? series.sequence : null }
+      : null,
+  };
+}
+
 function availabilityStatements(db, bookId, results, attemptedAt) {
   let incomplete = false;
 
@@ -537,11 +559,11 @@ export default {
             `SELECT ${BOOK_FIELDS} FROM books WHERE id = ?`
           ).bind(id),
           env.CATALOGUE_DB.prepare(
-            "SELECT provider, url, status, note FROM book_availability WHERE book_id = ? ORDER BY provider"
+            "SELECT provider, url, status, note, lookup_state_json FROM book_availability WHERE book_id = ? ORDER BY provider"
           ).bind(id),
         ]);
         if (!book) return json({ error: "Book not found." }, 404);
-        return json({ book, availability });
+        return json({ book, availability: availability.map(detailAvailability) });
       }
 
       const archived = url.searchParams.get("archived") ?? "0";

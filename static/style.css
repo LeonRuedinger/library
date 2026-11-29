@@ -1836,3 +1836,20 @@ a.audiobook-status:hover {
         max-width: none;
     }
 }
+
+.book-audiobook-metadata {
+    margin-top: 9px;
+    gap: 5px;
+}
+
+.book-audiobook-pill {
+    max-width: 100%;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 7%, var(--surface));
+    color: var(--muted);
+    font-size: .82rem;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
