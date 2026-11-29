@@ -10,9 +10,20 @@
   const lang = document.documentElement.lang;
   const messages = lang === "de"
     ? { error: "Der Katalog konnte nicht geladen werden.", retry: "Erneut versuchen",
-        pending: "Hörbuchsuche läuft oder muss wiederholt werden.", empty: "Keine Bücher gefunden." }
+        pending: "Hörbuchsuche läuft…", incomplete: "Hörbuchsuche unvollständig.", empty: "Keine Bücher gefunden." }
     : { error: "Could not load the catalogue.", retry: "Retry",
-        pending: "Audiobook lookup is pending.", empty: "No books found." };
+        pending: "Audiobook lookup is pending.", incomplete: "Some providers could not be checked.", empty: "No books found." };
+
+  let loadVersion = 0;
+
+  function isLookingUp(book) {
+    return book.lookup_state === "pending" && !book.checked_at;
+  }
+
+  function lookupBadge(book) {
+    return element("span", isLookingUp(book) ? "badge processing-badge" : "badge",
+      isLookingUp(book) ? messages.pending : messages.incomplete);
+  }
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -179,7 +190,7 @@
       link.href = target;
       link.append(cover(book), element("div", "t", book.title), element("div", "a", book.author));
       if (book.lookup_state === "pending") {
-        link.append(element("span", "badge processing-badge", messages.pending));
+        link.append(lookupBadge(book));
       }
       const actions = element("div", "admin-book-actions");
       actions.append(archiveButton(book));
@@ -246,6 +257,9 @@
   function showBook({ book, availability }) {
     const hero = document.querySelector(".hero");
     const heading = hero.querySelector("h1");
+    hero.querySelector(".cover")?.remove();
+    heading.parentElement.querySelectorAll(".author, .pub").forEach(node => node.remove());
+    marker.replaceChildren();
     heading.textContent = book.title;
     document.title = `${book.title} · ${strings.mini}`;
     hero.prepend(cover(book));
@@ -255,7 +269,7 @@
     for (const paragraph of (book.description || "").split(/\r?\n+/)) {
       if (paragraph.trim()) marker.append(element("p", "desc", paragraph.trim()));
     }
-    if (book.lookup_state === "pending") marker.append(element("p", "badge", messages.pending));
+    if (book.lookup_state === "pending") marker.append(lookupBadge(book));
     const actions = element("div", "admin-book-actions book-manage-row");
     const remove = element("button", "manage-delete", "Delete");
     remove.type = "button";
@@ -279,6 +293,7 @@
   }
 
   async function load() {
+    const version = ++loadVersion;
     const token = sessionStorage.getItem(tokenKey);
     if (!token) return;
     const id = marker && (marker.dataset.bookId || new URL(location.href).searchParams.get("id") || "");
@@ -288,10 +303,23 @@
     }
     const path = marker ? `/catalogue/${id}` : archive ? "/catalogue?archived=1" : "/catalogue";
     try {
+      const render = data => marker ? showBook(data) : showShelf(data.books);
+      const pending = data => (marker ? [data.book] : data.books).filter(isLookingUp);
       const data = await request(path, token);
-      if (data) {
-        if (marker) showBook(data);
-        else showShelf(data.books);
+      if (!data || version !== loadVersion) return;
+      render(data);
+
+      let waiting = pending(data);
+      for (let attempt = 0; waiting.length && attempt < 16; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        if (version !== loadVersion) return;
+        const update = await request(path, token).catch(() => undefined);
+        if (update === undefined) continue;
+        if (!update || version !== loadVersion) return;
+        const remaining = pending(update);
+        const remainingIds = new Set(remaining.map(book => book.id));
+        if (waiting.some(book => !remainingIds.has(book.id))) render(update);
+        waiting = remaining;
       }
     } catch {
       const retry = element("button", "", messages.retry);

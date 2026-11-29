@@ -1,3 +1,5 @@
+const availabilityPreviews = new WeakMap();
+
 // The list of book entries inside the form (add, collapse, summaries, covers).
 const entries = document.getElementById("book-entries");
 const addButton = document.getElementById("add-book");
@@ -120,19 +122,24 @@ function resetBookEntries() {
     .forEach(entry => entry.remove());
 
   const first = entries.querySelector(".book-entry");
+  availabilityPreviews.delete(first);
   clearCoverPreview(first);
   setEntryCollapsed(first, false);
   updateBookNumbers();
 }
 
 function collectBooks() {
-  return [...entries.querySelectorAll(".book-entry")].map(entry => ({
-    title: entry.querySelector('[name="title"]').value.trim(),
-    author: entry.querySelector('[name="author"]').value.trim(),
-    publisher: entry.querySelector('[name="publisher"]').value.trim(),
-    lang: entry.querySelector('[name="lang"]').value,
-    cover: entry.dataset.compressedCover || null
-  }));
+  return [...entries.querySelectorAll(".book-entry")].map(entry => {
+    const receipt = availabilityPreviews.get(entry)?.availabilityReceipt;
+    return {
+      title: entry.querySelector('[name="title"]').value.trim(),
+      author: entry.querySelector('[name="author"]').value.trim(),
+      publisher: entry.querySelector('[name="publisher"]').value.trim(),
+      lang: entry.querySelector('[name="lang"]').value,
+      cover: entry.dataset.compressedCover || null,
+      ...(receipt && { receipt }),
+    };
+  });
 }
 
 addButton.addEventListener("click", () => {

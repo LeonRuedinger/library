@@ -27,12 +27,7 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-async function createAdminToken(secret) {
-  const payload = {
-    purpose: "library-admin",
-    exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60
-  };
-
+async function signPayload(payload, secret) {
   const encoded = base64UrlEncode(
     new TextEncoder().encode(JSON.stringify(payload))
   );
@@ -54,11 +49,11 @@ async function createAdminToken(secret) {
   return encoded + "." + base64UrlEncode(new Uint8Array(signature));
 }
 
-async function verifyAdminToken(token, secret) {
-  if (!token || !secret) return false;
+async function readSignedPayload(token, secret, purpose) {
+  if (typeof token !== "string" || token.length > 32768 || !secret) return null;
 
   const parts = token.split(".");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
 
   const [payloadPart, signaturePart] = parts;
 
@@ -90,24 +85,22 @@ async function verifyAdminToken(token, secret) {
       new TextEncoder().encode(payloadPart)
     );
 
-    if (!valid) return false;
+    if (!valid) return null;
 
     const decoded = atob(
       payloadPart.replace(/-/g, "+").replace(/_/g, "/") +
       "=".repeat((4 - payloadPart.length % 4) % 4)
     );
 
-    payload = JSON.parse(decoded);
-
+    const bytes = Uint8Array.from(decoded, character => character.charCodeAt(0));
+    payload = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return false;
+    return null;
   }
 
-  return (
-    payload.purpose === "library-admin" &&
-    Number.isInteger(payload.exp) &&
-    payload.exp > Math.floor(Date.now() / 1000)
-  );
+  if (payload?.purpose !== purpose || !Number.isInteger(payload.exp) ||
+      payload.exp <= Math.floor(Date.now() / 1000)) return null;
+  return payload;
 }
 
 async function requireAdmin(request, env) {
@@ -119,7 +112,7 @@ async function requireAdmin(request, env) {
 
   const token = authorization.slice(7);
 
-  return verifyAdminToken(token, env.ADMIN_TOKEN_SECRET);
+  return Boolean(await readSignedPayload(token, env.ADMIN_TOKEN_SECRET, "library-admin"));
 }
 
 const BOOK_FIELDS = `
@@ -154,9 +147,7 @@ function providerLink(provider, result) {
   return null;
 }
 
-async function refreshAvailability(db, book) {
-  const attemptedAt = new Date().toISOString();
-  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+function availabilityStatements(db, bookId, results, attemptedAt) {
   let incomplete = false;
 
   const updates = Object.entries(results).map(([provider, result]) => {
@@ -177,14 +168,20 @@ async function refreshAvailability(db, book) {
                 THEN book_availability.note ELSE excluded.note END,
          lookup_state_json = excluded.lookup_state_json`
     ).bind(provider, url, status, url ? result.note ?? null : null,
-      JSON.stringify({ ...result, ts: attemptedAt }), book.id, attemptedAt);
+      JSON.stringify({ ...result, ts: attemptedAt }), bookId, attemptedAt);
   });
 
   updates.push(db.prepare(
     `UPDATE books SET checked_at = ?, lookup_state = ?
      WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)`
-  ).bind(attemptedAt, incomplete ? "pending" : "checked", book.id, attemptedAt));
-  await db.batch(updates);
+  ).bind(attemptedAt, incomplete ? "pending" : "checked", bookId, attemptedAt));
+  return updates;
+}
+
+async function refreshAvailability(db, book) {
+  const attemptedAt = new Date().toISOString();
+  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+  await db.batch(availabilityStatements(db, book.id, results, attemptedAt));
 }
 
 function scheduleAvailability(ctx, db, book) {
@@ -295,8 +292,11 @@ export default {
           !constantTimeEqual(body.password, env.ADMIN_PASSWORD)) {
         return json({ error: "Invalid password." }, 401);
       }
-      return json({ success: true, token: await createAdminToken(env.ADMIN_TOKEN_SECRET),
-        expiresIn: 12 * 60 * 60 });
+      const expiresIn = 12 * 60 * 60;
+      const token = await signPayload({
+        purpose: "library-admin", exp: Math.floor(Date.now() / 1000) + expiresIn,
+      }, env.ADMIN_TOKEN_SECRET);
+      return json({ success: true, token, expiresIn });
     }
 
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
@@ -331,7 +331,14 @@ export default {
           typeof language !== "string" || language.length > 20) {
         return json({ error: "Invalid book metadata." }, 400);
       }
-      return json(await lookupAvailability(title.trim(), author.trim(), language.trim().toLowerCase()));
+      const metadata = { title: title.trim(), author: author.trim(), lang: language.trim().toLowerCase() };
+      const checkedAt = new Date().toISOString();
+      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang);
+      const receipt = await signPayload({
+        purpose: "availability-preview", exp: Math.floor(Date.now() / 1000) + 600,
+        metadata, checkedAt, results,
+      }, env.ADMIN_TOKEN_SECRET);
+      return json({ ...results, receipt });
     }
 
     if (!env.CATALOGUE_DB) {
@@ -397,13 +404,23 @@ export default {
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, bookKey(title, author), title, author, publisher, lang,
           jpeg ? UPLOADED_COVER : null, new Date().toISOString());
-        const book = jpeg
-          ? (await db.batch([insert, db.prepare(
-              "INSERT INTO book_covers (book_id, jpeg) SELECT id, ? FROM books WHERE id = ?"
-            ).bind(jpeg, id)]))[0].results[0]
-          : await insert.first();
-        if (!book) return json({ error: "Book already exists." }, 409);
-        scheduleAvailability(ctx, env.CATALOGUE_DB, book);
+        const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
+        const reuse = preview && preview.metadata.title === title && preview.metadata.author === author &&
+          preview.metadata.lang === lang.toLowerCase();
+        const statements = [insert];
+        if (jpeg) {
+          statements.push(db.prepare(
+            "INSERT INTO book_covers (book_id, jpeg) SELECT id, ? FROM books WHERE id = ?"
+          ).bind(jpeg, id));
+        }
+        if (reuse) {
+          statements.push(...availabilityStatements(db, id, preview.results, preview.checkedAt));
+          statements.push(db.prepare(`SELECT ${BOOK_FIELDS} FROM books WHERE id = ?`).bind(id));
+        }
+        const batch = await db.batch(statements);
+        if (!batch[0].results.length) return json({ error: "Book already exists." }, 409);
+        const book = (reuse ? batch.at(-1) : batch[0]).results[0];
+        if (!reuse) scheduleAvailability(ctx, db, book);
         return json({ book }, 201);
       }
 

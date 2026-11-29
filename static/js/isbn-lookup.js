@@ -199,6 +199,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
     if (!response.ok) {
       throw new Error(data.error || "Availability check failed.");
     }
+    if (catalogue && data.receipt) book.availabilityReceipt = data.receipt;
 
     const ratings = services
       .map(service => Number(data[service.key]?.rating))
@@ -644,6 +645,7 @@ async function addBookMetadata() {
 
   const book = currentBookMetadata;
 
+  if (window.catalogueConfig) availabilityPreviews.set(target, book);
   target.querySelector('[name="title"]').value = book.title;
   target.querySelector('[name="author"]').value = book.author;
   target.querySelector('[name="publisher"]').value = book.publisher;
