@@ -73,7 +73,7 @@ def build(out, worker, lang):
     archive = render("archive.html", **common, cards="")
     write(
         out / "index.html", strings["all"], shelf,
-        scripts=("config", "book-dialog", "overlay", "book-entries", "isbn-lookup",
+        scripts=("config", "book-dialog", "overlay", "book-entries", "audiobook-metadata", "isbn-lookup",
                  "barcode-scanner", "catalogue-frontend"),
         external=(ZXING_SCRIPT,),
     )
@@ -87,9 +87,10 @@ def build(out, worker, lang):
             back=f'<p class="back-link-row book-back-row"><a class="back-library-link" href="{root or "./"}">← Back to library</a></p>',
         )
 
-    write(out / "book.html", strings["listen"], detail())
+    detail_scripts = ("audiobook-metadata", "catalogue-frontend")
+    write(out / "book.html", strings["listen"], detail(), detail_scripts)
     for book_id in sorted(ids):
-        write(out / book_id / "index.html", strings["listen"], detail("../", book_id), root="../")
+        write(out / book_id / "index.html", strings["listen"], detail("../", book_id), detail_scripts, root="../")
     write(out / "admin.html", "Administration", render("admin.html", site=esc(site)), ("config", "admin"))
     (out / ".nojekyll").touch()
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")

@@ -395,9 +395,9 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Shared metadata pill styling */
-.barcode-book-rating,
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration,
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-rating,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -419,13 +419,14 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Rating */
-.barcode-book-rating {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-rating {
   color: #b8860b;
+  cursor: pointer;
 }
 
 /* Duration and series: subtle metadata appearance */
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration,
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series {
   color: var(--muted);
   background: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
   border-color: transparent;
@@ -435,31 +436,30 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
   transition: background .15s ease, color .15s ease;
 }
 
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:hover,
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:hover {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:hover,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:hover {
   background: color-mix(in srgb, var(--text) 9%, var(--surface)) !important;
   color: var(--text);
 }
 
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:active,
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:active {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:active,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:active {
   background: color-mix(in srgb, var(--text) 12%, var(--surface)) !important;
 }
 
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:focus:not(:focus-visible),
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:focus:not(:focus-visible) {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:focus:not(:focus-visible),
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:focus:not(:focus-visible) {
   outline: none;
 }
 
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-duration:focus-visible,
-:is(.barcode-scanner, .entry-lookup, #availability-dialog) button.barcode-book-series:focus-visible {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:focus-visible,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 
 /* Popovers */
-.barcode-duration-popover,
-.barcode-series-popover {
+.audiobook-metadata-popover {
   position: absolute;
   z-index: 20;
   top: calc(100% + 8px);
@@ -1510,6 +1510,7 @@ article.card.is-processing.is-restore .cover::before {
     border-radius: 50%;
     font-size: 1rem;
     font-weight: 700;
+    line-height: 1;
 }
 
 .audiobook-status.included {
@@ -1534,18 +1535,11 @@ article.card.is-processing.is-restore .cover::before {
     background: var(--chip);
     text-decoration: none;
     font-size: 1rem;
+    line-height: 1;
 }
 
 .audiobook-result p {
     margin: 4px 0;
-    font-size: .9rem;
-}
-
-.audiobook-result a {
-    display: inline-block;
-    margin-top: 6px;
-    color: var(--link);
-    font-weight: 600;
     font-size: .9rem;
 }
 
@@ -1780,9 +1774,13 @@ article.card.is-processing.is-restore .cover::before {
     min-width: 0;
 }
 
+#book-form .cover-input-row:has(.entry-cover-search) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(105px, 32%);
+}
+
 #book-form .cover-input-row .entry-action {
-    flex: 0 1 auto;
-    max-width: 32%;
+    grid-column: 2;
     margin: 0;
 }
 
@@ -1797,12 +1795,13 @@ article.card.is-processing.is-restore .cover::before {
     display: none;
 }
 
-.entry-lookup-details .barcode-duration-popover,
-.entry-lookup-details .barcode-series-popover {
-    left: 50%;
-    transform: translateX(-50%);
+.audiobook-metadata-popover {
     max-width: min(240px, 70vw);
     white-space: normal;
+}
+
+.audiobook-metadata-popover[hidden] {
+    display: none;
 }
 
 .entry-online-cover:not(:has(.cover-preview img)) {
@@ -1817,24 +1816,9 @@ a.audiobook-status {
     text-decoration: none;
 }
 
-a.audiobook-status:hover {
+a.audiobook-status:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
-}
-
-@media (max-width: 480px) {
-    #book-form .cover-input-row:has(.entry-run-lookup:not([hidden])) {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    #book-form .cover-input-row:has(.entry-run-lookup:not([hidden])) input[type="file"] {
-        grid-column: 1 / -1;
-    }
-
-    #book-form .cover-input-row:has(.entry-run-lookup:not([hidden])) .entry-action {
-        max-width: none;
-    }
 }
 
 .book-audiobook-metadata {
@@ -1842,14 +1826,16 @@ a.audiobook-status:hover {
     gap: 5px;
 }
 
-.book-audiobook-pill {
-    max-width: 100%;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--text) 7%, var(--surface));
-    color: var(--muted);
-    font-size: .82rem;
-    font-weight: 600;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
+.book-listen-link {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.book-listen-provider {
+    align-self: stretch;
+    width: 32px;
+    height: 100%;
+    min-height: 38px;
+    object-fit: contain;
 }

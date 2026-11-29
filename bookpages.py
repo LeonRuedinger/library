@@ -87,7 +87,7 @@ ZXING_SCRIPT = "https://unpkg.com/@zxing/browser@0.2.1"
 # Scripts for the index page, in load order (later ones use globals of earlier ones).
 INDEX_SCRIPTS = [
     "config", "search", "book-dialog", "turnstile", "overlay", "book-entries",
-    "isbn-lookup", "barcode-scanner", "processing-monitor", "submit",
+    "audiobook-metadata", "isbn-lookup", "barcode-scanner", "processing-monitor", "submit",
     "admin-actions",
 ]
 BOOK_SCRIPTS = ["config", "admin-actions"]
