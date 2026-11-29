@@ -329,14 +329,15 @@
       icon.src = new URL(`static/images/${key}.svg`, root);
       icon.alt = "";
       const label = element("span", "lbl");
-      label.append(element("strong", "", strings[href ? "listen_on" : "search_on"].replace("{s}", name)));
+      const labelKey = missing ? "none_on" : href ? "listen_on" : "search_on";
+      label.append(element("strong", "", strings[labelKey].replace("{s}", name)));
 
       const plan = entry?.status;
       const included = href && ["included", "credit"].includes(plan);
       const purchase = href && ["buy", "purchase"].includes(plan);
       const state = included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
       const planText = included ? (lang === "de" ? "Enthalten" : "Included")
-        : purchase ? strings.st_buy : missing ? strings.none_on.replace("{s}", name)
+        : purchase ? strings.st_buy : missing ? strings.search_on.replace("{s}", name)
         : href ? strings.st_plan_unknown
         : entry?.lookupFailed ? strings.st_check_failed : strings.st_unchecked;
       label.append(element("small", "", [planText, entry?.note].filter(Boolean).join(" · ")));
