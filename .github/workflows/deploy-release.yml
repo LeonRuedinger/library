@@ -54,7 +54,7 @@ jobs:
           python bookpages.py books_linked.csv \
             "${args[@]}" \
             --covers-dir . \
-            --out site
+            --out site . \
             --master-csv books.csv
 
       - name: Upload website
