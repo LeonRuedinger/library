@@ -731,6 +731,13 @@ function storytelApiScored(items, title, author, expectedLanguage) {
   return results.sort(rankMatches);
 }
 
+function audibleTitleAlias(title) {
+  const segments = title.split(/[:：]/u);
+  if (segments.length < 2) return null;
+  const alias = normalizeMatch(segments.at(-1));
+  return alias.length >= 8 && alias.includes(" ") ? alias : null;
+}
+
 async function lookupAudible(title, author, expectedLanguage, signal) {
   try {
     const products = await audibleApiProducts(title, signal);
@@ -741,9 +748,25 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
       expectedLanguage
     );
 
-    const best = matches[0];
+    let best = matches[0];
+    let matchedAlias = false;
+    const alias = audibleTitleAlias(title);
+    if ((!best || best.score < MATCH_THRESHOLD) && alias && expectedLanguage) {
+      const alternate = await audibleApiProducts(alias, signal);
+      const candidates = audibleApiScored([...products, ...alternate], alias, author, expectedLanguage);
+      const edition = candidates.find(candidate => {
+        const candidateTitle = normalizeMatch(candidate.title)
+          .replace(/ (?:ungekürzt|unabridged|vollständige lesung|das hörbuch)$/u, "");
+        return candidate.exactAuthor && candidate.language === expectedLanguage &&
+          (candidateTitle === alias || candidateTitle.endsWith(" " + alias));
+      });
+      if (edition) {
+        best = edition;
+        matchedAlias = true;
+      }
+    }
 
-    if (!best || best.score < MATCH_THRESHOLD) {
+    if (!best || (!matchedAlias && best.score < MATCH_THRESHOLD)) {
       return {
         status: "not_found",
         score: best?.score ?? null,
@@ -766,7 +789,7 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
       }
       return {
         status: "found",
-        exactMatch: best.exactTitle && best.exactAuthor,
+        exactMatch: matchedAlias || (best.exactTitle && best.exactAuthor),
         title: best.title,
         language: best.lang,
         url: best.url,
@@ -776,7 +799,7 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
         rating: best.rating,
         series,
         ratingCount: best.ratingCount,
-        score: best.score,
+        score: matchedAlias ? Math.max(best.score, MATCH_THRESHOLD) : best.score,
         availability: best.status,
         note: best.note
       };
@@ -890,6 +913,12 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
   }
 }
 
+export async function lookupAudibleSeriesEdition(book) {
+  const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
+  if (!language || !audibleTitleAlias(book.title)) return null;
+  return lookupAudible(book.title, book.author, language, AbortSignal.timeout(12000));
+}
+
 export async function lookupAvailability(title, author, language) {
   const expectedLanguage = Object.hasOwn(AUDIOBOOK_LANGUAGES, language)
     ? AUDIOBOOK_LANGUAGES[language] : null;
@@ -934,20 +963,21 @@ export async function discoverAudiobookSeries(book, seeds) {
         : normalizeMatch(candidate.series?.title) === expected;
       return candidate.title && candidate.url && /^\d+(?:[.,]\d+)?$/.test(number)
         && Number.isFinite(Number(number.replace(",", ".")))
-        && candidate.exactAuthor && (!language || !candidateLanguage || language === candidateLanguage)
-        && sameSeries;
+        && (candidate.exactAuthor || (savedId && savedId === candidateId))
+        && (!language || !candidateLanguage || language === candidateLanguage) && sameSeries;
     });
     const seriesAsin = provider === "audible" ? seeds.audible?.asin : null;
-    const queries = [...new Set([series.title, firstSeries.title])];
+    const queries = [...new Set([series.title, firstSeries.title, series.title.split(/[:：]/u)[0].trim()])]
+      .filter(Boolean);
     const searches = queries.map(title => search(title, signal));
     if (seriesAsin) searches.unshift(search(series.title, signal, seriesAsin));
     const responses = await Promise.allSettled(searches);
     const matching = responses.flatMap(response => response.status === "fulfilled" ? filter(response.value) : []);
-    if (matching.length && provider === "bookbeat") {
+    if (provider === "bookbeat") {
       const numbers = new Set(matching.map(part => Number(String(part.series.sequence).replace(",", "."))));
       const last = Math.max(...numbers);
       // A sparse series-title result can omit earlier editions; search the author as a second route.
-      if (Number.isInteger(last) && last > numbers.size && book.author) {
+      if ((!numbers.size || (Number.isInteger(last) && last > numbers.size)) && book.author) {
         const byAuthor = await search(book.author, signal).then(filter).catch(() => []);
         matching.push(...byAuthor);
       }

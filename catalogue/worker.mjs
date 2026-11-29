@@ -1,4 +1,5 @@
-import { discoverAudiobookSeries, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
+import { discoverAudiobookSeries, lookupAudibleSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
+import { loadSeriesRoster, seriesMembership } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
@@ -527,11 +528,21 @@ async function catalogueSeries(db, book, findSibling = true) {
     const { results: siblings } = await db.prepare(
       `SELECT DISTINCT b.id, b.title, b.author, b.lang, b.cover_ref
        FROM books b JOIN book_availability a ON a.book_id = b.id
-       WHERE b.id != ? AND b.author = ? COLLATE NOCASE AND b.lang = ? COLLATE NOCASE
-         AND a.url IS NOT NULL AND json_valid(a.lookup_state_json)
-         AND json_extract(a.lookup_state_json, '$.series.title') IS NOT NULL
-       ORDER BY b.sort_order LIMIT 2`
-    ).bind(book.id, book.author, book.lang).all();
+       WHERE b.id != ?
+         AND replace(replace(b.author, '.', ''), ' ', '') = replace(replace(?, '.', ''), ' ', '') COLLATE NOCASE
+         AND b.lang = ? COLLATE NOCASE AND a.url IS NOT NULL
+         AND CASE WHEN json_valid(a.lookup_state_json)
+                  THEN json_extract(a.lookup_state_json, '$.series.title') END IS NOT NULL
+       ORDER BY EXISTS (
+         SELECT 1 FROM book_availability other JOIN json_each(?) seed ON seed.key = other.provider
+         WHERE other.book_id = b.id AND other.url IS NOT NULL
+           AND CASE WHEN json_valid(other.lookup_state_json) THEN
+             CAST(COALESCE(json_extract(other.lookup_state_json, '$.series.id'),
+                           json_extract(other.lookup_state_json, '$.series.asin')) AS TEXT)
+             = CAST(COALESCE(json_extract(seed.value, '$.id'), json_extract(seed.value, '$.asin')) AS TEXT)
+           ELSE 0 END
+       ) DESC, b.sort_order LIMIT 2`
+    ).bind(book.id, book.author, book.lang, JSON.stringify(seeds)).all();
     const relatedRosters = await Promise.allSettled(siblings.map(sibling => catalogueSeries(db, sibling, false)));
     for (const response of relatedRosters) {
       if (response.status !== "fulfilled" || !response.value) continue;
@@ -541,12 +552,15 @@ async function catalogueSeries(db, book, findSibling = true) {
       const sharedSeries = SERIES_PROVIDER_ORDER.some(provider => {
         const own = seeds[provider];
         const sibling = roster.seeds[provider];
-        const id = own?.id ?? own?.asin;
-        return id && id === (sibling?.id ?? sibling?.asin);
+        if (!own || !sibling) return false;
+        const ownId = own.id ?? own.asin;
+        const siblingId = sibling.id ?? sibling.asin;
+        return ownId != null && siblingId != null
+          ? String(ownId) === String(siblingId)
+          : metadataName(own.title) === metadataName(sibling.title);
       });
       if (!anchor && !sharedSeries) continue;
       if (anchor?.sequence != null && current.sequence != null && anchor.sequence !== current.sequence) continue;
-      if (!anchor && metadataName(roster.title) !== metadataName(series.title)) continue;
 
       for (const part of roster.parts) {
         if (part.sequence == null) continue;
@@ -911,14 +925,38 @@ export default {
         const book = await db.prepare("SELECT id, title, author, lang, cover_ref FROM books WHERE id = ?")
           .bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
-        const result = await catalogueSeries(db, book);
+        const { results: saved } = await db.prepare(
+          "SELECT provider, url, status, note, lookup_state_json FROM book_availability WHERE book_id = ?"
+        ).bind(id).all();
+        const result = await loadSeriesRoster(db, book, saved.map(detailAvailability),
+          () => catalogueSeries(db, book), {
+            save: request.method === "POST",
+            refresh: request.method === "POST" && url.searchParams.get("refresh") === "1",
+          });
         if (!result) return json({ series: null });
-        if (request.method === "POST" && !book.cover_ref) {
+        if (request.method === "POST") {
           const current = result.parts.find(part => part.current);
           const image = current?.cover_urls.find(Boolean);
-          if (image) {
+          if (!book.cover_ref && image) {
             await db.prepare("UPDATE books SET cover_ref = ? WHERE id = ? AND cover_ref IS NULL")
               .bind(image, id).run();
+          }
+          if (current && !current.availability.some(entry => entry.provider === "audible" && entry.url)) {
+            const edition = await lookupAudibleSeriesEdition(book);
+            const audibleUrl = edition && providerLink("audible", edition);
+            if (audibleUrl) {
+              const status = PROVIDER_STATUSES.has(edition.availability) ? edition.availability : null;
+              const note = edition.note || null;
+              await db.prepare(
+                `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
+                 SELECT id, 'audible', ?, ?, ?, ? FROM books WHERE id = ?
+                 ON CONFLICT (book_id, provider) DO UPDATE SET url = excluded.url, status = excluded.status,
+                   note = excluded.note, lookup_state_json = excluded.lookup_state_json
+                 WHERE book_availability.url IS NULL`
+              ).bind(audibleUrl, status, note, JSON.stringify({ ...edition, ts: new Date().toISOString() }), id).run();
+              current.availability = current.availability.filter(entry => entry.provider !== "audible");
+              current.availability.push({ provider: "audible", url: audibleUrl, status, note });
+            }
           }
         }
         const parts = await Promise.all(result.parts.map(async part => {
@@ -931,7 +969,7 @@ export default {
           }, env.ADMIN_TOKEN_SECRET);
           return { ...part, seriesReceipt };
         }));
-        return json({ series: { title: result.title, parts } });
+        return json({ series: { id: result.id ?? null, title: result.title, parts } });
       }
 
       if (canonicalTitle) {
@@ -1116,10 +1154,12 @@ export default {
         ]);
         if (!book) return json({ error: "Book not found." }, 404);
         const firstPublishedYear = await readFirstPublication(env.CATALOGUE_DB, id);
+        const providerAvailability = availability.map(detailAvailability);
+        const series = await seriesMembership(env.CATALOGUE_DB, book, providerAvailability);
         return json({
-          book: { ...book, first_published_year: firstPublishedYear ?? null,
+          book: { ...book, series, first_published_year: firstPublishedYear ?? null,
             cover_urls: availability.map(row => savedCover(row.provider, row.url, row.lookup_state_json)).filter(Boolean) },
-          availability: availability.map(detailAvailability),
+          availability: providerAvailability,
         });
       }
 

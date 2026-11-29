@@ -78,7 +78,7 @@
     return `${remainder} min`;
   }
 
-  window.renderAudiobookMetadata = (container, availability, jumpToSeries) => {
+  window.renderAudiobookMetadata = (container, availability, jumpToSeries, savedSeries) => {
     container.replaceChildren();
     const lang = document.documentElement.lang;
     const german = lang === "de";
@@ -96,9 +96,9 @@
     }
 
     const series = results.filter(entry => entry.series?.title);
-    if (series.length) {
+    if (series.length || savedSeries) {
       const partLabel = german ? "Teil" : "Part";
-      const first = window.preferredAudiobookSeries(availability);
+      const first = savedSeries ?? window.preferredAudiobookSeries(availability);
       const label = first.sequence != null ? `${partLabel} ${first.sequence}` : (german ? "Reihe" : "Series");
       addPill(container, "series", label, german ? "Hörbuchreihe" : "Audiobook series",
         series.map(({ name, series: info }) => ({

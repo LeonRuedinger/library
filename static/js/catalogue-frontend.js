@@ -342,7 +342,12 @@
     const addSeries = element("button", "detail-about-lookup", "Add series");
     addSeries.type = "button";
     addSeries.hidden = true;
-    header.append(heading, addSeries);
+    const refreshSeries = element("button", "detail-about-lookup", "Refresh series");
+    refreshSeries.type = "button";
+    refreshSeries.hidden = true;
+    const actions = element("div", "metadata-edit-actions");
+    actions.append(refreshSeries, addSeries);
+    header.append(heading, actions);
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "status");
     const grid = element("div", "grid");
@@ -369,6 +374,7 @@
       if (adding || !parts.length) return;
       adding = true;
       addSeries.disabled = true;
+      refreshSeries.disabled = true;
       for (const button of addButtons.values()) button.disabled = true;
       try {
         const message = wholeSeries
@@ -416,6 +422,7 @@
       } finally {
         adding = false;
         addSeries.disabled = false;
+        refreshSeries.disabled = false;
         addSeries.hidden = !addButtons.size;
         for (const button of addButtons.values()) button.disabled = false;
       }
@@ -432,8 +439,8 @@
           const saved = part.availability.find(item => item.provider === provider);
           const result = results[provider];
           const url = result?.status === "found" && httpsLink(result.url);
+          if (url && (!saved?.url || url === saved.url)) return { provider, url, status: result.availability };
           if (saved?.url) return saved;
-          if (url) return { provider, url, status: result.availability };
           return { provider, status: null };
         });
         card.querySelector(".cover-provider-overlay").replaceChildren(providerIcons(availability, part.title, true));
@@ -449,11 +456,15 @@
       }
     }
 
-    async function loadSeries() {
+    let partObserver;
+    async function loadSeries(refresh = false) {
       feedback.textContent = "Looking up series books…";
+      refreshSeries.disabled = true;
+      addSeries.disabled = true;
+      for (const button of addButtons.values()) button.disabled = true;
       try {
         const token = sessionStorage.getItem(tokenKey);
-        const result = await request(`/catalogue/${book.id}/series`, token, "POST");
+        const result = await request(`/catalogue/${book.id}/series${refresh ? "?refresh=1" : ""}`, token, "POST");
         if (!section.isConnected || !result) return;
         const related = result.series?.parts ?? [];
         if (result.series) heading.textContent = result.series.title;
@@ -465,6 +476,9 @@
           document.querySelector(".hero .cover.tile")?.replaceWith(cover(current));
         }
         feedback.textContent = related.length > 1 ? "" : "No other audiobook parts found.";
+        partObserver?.disconnect();
+        addButtons.clear();
+        grid.replaceChildren();
         let queue = Promise.resolve();
         const parts = new Map();
         const observer = new IntersectionObserver(entries => {
@@ -476,6 +490,7 @@
             queue = queue.then(() => checkPart(entry.target, part));
           }
         });
+        partObserver = observer;
         for (const part of related) {
           const card = bookCard(part);
           grid.append(card);
@@ -496,15 +511,14 @@
         addSeries.hidden = !addButtons.size;
       } catch (error) {
         feedback.textContent = error.message;
-        const retry = element("button", "detail-about-lookup", "Retry series lookup");
-        retry.type = "button";
-        retry.addEventListener("click", () => {
-          retry.remove();
-          loadSeries();
-        });
-        section.append(retry);
+      } finally {
+        refreshSeries.hidden = false;
+        refreshSeries.disabled = false;
+        addSeries.disabled = false;
+        for (const button of addButtons.values()) button.disabled = false;
       }
     }
+    refreshSeries.addEventListener("click", () => loadSeries(true));
 
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
@@ -728,11 +742,11 @@
     const back = document.querySelector(".detail-back");
     if (back) back.href = shelfUrl(Boolean(book.archived));
     const metadata = element("div", "book-audiobook-metadata barcode-book-extra-details");
-    const series = preferredAudiobookSeries(availability);
+    const series = book.series ?? preferredAudiobookSeries(availability);
     const seriesView = series && seriesSection(book, series);
     renderAudiobookMetadata(metadata, availability, seriesView && (() => {
       seriesView.focus();
-    }));
+    }), book.series);
     if (metadata.childElementCount) heading.parentElement.append(metadata);
     if (book.finished) marker.append(element("span", "chip", strings.finished.replace("{d}", formatDate(book.finished))));
     const description = (book.description || "").split(/\r?\n+/).map(p => p.trim()).filter(Boolean);
