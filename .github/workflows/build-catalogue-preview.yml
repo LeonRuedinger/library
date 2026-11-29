@@ -1,4 +1,4 @@
-name: Build and publish dynamic catalogue
+name: Build dynamic catalogue preview
 
 on:
   push:
@@ -7,9 +7,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  WORKER_URL: https://library-submissions-dev.thisamail2.workers.dev
 
 jobs:
   build:
@@ -24,6 +21,8 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - name: Build dynamic catalogue
+        env:
+          WORKER_URL: https://library-submissions-dev.thisamail2.workers.dev
         run: python -B catalogue/build_frontend.py --worker-url "$WORKER_URL" --out catalogue-preview
 
       - name: Upload preview files
@@ -33,52 +32,3 @@ jobs:
           path: catalogue-preview/
           include-hidden-files: true
           if-no-files-found: error
-
-      - name: Package GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: catalogue-preview/
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Read GitHub Pages configuration
-        id: pages
-        uses: actions/configure-pages@v5
-
-      - name: Verify the development Worker accepts the Pages origin
-        env:
-          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
-        run: |
-          set -euo pipefail
-          test -n "$PAGES_ORIGIN"
-          for attempt in {1..30}; do
-            status=$(curl --silent --show-error --max-time 10 --output /dev/null \
-              --dump-header "$RUNNER_TEMP/catalogue-headers" --write-out '%{http_code}' \
-              --request OPTIONS --header "Origin: $PAGES_ORIGIN" \
-              --header "Access-Control-Request-Method: POST" \
-              --header "Access-Control-Request-Headers: content-type" \
-              "$WORKER_URL/admin/login") || status=000
-            if [[ "$status" == 204 ]] && tr -d '\r' < "$RUNNER_TEMP/catalogue-headers" |
-                grep -Fxi "access-control-allow-origin: $PAGES_ORIGIN"; then
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::The development Worker did not authorize $PAGES_ORIGIN (last HTTP status $status)."
-          exit 1
-
-      - name: Publish dynamic catalogue
-        id: deployment
-        uses: actions/deploy-pages@v4
