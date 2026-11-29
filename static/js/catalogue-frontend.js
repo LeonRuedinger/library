@@ -607,7 +607,7 @@
     const back = document.querySelector(".detail-back");
     if (back) back.href = shelfUrl(Boolean(book.archived));
     const metadata = element("div", "book-audiobook-metadata barcode-book-extra-details");
-    const series = availability.find(entry => entry.series?.title)?.series;
+    const series = preferredAudiobookSeries(availability);
     const seriesView = series && seriesSection(book, series);
     renderAudiobookMetadata(metadata, availability, seriesView && (() => {
       seriesView.focus();

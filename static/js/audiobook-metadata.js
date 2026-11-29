@@ -1,5 +1,11 @@
 (() => {
   const providerNames = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" };
+  const seriesProviderOrder = ["bookbeat", "audible", "storytel"];
+
+  window.preferredAudiobookSeries = availability => seriesProviderOrder
+    .map(provider => availability.find(entry => entry.provider === provider)?.series)
+    .find(series => series?.title);
+
   let open;
 
   function close(restoreFocus = false) {
@@ -92,7 +98,7 @@
     const series = results.filter(entry => entry.series?.title);
     if (series.length) {
       const partLabel = german ? "Teil" : "Part";
-      const first = series[0].series;
+      const first = window.preferredAudiobookSeries(availability);
       const label = first.sequence != null ? `${partLabel} ${first.sequence}` : (german ? "Reihe" : "Series");
       addPill(container, "series", label, german ? "Hörbuchreihe" : "Audiobook series",
         series.map(({ name, series: info }) => ({

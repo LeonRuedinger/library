@@ -900,17 +900,20 @@ export async function lookupAvailability(title, author, language) {
   return { audible, storytel, bookbeat };
 }
 
+export const SERIES_PROVIDER_ORDER = ["bookbeat", "audible", "storytel"];
+
 // Reuse provider search and audiobook filtering, then require an explicit series match.
 export async function discoverAudiobookSeries(book, seeds) {
   const signal = AbortSignal.timeout(12000);
   const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
-  const firstSeries = Object.values(seeds)[0];
+  const firstSeries = SERIES_PROVIDER_ORDER.map(provider => seeds[provider]).find(Boolean);
   const discovery = {
     audible: [audibleApiProducts, audibleApiScored],
     storytel: [storytelApiBooks, storytelApiScored],
     bookbeat: [bookbeatApiBooks, bookbeatApiScored],
   };
-  const groups = await Promise.all(Object.entries(discovery).map(async ([provider, [search, score]]) => {
+  return Promise.all(SERIES_PROVIDER_ORDER.map(async provider => {
+    const [search, score] = discovery[provider];
     const series = seeds[provider] ?? firstSeries;
     const expected = normalizeMatch(series.title);
     const filter = items => score(items, book.title, book.author, language).filter(candidate => {
@@ -941,7 +944,4 @@ export async function discoverAudiobookSeries(book, seeds) {
       return { provider, parts: [] };
     }
   }));
-  return groups.sort((a, b) =>
-    new Set(b.parts.map(part => part.series.sequence)).size -
-    new Set(a.parts.map(part => part.series.sequence)).size);
 }

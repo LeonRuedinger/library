@@ -1,4 +1,4 @@
-import { discoverAudiobookSeries, lookupAvailability, providerCoverUrl } from "./availability.mjs";
+import { discoverAudiobookSeries, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
@@ -436,22 +436,20 @@ async function catalogueSeries(db, book) {
       if (result.title) currentTitles.add(metadataName(result.title));
     }
   }
-  const series = Object.values(seeds)[0];
+  const series = SERIES_PROVIDER_ORDER.map(provider => seeds[provider]).find(Boolean);
   if (!series) return null;
   const groups = await discoverAudiobookSeries(book, seeds);
-  const reference = groups.find(group => group.parts.length);
-  const selected = seeds[reference?.provider] ?? series;
   const position = value => {
     const text = String(value ?? "").trim();
     return /^\d+(?:[.,]\d+)?$/.test(text) ? Number(text.replace(",", ".")) : null;
   };
-  const currentPosition = position(selected.sequence ?? series.sequence);
+  const currentPosition = position(series.sequence);
   const parts = new Map();
   const current = { ...book, sequence: currentPosition, availability: saved.map(detailAvailability), current: true };
   if (currentPosition !== null) parts.set(currentPosition, current);
   for (const { provider, parts: candidates } of groups) {
     const providerSeries = seeds[provider] ?? series;
-    if (metadataName(providerSeries.title) !== metadataName(selected.title)) continue;
+    if (metadataName(providerSeries.title) !== metadataName(series.title)) continue;
     for (const candidate of candidates) {
       const url = providerLink(provider, { ...candidate, status: "found" });
       if (!url) continue;
@@ -494,7 +492,7 @@ async function catalogueSeries(db, book) {
       }
     }
   }
-  return { title: selected.title, parts: entries };
+  return { title: series.title, parts: entries };
 }
 
 async function refreshScheduledBook(db, book, now) {
