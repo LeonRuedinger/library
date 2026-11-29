@@ -267,9 +267,10 @@ function isSingleTypo(expected, candidate) {
 
 async function lookupCanonicalMetadata(db, book) {
   const title = metadataName(book.title);
+  const surname = metadataName(book.author).split(" ").at(-1);
   const search = new URL("https://openlibrary.org/search.json");
   search.search = new URLSearchParams({
-    title: book.title, author: metadataName(book.author).split(" ").at(-1), limit: "10",
+    title: book.title, author: surname, limit: "10",
     fields: "title,author_name,editions,editions.title,editions.language",
   });
   if (/^[a-z]{2,3}$/i.test(book.lang)) search.searchParams.set("lang", book.lang);
@@ -298,6 +299,24 @@ async function lookupCanonicalMetadata(db, book) {
         closeTitles.set(candidate, correction);
       }
     }
+  }
+  // Open Library can return only the original work title for a translated edition.
+  const google = new URL("https://www.googleapis.com/books/v1/volumes");
+  google.search = new URLSearchParams({
+    q: `intitle:"${book.title.replaceAll('"', " ")}" inauthor:"${surname}"`,
+    maxResults: "10", fields: "items(volumeInfo(title,authors))",
+  });
+  if (/^[a-z]{2}$/i.test(book.lang)) google.searchParams.set("langRestrict", book.lang.toLowerCase());
+  const googleData = await metadataResponse(google);
+  const volumes = Array.isArray(googleData?.items) ? googleData.items : [];
+  for (const { volumeInfo } of volumes.filter(Boolean)) {
+    const value = typeof volumeInfo?.title === "string" ? volumeInfo.title.trim() : "";
+    if (!value || value.length > BOOK_INPUT.title || metadataName(value) !== title) continue;
+    const authors = Array.isArray(volumeInfo.authors) ? volumeInfo.authors : [];
+    const matches = authors.filter(author => typeof author === "string" &&
+      author.trim().length <= BOOK_INPUT.author &&
+      (foldAuthor(author) === expectedAuthor || matchesMetadataAuthor(book.author, author)));
+    if (matches.length === 1) return { title: value, author: matches[0].trim(), source: "Google Books" };
   }
   if (closeAuthors.size === 1) return closeAuthors.values().next().value;
   const { results } = await db.prepare(
