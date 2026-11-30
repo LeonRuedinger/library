@@ -461,7 +461,10 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
   for (const row of saved) {
     const result = snapshot(row.lookup_state_json);
     if (row.url && providerLink(row.provider, result) === row.url && result.series?.title) {
-      seeds[row.provider] = result.series;
+      seeds[row.provider] = { ...result.series };
+      if (row.provider === "audible") {
+        seeds.audible.bookAsin = new URL(row.url).pathname.match(/\/([A-Z0-9]{10})$/i)?.[1];
+      }
       if (result.title) currentTitles.add(metadataName(result.title));
       const cover = providerCoverUrl(result.cover, [row.provider]);
       if (cover) currentCovers.push(cover);

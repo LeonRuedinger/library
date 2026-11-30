@@ -16,7 +16,7 @@ const API_GROUPS = [
   "series"
 ];
 
-async function audibleApiProducts(title, signal, seriesId) {
+async function audibleApiProducts(title, signal) {
   let lastError;
 
   for (const groups of [
@@ -27,15 +27,10 @@ async function audibleApiProducts(title, signal, seriesId) {
   ]) {
     const params = new URLSearchParams({
       title,
-      num_results: seriesId ? "50" : "10",
+      num_results: "10",
       products_sort_by: "Relevance",
       response_groups: groups.join(",")
     });
-
-    if (seriesId) {
-      params.delete("title");
-      params.set("series_asin", seriesId);
-    }
 
     try {
       const response = await fetch(
@@ -85,7 +80,7 @@ async function audibleApiProducts(title, signal, seriesId) {
   throw lastError || new Error("Audible API request failed.");
 }
 
-async function audibleApiProductDetails(asin, signal) {
+async function audibleApiProductData(asin, signal) {
   const params = new URLSearchParams({
     response_groups: API_GROUPS.join(",")
   });
@@ -106,10 +101,14 @@ async function audibleApiProductDetails(asin, signal) {
   }
 
   const data = await response.json();
+  return data.product;
+}
 
-  const seriesList = Array.isArray(data.product?.series)
-    ? data.product.series
-    : [];
+async function audibleApiProductDetails(asin, signal) {
+  const product = await audibleApiProductData(asin, signal);
+  const seriesList = Array.isArray(product?.series)
+    ? product.series
+    : [product?.series];
 
   const series = seriesList.find(item => item?.title);
 
@@ -119,8 +118,49 @@ async function audibleApiProductDetails(asin, signal) {
       sequence: series.sequence ?? null,
       asin: series.asin || null,
     } : null,
-    description: providerDescription(data.product),
+    description: providerDescription(product),
   };
+}
+
+async function audibleSeriesMembers(bookAsin, signal) {
+  const params = new URLSearchParams({
+    similarity_type: "InTheSameSeries", num_results: "50",
+    response_groups: "product_attrs,contributors,product_plans",
+  });
+  const headers = { Accept: "application/json", "User-Agent": "library-audiobook-lookup/1.0" };
+  const list = await fetch(`${AUDIBLE_API}/${encodeURIComponent(bookAsin)}/sims?${params}`, { headers, signal });
+  if (!list.ok) throw new Error(`Audible same-series lookup returned HTTP ${list.status}`);
+  const { similar_products: similar } = await list.json();
+  if (!Array.isArray(similar)) throw new Error("Unexpected Audible same-series response.");
+  const byAsin = new Map(similar.filter(item => /^[A-Z0-9]{10}$/i.test(item?.asin ?? "") && item.asin !== bookAsin)
+    .map(item => [item.asin, item]));
+  if (!byAsin.size) return [];
+
+  const asins = [...byAsin.keys()];
+  const productQuery = new URLSearchParams({
+    asins: asins.join(","), response_groups: [...API_GROUPS, "product_images"].join(","),
+  });
+  let products = [];
+  try {
+    const batch = await fetch(`${AUDIBLE_API}?${productQuery}`, { headers, signal });
+    if (batch.ok) {
+      const data = await batch.json();
+      if (Array.isArray(data.products)) products = data.products.filter(item => byAsin.has(item?.asin));
+    }
+  } catch (error) {
+    console.warn("Audible series batch lookup failed", error.message);
+  }
+
+  // The similarity listing can omit titles and part numbers. Keep the fallback bounded.
+  const incomplete = asins.filter(asin => !products.some(item => item.asin === asin && item.title && (Array.isArray(item.series) ? item.series.length : item.series)));
+  const details = await Promise.allSettled(incomplete.slice(0, 5).map(asin => audibleApiProductData(asin, signal)));
+  const metadata = new Map(products.map(item => [item.asin, item]));
+  for (const detail of details) {
+    if (detail.status === "fulfilled" && byAsin.has(detail.value?.asin)) {
+      metadata.set(detail.value.asin, { ...metadata.get(detail.value.asin), ...detail.value });
+    }
+  }
+  return asins.map(asin => ({ ...byAsin.get(asin), ...metadata.get(asin) }));
 }
 
 async function bookbeatApiBooks(title, signal) {
@@ -477,7 +517,7 @@ function coverFrom(provider, ...records) {
   return null;
 }
 
-function audibleApiScored(products, title, author, expectedLanguage) {
+function audibleApiScored(products, title, author, expectedLanguage, seriesAsin) {
   const results = [];
 
   const normalizedTitle = normalizeMatch(title);
@@ -519,14 +559,15 @@ function audibleApiScored(products, title, author, expectedLanguage) {
     }
 
     const series = Array.isArray(product.series)
-      ? product.series.find(item => item?.title)
+      ? product.series.find(item => seriesAsin && item?.asin === seriesAsin) ?? product.series.find(item => item?.title)
       : product.series;
+    const authors = (product.authors ?? []).filter(item => !/\s[—–-]\s+(?:translator|übersetzer(?:in)?)$/iu.test(item?.name ?? ""));
     results.push({
       asin: product.asin,
       title: candidateTitle,
       lang: product.language,
       exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
-      exactAuthor: isExactAuthor(author, product.authors),
+      exactAuthor: isExactAuthor(author, authors),
       cover: coverFrom("audible", product),
       description: providerDescription(product),
       url: `https://www.audible.de/pd/${encodeURIComponent(product.asin)}`,
@@ -952,7 +993,7 @@ export async function discoverAudiobookSeries(book, seeds) {
     const [search, score] = discovery[provider];
     const series = seeds[provider] ?? firstSeries;
     const expected = normalizeMatch(series.title);
-    const filter = items => score(items, book.title, book.author, language).filter(candidate => {
+    const filter = items => score(items, book.title, book.author, language, provider === "audible" ? seeds.audible?.asin : undefined).filter(candidate => {
       const number = String(candidate.series?.sequence ?? "").trim();
       const candidateLanguage = AUDIOBOOK_LANGUAGES[String(candidate.lang ?? "").toLowerCase()];
       const saved = seeds[provider];
@@ -966,11 +1007,17 @@ export async function discoverAudiobookSeries(book, seeds) {
         && (candidate.exactAuthor || (savedId && savedId === candidateId))
         && (!language || !candidateLanguage || language === candidateLanguage) && sameSeries;
     });
-    const seriesAsin = provider === "audible" ? seeds.audible?.asin : null;
+    if (provider === "audible" && /^[A-Z0-9]{10}$/i.test(seeds.audible?.bookAsin ?? "")) {
+      try {
+        const parts = filter(await audibleSeriesMembers(seeds.audible.bookAsin, signal));
+        if (parts.length) return { provider, parts };
+      } catch (error) {
+        console.warn("Audible same-series lookup failed", error.message);
+      }
+    }
     const queries = [...new Set([series.title, firstSeries.title, series.title.split(/[:：]/u)[0].trim()])]
       .filter(Boolean);
     const searches = queries.map(title => search(title, signal));
-    if (seriesAsin) searches.unshift(search(series.title, signal, seriesAsin));
     const responses = await Promise.allSettled(searches);
     const matching = responses.flatMap(response => response.status === "fulfilled" ? filter(response.value) : []);
     if (provider === "bookbeat") {
