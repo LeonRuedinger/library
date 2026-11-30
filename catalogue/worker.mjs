@@ -119,7 +119,7 @@ async function requireAdmin(request, env) {
 
 const BOOK_FIELDS = `
   id, title, author, publisher, lang, description, finished,
-  cover_ref, archived, checked_at, lookup_state
+  cover_ref, archived, series_only, checked_at, lookup_state
 `;
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
 const UPLOADED_COVER = "d1:jpeg";
@@ -418,6 +418,28 @@ async function refreshAvailability(db, book, isbnDescription) {
   const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
   const bibliography = await bibliographyStatements(db, book, results, isbnDescription);
   await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt)]);
+  await saveDiscoveredSeries(db, book, results);
+}
+
+async function saveDiscoveredSeries(db, book, results) {
+  const availability = Object.entries(results).flatMap(([provider, result]) => {
+    const url = providerLink(provider, result);
+    return url ? [{ provider, url, series: result.series }] : [];
+  });
+  if (!availability.some(entry => entry.series?.title)) return;
+  try {
+    await loadSeriesRoster(db, book, availability,
+      knownParts => catalogueSeries(db, book, true, knownParts), { save: true, refresh: false });
+  } catch (error) {
+    console.warn("Could not initialize series", book.id, error.message);
+  }
+}
+
+async function activateSeriesBook(db, id) {
+  return db.prepare(
+    `UPDATE books SET series_only = 0, sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
+     WHERE id = ? AND series_only = 1 RETURNING ${BOOK_FIELDS}`
+  ).bind(id).first();
 }
 
 function snapshot(value) {
@@ -542,7 +564,7 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
     const { results: siblings } = await db.prepare(
       `SELECT DISTINCT b.id, b.title, b.author, b.lang, b.cover_ref
        FROM books b JOIN book_availability a ON a.book_id = b.id
-       WHERE b.id != ?
+       WHERE b.id != ? AND b.series_only = 0
          AND replace(replace(b.author, '.', ''), ' ', '') = replace(replace(?, '.', ''), ' ', '') COLLATE NOCASE
          AND b.lang = ? COLLATE NOCASE AND a.url IS NOT NULL
          AND CASE WHEN json_valid(a.lookup_state_json)
@@ -940,7 +962,7 @@ export default {
         const id = series[1];
         if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
         const db = env.CATALOGUE_DB;
-        const book = await db.prepare("SELECT id, title, author, lang, cover_ref FROM books WHERE id = ?")
+        const book = await db.prepare("SELECT id, title, author, lang, cover_ref, series_only FROM books WHERE id = ?")
           .bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
         const { results: saved } = await db.prepare(
@@ -948,9 +970,8 @@ export default {
         ).bind(id).all();
         const availability = saved.map(detailAvailability);
         const refresh = request.method === "POST" && url.searchParams.get("refresh") === "1";
-        if (request.method === "POST" && availability.some(row => row.series) &&
-            !saved.some(row => row.provider === "audible" && row.url) &&
-            (refresh || !await seriesMembership(db, book, availability))) {
+        if (refresh && availability.some(row => row.series) &&
+            !saved.some(row => row.provider === "audible" && row.url)) {
           const edition = await lookupAudibleSeriesEdition(book);
           const audibleUrl = edition && providerLink("audible", edition);
           if (audibleUrl) {
@@ -973,7 +994,7 @@ export default {
         }
         const result = await loadSeriesRoster(db, book, saved.map(detailAvailability),
           knownParts => catalogueSeries(db, book, true, knownParts),
-          { save: request.method === "POST", refresh });
+          { save: true, refresh, discoverMissing: false });
         if (!result) return json({ series: null });
         if (request.method === "POST" && !book.cover_ref) {
           const current = result.parts.find(part => part.current);
@@ -1107,14 +1128,23 @@ export default {
           statements.push(db.prepare(`SELECT ${BOOK_FIELDS} FROM books WHERE id = ?`).bind(id));
         }
         const batch = await db.batch(statements);
-        if (!batch[0].results.length) return json({ error: "Book already exists." }, 409);
+        if (!batch[0].results.length) {
+          const hidden = await db.prepare("SELECT id FROM books WHERE normalized_key = ? AND series_only = 1")
+            .bind(bookKey(title, author)).first();
+          const promoted = hidden && await activateSeriesBook(db, hidden.id);
+          if (promoted) return json({ book: promoted }, 201);
+          return json({ error: "Book already exists." }, 409);
+        }
         const book = (results ? batch.at(-1) : batch[0]).results[0];
         if (!results) {
           scheduleAvailability(ctx, db, book, body.description);
         } else {
-          ctx.waitUntil(bibliographyStatements(db, book, results, body.description).then(statements => {
-            if (statements.length) return db.batch(statements);
-          }).catch(error => console.error("Could not save book metadata", book.id, error.message)));
+          ctx.waitUntil(Promise.all([
+            bibliographyStatements(db, book, results, body.description).then(statements => {
+              if (statements.length) return db.batch(statements);
+            }).catch(error => console.error("Could not save book metadata", book.id, error.message)),
+            saveDiscoveredSeries(db, book, results),
+          ]));
         }
         return json({ book }, 201);
       }
@@ -1128,6 +1158,12 @@ export default {
             body = await request.json();
           } catch {
             return json({ error: "Invalid request." }, 400);
+          }
+          if (body?.activateSeries === true) {
+            const db = env.CATALOGUE_DB;
+            const book = await activateSeriesBook(db, id) ||
+              await db.prepare(`SELECT ${BOOK_FIELDS} FROM books WHERE id = ? AND archived = 0`).bind(id).first();
+            return book ? json({ book }) : json({ error: "Series book is no longer available to add." }, 404);
           }
           if (body?.metadata) {
             const fields = {};
@@ -1156,7 +1192,7 @@ export default {
             return json({ error: "archived must be true or false." }, 400);
           }
           const book = await env.CATALOGUE_DB.prepare(
-            `UPDATE books SET archived = ? WHERE id = ? RETURNING ${BOOK_FIELDS}`
+            `UPDATE books SET archived = ? WHERE id = ? AND series_only = 0 RETURNING ${BOOK_FIELDS}`
           ).bind(Number(body.archived), id).first();
           if (!book) return json({ error: "Book not found." }, 404);
           return json({ book });
@@ -1193,7 +1229,7 @@ export default {
       }
       const [{ results: books }, { results: availability }] = await env.CATALOGUE_DB.batch([
         env.CATALOGUE_DB.prepare(
-          `SELECT ${BOOK_FIELDS} FROM books WHERE archived = ? ORDER BY sort_order DESC, id`
+          `SELECT ${BOOK_FIELDS} FROM books WHERE archived = ? AND series_only = 0 ORDER BY sort_order DESC, id`
         ).bind(Number(archived)),
         env.CATALOGUE_DB.prepare(
           `SELECT a.book_id, a.provider, a.url,
@@ -1204,7 +1240,7 @@ export default {
                   CASE WHEN json_valid(a.lookup_state_json)
                        THEN json_extract(a.lookup_state_json, '$.cover') END AS cover
            FROM book_availability a JOIN books b ON a.book_id = b.id
-           WHERE b.archived = ? ORDER BY a.book_id, a.provider`
+           WHERE b.archived = ? AND b.series_only = 0 ORDER BY a.book_id, a.provider`
         ).bind(Number(archived)),
       ]);
       const availabilityByBook = new Map();

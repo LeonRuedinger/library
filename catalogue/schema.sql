@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS books (
     finished TEXT,
     cover_ref TEXT,
     archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    series_only INTEGER NOT NULL DEFAULT 0
+        CHECK (series_only IN (0, 1) AND (series_only = 0 OR archived = 0)),
     sort_order INTEGER NOT NULL,
     created_at TEXT,
     checked_at TEXT,
@@ -62,5 +64,6 @@ CREATE TABLE IF NOT EXISTS catalogue_series_rosters (
     lang TEXT NOT NULL,
     member_keys TEXT NOT NULL CHECK (json_valid(member_keys)),
     roster_json TEXT NOT NULL CHECK (json_valid(roster_json)),
-    revision INTEGER NOT NULL DEFAULT 1
+    revision INTEGER NOT NULL DEFAULT 1,
+    materialized_revision INTEGER NOT NULL DEFAULT 0
 );

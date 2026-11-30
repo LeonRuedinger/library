@@ -33,6 +33,7 @@ export async function runScheduledRefresh(db, refreshBook) {
                      END
            END AS due_at
          FROM books b LEFT JOIN catalogue_refresh_books s ON s.book_id = b.id
+         WHERE b.series_only = 0
        )
        SELECT id, title, author, lang, outcomes_json FROM schedule
        WHERE due_at <= ? ORDER BY due_at, sort_order DESC, id LIMIT 1`
