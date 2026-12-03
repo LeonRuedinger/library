@@ -14,8 +14,9 @@ STATUSES = {"included": "included", "credit": "credit", "buy": "buy",
             "purchase": "buy", "none": "none", "unavailable": "none"}
 
 QUERY = """
-SELECT b.id, b.checked_at, a.provider, a.url, a.status, a.note
-FROM books b JOIN book_availability a ON a.book_id = b.id
+SELECT b.id, b.normalized_key, b.checked_at, a.provider, a.url, a.status, a.note
+FROM books b LEFT JOIN book_availability a ON a.book_id = b.id
+WHERE b.series_only = 0
 ORDER BY b.id, a.provider
 """
 
@@ -36,10 +37,19 @@ def read_d1():
     return payload["result"][0]["results"]
 
 
-def overlay(source, ids_path, output, records):
+def book_key(row):
+    title = row["title"].strip()
+    author = (row.get("author") or "").strip()
+    return " ".join(unicodedata.normalize("NFKC", f"{title}|{author}").casefold().split())
+
+
+def overlay(source, ids_path, output, records, master=None):
     ids = json.loads(ids_path.read_text(encoding="utf-8"))["ids"]
     available = {}
+    d1_ids = {}
     for record in records:
+        if record.get("normalized_key"):
+            d1_ids[record["normalized_key"]] = record["id"]
         if record["provider"] in PROVIDERS:
             available.setdefault(record["id"], []).append(record)
 
@@ -47,6 +57,20 @@ def overlay(source, ids_path, output, records):
         reader = csv.DictReader(stream)
         columns = list(reader.fieldnames or ())
         rows = list(reader)
+
+    if master is not None:
+        previous = {book_key(row): row for row in rows}
+        with master.open(encoding="utf-8-sig", newline="") as stream:
+            curated = csv.DictReader(stream)
+            columns = list(dict.fromkeys([*columns, *curated.fieldnames, "id"]))
+            rows = []
+            for row in curated:
+                key = book_key(row)
+                legacy = previous.get(key, {})
+                book_id = (legacy.get("id") or ids.get(key)) if legacy else d1_ids.get(key)
+                if not book_id:
+                    raise ValueError(f"No stable ID for Advent title {row['title']!r}.")
+                rows.append({**legacy, **row, "id": book_id})
 
     updated = 0
     for row in rows:
@@ -81,9 +105,10 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("ids", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--master", type=Path, help="Use this curated CSV for release membership and book fields")
     args = parser.parse_args()
     try:
-        updated = overlay(args.source, args.ids, args.output, read_d1())
+        updated = overlay(args.source, args.ids, args.output, read_d1(), args.master)
     except (OSError, ValueError, KeyError, IndexError) as error:
         parser.exit(1, f"Advent availability overlay failed: {error}\n")
     print(f"Overlaid D1 availability for {updated} Advent books.")

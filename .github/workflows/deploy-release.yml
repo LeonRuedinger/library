@@ -61,6 +61,7 @@ jobs:
           path: .release-tools
           sparse-checkout: |
             catalogue/overlay_advent_availability.py
+            catalogue/maintenance/advent-books-2026.csv
             site/nfc-writer.html
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -73,7 +74,8 @@ jobs:
           CATALOGUE_D1_DATABASE_ID: 63c45d3d-0561-4717-829c-77543835b0c1
         run: |
           python -B .release-tools/catalogue/overlay_advent_availability.py \
-            books_linked.csv books_linked.ids.json "$RUNNER_TEMP/advent-books-linked.csv"
+            books_linked.csv books_linked.ids.json "$RUNNER_TEMP/advent-books-linked.csv" \
+            --master .release-tools/catalogue/maintenance/advent-books-2026.csv
 
       - name: Build legacy release
         if: inputs.ref != 'feature/dynamic-book-catalogue'
@@ -82,8 +84,10 @@ jobs:
         run: |
           args=()
           csv=books_linked.csv
+          master=books.csv
           if [[ -f "$RUNNER_TEMP/advent-books-linked.csv" ]]; then
             csv="$RUNNER_TEMP/advent-books-linked.csv"
+            master=.release-tools/catalogue/maintenance/advent-books-2026.csv
             args+=(--ids-file books_linked.ids.json --tags-out "$RUNNER_TEMP/advent-tag-urls.csv")
           fi
           if [[ "$WITH_INDEX" == "true" ]]; then
@@ -94,7 +98,7 @@ jobs:
             "${args[@]}" \
             --covers-dir . \
             --out site \
-            --master-csv books.csv
+            --master-csv "$master"
 
       - name: Build dynamic catalogue
         if: inputs.ref == 'feature/dynamic-book-catalogue'
