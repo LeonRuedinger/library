@@ -18,6 +18,10 @@ on:
         description: Use current D1 audiobook availability for the Advent release
         default: false
         type: boolean
+      include_nfc_writer:
+        description: Publish the standalone NFC writer page
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -49,13 +53,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Checkout Advent overlay tool
-        if: inputs.ref == 'advent-preparation' && inputs.advent_d1_availability
+      - name: Checkout release tools and standalone page
+        if: inputs.include_nfc_writer || (inputs.ref == 'advent-preparation' && inputs.advent_d1_availability)
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           path: .release-tools
-          sparse-checkout: catalogue/overlay_advent_availability.py
+          sparse-checkout: |
+            catalogue/overlay_advent_availability.py
+            site/nfc-writer.html
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -117,6 +123,12 @@ jobs:
             echo "::error::The development Worker did not authorize $PAGES_ORIGIN (HTTP $status)."
             exit 1
           fi
+
+      - name: Copy standalone NFC writer
+        if: inputs.include_nfc_writer
+        env:
+          OUTPUT_DIR: ${{ inputs.ref == 'feature/dynamic-book-catalogue' && 'dynamic-site' || 'site' }}
+        run: cp .release-tools/site/nfc-writer.html "$OUTPUT_DIR/nfc-writer.html"
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
