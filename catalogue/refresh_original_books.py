@@ -118,9 +118,10 @@ def refresh_titles(worker, ids, token, apply, request):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker-url", required=True)
-    parser.add_argument("--limit", type=int, help="Refresh only the first N original books")
+    parser.add_argument("--limit", type=int, help="Refresh only the first N selected books")
     parser.add_argument("--curl", action="store_true", help="Use the system curl HTTP client (curl.exe on Windows)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--all-catalogue", action="store_true", help="Refresh all active and archived books returned by D1")
     mode.add_argument("--titles", action="store_true", help="Preview API title and author corrections for original books")
     mode.add_argument("--apply-titles", action="store_true", help="Apply API title and author corrections to original books")
     args = parser.parse_args()
@@ -135,13 +136,19 @@ def main():
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
     worker = args.worker_url.rstrip("/")
-    ids = [row[0] for row in source_records()[0]][:args.limit]
     send = partial(request, use_curl=args.curl)
     try:
         token = send(
             worker, "/admin/login", method="POST",
             body={"password": getpass.getpass("Development library password: ")},
         )["token"]
+        if args.all_catalogue:
+            ids = list(dict.fromkeys(
+                book["id"] for path in ("/catalogue", "/catalogue?archived=1")
+                for book in send(worker, path, token)["books"]
+            ))[:args.limit]
+        else:
+            ids = [row[0] for row in source_records()[0]][:args.limit]
         if args.titles or args.apply_titles:
             return refresh_titles(worker, ids, token, args.apply_titles, send)
         return refresh(worker, ids, token, send)
