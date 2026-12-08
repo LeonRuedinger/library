@@ -45,13 +45,20 @@ jobs:
       - name: Build website
         env:
           WITH_INDEX: ${{ inputs.with_index }}
+          RELEASE_REF: ${{ inputs.ref }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ inputs.ref == 'main' && secrets.CLOUDFLARE_D1_READ_TOKEN || '' }}
         run: |
           args=()
           if [[ "$WITH_INDEX" == "true" ]]; then
             args+=(--with-index)
           fi
 
-          python bookpages.py books_linked.csv \
+          build=(python bookpages.py books_linked.csv)
+          if [[ "$RELEASE_REF" == "main" ]]; then
+            build=(python -B catalogue/build_legacy_release.py)
+          fi
+          "${build[@]}" \
             "${args[@]}" \
             --covers-dir . \
             --out site \

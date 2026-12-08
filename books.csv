@@ -6,11 +6,11 @@ covers/Butter.png,L,Butter,Asako Yuzuki,HarperCollins,en
 covers/The Christmas Tree Farm.png,L,The Christmas Tree Farm,Laurie Gilmore,One More Chapter,en
 covers/Das Parfum.png,L,Das Parfum,Süßkind,,de
 covers/Becoming Elektra.png,L,Becoming Elektra,Christian Handel,,de
-covers/The Serpent and the Wings of the Night.png,L,The Serpent and the Wings of the Night,Carissa Broadbent,Carlsen
-covers/Girl Goddess Queen.png,L,Girl Goddess Queen,Bea Fitzgerald,Random House
-covers/Queen of Myth and Monsters.png,L,Queen of Myth and Monsters,Scarlett St. Clair,"Sourcebooks, Inc."
-covers/A game of fate.png,L,A game of fate,Scarlett St. Clair,Sourcebooks
-covers/A touch of chaos.png,L,A touch of chaos,Scarlett St. Clair,
+covers/The Serpent and the Wings of the Night.png,L,The Serpent and the Wings of the Night,Carissa Broadbent,Carlsen,de
+covers/Girl Goddess Queen.png,L,Girl Goddess Queen,Bea Fitzgerald,Random House,de
+covers/Queen of Myth and Monsters.png,L,Queen of Myth and Monsters,Scarlett St. Clair,"Sourcebooks, Inc.",de
+covers/A game of fate.png,L,A game of fate,Scarlett St. Clair,Sourcebooks,de
+covers/A touch of chaos.png,L,A touch of chaos,Scarlett St. Clair,,de
 covers/tom sawyers abenteuer.png,L,tom sawyers abenteuer,Mark Twain,Suhrkamp Verlag,de
 covers/die sanfte.png,L,die sanfte,Fjodor M. Dostojewski,,de
 covers/Ein Zimmer für sich allein.png,L,Ein Zimmer für sich allein,Virginia Woolf,S. Fischer Verlag,de
@@ -42,15 +42,15 @@ covers/hold me now.png,L,hold me now,Julie Chapel,Oetinger Taschenbuch,de
 covers/Small Town Kisses.png,L,Small Town Kisses,Christiane Bößel,,de
 covers/Inifinity Falling - Mess me up.png,L,Inifinity Falling - Mess me up,Sarah Sprinz,,de
 covers/wie die luft zum atmen.png,L,wie die luft zum atmen,Brittainy Cherry,BASTEI LÜBBE,de
-covers/more than words.png,L,more than words,Mia Sheridan,Hachette UK
+covers/more than words.png,L,more than words,Mia Sheridan,Hachette UK,de
 covers/der herr der ringe.png,L,der herr der ringe,J.R.R. Tolkien,,de
-covers/forever free san teresa university.png,L,forever free: san teresa university,Kara Atkin,BASTEI LÜBBE
-covers/Bet on you.png,L,bet on you,Morgane Moncomble,
-covers/like snow we fall.png,L,like snow we fall,Ayla Dade,Penguin Verlag
+covers/forever free san teresa university.png,L,forever free: san teresa university,Kara Atkin,BASTEI LÜBBE,de
+covers/Bet on you.png,L,bet on you,Morgane Moncomble,,de
+covers/like snow we fall.png,L,like snow we fall,Ayla Dade,Penguin Verlag,de
 covers/Dont love me.png,L,dont love me,Lena Kiefer,,de
 covers/bis zum hellsten morgen.png,L,bis zum hellsten morgen,Brittainy Cherry,BASTEI LÜBBE,de
 covers/wir sind das feuer.png,L,wir sind das feuer,Malou Bichon,Heyne Verlag,de
-covers/drive me crazy.png,L,drive me crazy,Carly Robyn,S. Fischer Verlag,en
+covers/drive me crazy.png,L,drive me crazy,Carly Robyn,S. Fischer Verlag,de
 covers/passagier 23.png,L,passagier 23,Sebastian Fitzek,,de
 covers/mit kalter präzision.png,L,mit kalter präzision,Michael Tsokos,Knaur eBook,de
 covers/mimik.png,L,mimik,Sebastian Fitzek,Droemer eBook,de
@@ -61,13 +61,13 @@ covers/wenn kinder töten.png,L,wenn kinder töten,Harbort,Droemer eBook,de
 covers/dunkler see der angst.png,L,dunkler see der angst,Carayon,btb Verlag,de
 covers/bridge kingdom der schwur der spionin.png,L,bridge kingdom: der schwur der spionin,Danielle L. Jensen,Piper ebooks,de
 covers/Cards of Love - Die Magie des Todes.png,L,Cards of Love - Die Magie des Todes,Nina Tramountani,,de
-covers/a dark and hollow star.png,L,a dark and hollow star,Ashley Shuttleworth,Hachette UK
-covers/Fighting Fate.png,L,Fighting Fate,J. C. Dorne,
-covers/Heart of Fire.png,L,Heart of Fire,L. H. Wild; A. M. Payne,
-covers/Kiss of Thunder.png,L,Kiss of Thunder,L. H. Wild; A. M. Payne,
+covers/a dark and hollow star.png,L,a dark and hollow star,Ashley Shuttleworth,Hachette UK,de
+covers/Fighting Fate.png,L,Fighting Fate,J. C. Dorne,,de
+covers/Heart of Fire.png,L,Heart of Fire,L. H. Wild; A. M. Payne,,de
+covers/Kiss of Thunder.png,L,Kiss of Thunder,L. H. Wild; A. M. Payne,,de
 covers/das neunte haus.png,L,Das neunte Haus,Leigh Bardugo,Knaur eBook,de
-covers/Court of Sun.png,L,Court of Sun,Lexi Ryan,
-covers/we conquer the dark.png,L,We Conquer the Dark,Scott,BASTEI LÜBBE
+covers/Court of Sun.png,L,Court of Sun,Lexi Ryan,,de
+covers/we conquer the dark.png,L,We Conquer the Dark,Scott,BASTEI LÜBBE,de
 covers/der sturm.png,M,der sturm,William Shakespeare,Reclam,de
 covers/tonio krögermario und der zauberer.png,L,tonio kröger/mario und der zauberer,Thomas Mann,S. Fischer Verlag,de
 covers/Die Nashörner.png,L,Die Nashörner,Eugene Ionesco,,de
@@ -105,32 +105,41 @@ covers/Der Kirschgarten.png,M,Der Kirschgarten,Anton Tschechow,Reclam,de
 covers/Stine.png,M,Stine,Theodor Fontane,Reclam,de
 covers/Der Geisterseher.png,M,Der Geisterseher,Friedrich Schiller,Reclam,de
 covers/Maria Stuart.png,M,Maria Stuart,Friedrich Schiller,Reclam,de
-"covers/Macbeth - Puffin (Penguin STAGED, 2024).png",L,Macbeth,William Shakespeare,"Puffin (Penguin STAGED, 2024)",de
+"covers/Macbeth - Puffin (Penguin STAGED, 2024).png",L,Macbeth,William Shakespeare,"Puffin (Penguin STAGED, 2024)",en
 covers/Viel Lärm um Nichts.png,M,Viel Lärm um Nichts,William Shakespeare,Reclam,de
 covers/Alexanderroman.png,M,Alexanderroman,Lambrecht,Reclam,de
 covers/Tristan - Band 2.png,M,Tristan: Band 2,Gottfried von Straßburg,Reclam,de
 covers/Der arme Heinrich.png,M,Der arme Heinrich,Hartmann von Aue,Reclam,de
 covers/Das Herzmaere und andere Verserzählungen.png,M,Das Herzmaere und andere Verserzählungen,Konrad von Würzburg,Reclam,de
-covers/The way I used to be.png,L,The way I used to be,Amber Smith,Simon and Schuster
-covers/A nervous breakdown.png,L,A nervous breakdown,Anton Chekhov,Prabhat Prakashan
+covers/The way I used to be.png,L,The way I used to be,Amber Smith,Simon and Schuster,en
+covers/A nervous breakdown.png,L,A nervous breakdown,Anton Chekhov,Prabhat Prakashan,en
 covers/kleine große schritte.png,L,kleine große schritte,Jodi Picoult,C. Bertelsmann Verlag,de
 covers/ich bin die nacht.png,L,ich bin die nacht,Ethan Cross,,de
-covers/gone girl.png,L,gone girl,Gillian Flynn,Ballantine Books
+covers/gone girl.png,L,gone girl,Gillian Flynn,Ballantine Books,de
 covers/more days at the morisaki bookshop.png,L,more days at the morisaki bookshop,Satoshi Yagisawa,Bonnier Zaffre Ltd.,en
 covers/the wizard of oz.png,L,the wizard of oz,L. Frank Baum,Penguin Group,en
 covers/the great gatsby and other works.png,L,the great gatsby and other works,F. Scott Fitzgerald,Simon and Schuster,en
-covers/yes we can.png,L,yes we can,Thomas,Macmillan + ORM
+covers/yes we can.png,L,yes we can,Thomas,Macmillan + ORM,en
 covers/emily wilde's encyclopaedia of faeries.png,L,emily wilde's encyclopaedia of faeries,Heather Fawcett,Hachette UK,en
 covers/these violent delights.png,L,these violent delights,Chloe Gong,Margaret K. McElderry Books,en
 covers/the healing season of pottery.png,L,the healing season of pottery,Yeon Somin,Random House,en
 covers/how women decide.png,L,how women decide,Therese Huston,Simon and Schuster,en
-covers/divine rivals.png,L,divine rivals,Rebecca Ross,BASTEI LÜBBE
+covers/divine rivals.png,L,divine rivals,Rebecca Ross,BASTEI LÜBBE,en
 covers/romeo and juliet.png,L,romeo and juliet,William Shakespeare,"Puffin (Penguin STAGED, 2024)",en
 covers/as you like it.png,L,as you like it,William Shakespeare,"Puffin (Penguin STAGED, 2024)",en
 covers/much ado about nothing.png,L,much ado about nothing,William Shakespeare,"Puffin (Penguin STAGED, 2024)",en
 covers/hamlet.png,L,hamlet,William Shakespeare,"Puffin (Penguin STAGED, 2024)",en
 covers/graveyard shift.png,L,graveyard shift,M. L. Rio,Hachette UK,en
 covers/the graveyard book.png,L,the graveyard book,Neil Gaiman,Bloomsbury Publishing,en
-covers/asking for it.png,L,asking for it,Louise O'Neill,Quercus,en
 covers/our wives under the sea.png,L,our wives under the sea,Julia Armfield,Picador,en
 covers/the joy of small things.png,L,the joy of small things,Parkinson,Faber & Faber,en
+covers/parzival1.png,M,Parzival Band 1,Wolfram von Eschenbach,,de
+covers/parzival2.png,M,Parzival Band 2,Wolfram von Eschenbach,,de
+covers/james.png,L,James,Percival Everett,,en
+covers/peppermint.png,L,The Peppermint Hot Chocolate Dilemma,Kyra Groh,,de
+covers/die betrogene.png,L,Die Betrogene,Charlotte Link,,de
+covers/iwein.png,L,Iwein,Hartmann von Aue,,de
+covers/elbschatten.png,L,Elbschatten,Nora Luttmer,,de
+covers/cinnamon falls mystery.png,L,A Cinnamon Falls Mystery,R.L. Killmore,,en
+covers/jenseits von gut und bohme.png,L,Jenseits von gut und Böhme,Adrian Draschoff,,de
+covers/der regenzaubermarkt.png,L,Der Regenzaubermarkt,You Yeong-Gwang,,de
