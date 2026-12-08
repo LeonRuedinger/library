@@ -1280,9 +1280,27 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
     }
 }
 
-/* Refresh animation */
-.book-card-wrapper.is-processing.is-refresh .cover .processing-book {
-    animation: refresh-book 2s linear infinite;
+/* Keep the refresh message and animation clear of each other and the cover art. */
+:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover {
+    opacity: 1;
+}
+
+:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover img {
+    opacity: 0.45;
+}
+
+:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover::after {
+    z-index: 5;
+    padding: 4px 3px;
+    border-radius: 5px;
+    background: #182b36;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover .processing-book {
+    top: 46%;
+    animation: refresh-book 2s ease-in-out infinite;
 }
 
 @keyframes refresh-book {
@@ -1365,10 +1383,6 @@ article.card.is-processing .cover::after {
     font-weight: 700;
     color: white;
     text-shadow: 0 1px 3px #000;
-}
-
-article.card.is-processing.is-refresh .cover .processing-book {
-    animation: refresh-book 2s ease-in-out infinite;
 }
 
 article.card.is-processing.is-delete .cover .processing-book {
