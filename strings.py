@@ -55,7 +55,7 @@ MONTHS = {
 
 UI_DE = {
     "Back to library": "Zurück zur Bibliothek",
-    "Archived books": "Archivierte Bücher",
+    "Archived books": "Gelesene Bücher",
     "Refresh links": "Links aktualisieren",
     "Restore": "Auf den SUB",
     "Archive": "Als gelesen markieren",
