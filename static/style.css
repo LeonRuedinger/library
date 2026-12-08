@@ -14,22 +14,16 @@ body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(
   font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.5;
   padding-bottom:env(safe-area-inset-bottom)}
 .top {
-    background: linear-gradient(160deg, var(--navy) 0%, #1740b8 60%, #2563eb 100%);
-    padding: calc(18px + env(safe-area-inset-top)) 22px 150px;
-    color: #fff;
-    z-index: 0;
+    background: #040f40;
+    padding: calc(44px + env(safe-area-inset-top)) 16px 128px;
     position: relative;
-    text-align: center;
 }
 
-.top span {
-    display: inline-block;
-}
-
-.top a {
-    position: absolute;
-    right: 22px;
-    top: calc(18px + env(safe-area-inset-top));
+.site-logo {
+    display: block;
+    width: min(100%, 480px);
+    height: auto;
+    margin-inline: auto;
 }
 
 .wrap {
