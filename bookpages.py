@@ -377,7 +377,8 @@ def page(title, body, site, lang, root="", scripts=""):
             f'<option value="en" {"selected" if lang == "en" else ""}>English</option></select></label>'
         )
     return render("base.html", lang=lang, title=esc(title), site=esc(site),
-                  root=root, body=body, scripts=scripts, language_selector=selector, asset_version=ASSET_VERSION)
+                  root=root, body=body, scripts=scripts, language_selector=selector, asset_version=ASSET_VERSION,
+                  build_id=esc(os.environ.get("GITHUB_RUN_ID", "") + "." + os.environ.get("GITHUB_RUN_ATTEMPT", "")))
 
 
 def book_page(b, site, S, lang, with_index, search=None, archived=False):

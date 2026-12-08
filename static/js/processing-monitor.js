@@ -42,7 +42,7 @@ async function monitorProcessing(status, submissionMessage, submissionStartedAt)
 
         status.textContent = submissionMessage + "\n\n" + uiText("✓ New books are visible! Refreshing...");
         await sleep(1500);
-        window.location.reload();
+        reloadPublishedLibrary();
         return;
       }
 
@@ -51,7 +51,7 @@ async function monitorProcessing(status, submissionMessage, submissionStartedAt)
 
         status.textContent = submissionMessage + "\n\n" + uiText("✓ Library fully updated! Refreshing...");
         await sleep(1500);
-        window.location.reload();
+        reloadPublishedLibrary();
         return;
       }
 

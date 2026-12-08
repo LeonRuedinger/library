@@ -1,6 +1,8 @@
 
 const PENDING_KEY = "library_pending_operations";
 const ADMIN_TOKEN_KEY = "library_admin_token";
+const actionSiteRoot = new URL("../../", document.currentScript.src);
+const loadedBuild = document.querySelector('meta[name="library-build"]')?.content;
 
 function getPendingOperations() {
   try {
@@ -16,37 +18,23 @@ function savePendingOperations(operations) {
 
 
 function setBookProcessing(bookId, action) {
-  document.querySelectorAll(`[data-book-id="${bookId}"]`).forEach((button) => {
+  const wrappers = new Set();
+  for (const button of document.querySelectorAll(`[data-book-id="${CSS.escape(bookId)}"]`)) {
     button.disabled = true;
-  });
-
-  const wrappers = [
-    ...document.querySelectorAll(".book-card-wrapper"),
-    ...document.querySelectorAll(".book-manage-row")
-  ];
-
-  wrappers.forEach((element) => {
-    if (
-      element.classList.contains("book-manage-row") &&
-      !element.querySelector(`[data-book-id="${bookId}"]`)
-    ) return;
-
-    const wrapper = element.classList.contains("book-manage-row")
-      ? element.closest(".card")
-      : element;
-
-    if (!wrapper) return;
-
+    const wrapper = button.closest(".book-card-wrapper") ?? button.closest("article.card");
+    if (wrapper) wrappers.add(wrapper);
+  }
+  for (const wrapper of wrappers) {
     wrapper.classList.add("is-processing", `is-${action}`);
 
     const cover = wrapper.querySelector(".cover");
     if (!cover) return;
 
     const labels = {
-      archive: "Archiving…",
-      restore: "Restoring…",
-      delete: "Deleting…",
-      refresh: "Refreshing links…"
+      archive: uiText("Archiving…"),
+      restore: uiText("Restoring…"),
+      delete: uiText("Deleting…"),
+      refresh: uiText("Refreshing links…")
     };
 
     cover.dataset.processingLabel = labels[action] || uiText("Working…");
@@ -57,7 +45,7 @@ function setBookProcessing(bookId, action) {
       animatedBook.setAttribute("aria-hidden", "true");
       cover.appendChild(animatedBook);
     }
-  });
+  }
 }
 
 async function checkWorkflow(runId) {
@@ -87,6 +75,27 @@ async function checkWorkflow(runId) {
   return data;
 }
 
+function updateStalePage() {
+  const revision = localStorage.getItem(LIBRARY_REVISION_KEY);
+  if (!revision) return;
+  const target = withPublishedRevision(location.href, revision);
+  if (target.href !== location.href) location.replace(target.href);
+}
+
+async function publicationReached(bookId, operation) {
+  const url = withPublishedRevision(new URL(encodeURIComponent(bookId) + "/", actionSiteRoot), Date.now());
+  const response = await fetch(url, { cache: "no-store" });
+  if (operation.action === "delete") return response.status === 404 || response.status === 410;
+  if (!response.ok) return false;
+  const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  if (operation.action === "archive" || operation.action === "restore") {
+    const expected = operation.action === "archive" ? "restore" : "archive";
+    return Boolean(page.querySelector(`[data-book-id="${CSS.escape(bookId)}"][data-admin-action="${expected}"]`));
+  }
+  const publishedBuild = page.querySelector('meta[name="library-build"]')?.content;
+  return Boolean(publishedBuild && publishedBuild !== operation.build);
+}
+
 async function pollWorkflow(bookId, runId) {
   while (true) {
     await new Promise(resolve => setTimeout(resolve, 5000));
@@ -105,23 +114,18 @@ async function pollWorkflow(bookId, runId) {
         continue;
       }
 
-      const completedAction = pending[bookId].action;
+      const operation = pending[bookId];
+      if (data.conclusion === "success" && !await publicationReached(bookId, operation)) continue;
 
-      delete pending[bookId];
-      savePendingOperations(pending);
+      const latest = getPendingOperations();
+      if (latest[bookId]?.runId !== runId) return;
+      delete latest[bookId];
+      savePendingOperations(latest);
 
       if (data.conclusion === "success") {
-        if (
-          completedAction === "delete" &&
-          window.location.pathname.split("/").includes(bookId)
-        ) {
-          const libraryUrl = new URL("../", window.location.href);
-          libraryUrl.searchParams.set("v", Date.now());
-          window.location.replace(libraryUrl.href);
-        } else {
-          window.location.reload();
-        }
-
+        const destination = operation.action === "delete" && location.pathname.split("/").includes(bookId)
+          ? actionSiteRoot : location.href;
+        reloadPublishedLibrary(destination);
         return;
       }
 
@@ -181,15 +185,14 @@ function restorePendingOperations() {
   }
 }
 
-document.addEventListener("click", (event) => {
-  const link = event.target.closest("#archive-link, #library-link");
+document.addEventListener("click", event => {
+  const link = event.target.closest("a.cardlink, .archive-link, .back-library-link");
+  if (link) link.href = withPublishedRevision(link.href, localStorage.getItem(LIBRARY_REVISION_KEY)).href;
+});
 
-  if (!link) return;
-
-  const url = new URL(link.href);
-  url.searchParams.set("v", Date.now());
-
-  link.href = url.href;
+window.addEventListener("pageshow", updateStalePage);
+window.addEventListener("storage", event => {
+  if (event.key === LIBRARY_REVISION_KEY) updateStalePage();
 });
 
 document.addEventListener("DOMContentLoaded", restorePendingOperations);
@@ -249,11 +252,13 @@ document.addEventListener("click", async (event) => {
 
     pending[bookId] = {
       runId: data.runId,
-      action
+      action,
+      build: loadedBuild
     };
-
-  savePendingOperations(pending);
-  window.location.reload();
+    savePendingOperations(pending);
+    setBookProcessing(bookId, action);
+    renderOperationNotifications();
+    pollWorkflow(bookId, data.runId);
 
   } catch (error) {
     alert(uiError(error, "Request failed."));

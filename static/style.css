@@ -1042,7 +1042,7 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
     background: #527c91;
     box-shadow: 2px 3px 5px #0006;
     transform-origin: bottom center;
-    animation: place-book 0.4s linear infinite;
+    animation: place-book 3.4s linear infinite;
 }
 
 .book-card-wrapper.is-processing .cover .processing-book::after {
@@ -1088,14 +1088,17 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .book-card-wrapper.is-processing .processing-book {
-        animation: none;
+    :is(.book-card-wrapper, article.card).is-processing .cover .processing-book {
+        animation: none !important;
         transform: none;
     }
 }
 
 /* Stack of books for restore animation */
-.book-card-wrapper.is-restoring .cover::before {
+:is(.book-card-wrapper, article.card).is-processing.is-restore .cover::before {
+    content: "";
+    position: absolute;
+    z-index: 2;
     left: 25%;
     right: 25%;
     top: 65%;
@@ -1108,7 +1111,7 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Incoming book — lying flat */
-.book-card-wrapper.is-processing.is-restoring .cover .processing-book {
+:is(.book-card-wrapper, article.card).is-processing.is-restore .cover .processing-book {
     width: 50%;
     height: 12%;
     left: 25%;
@@ -1416,18 +1419,6 @@ article.card.is-processing.is-archive .cover::before {
     border-radius: 2px;
     background: #c49a6c;
     box-shadow: 0 3px 5px #0005;
-}
-
-article.card.is-processing.is-restore .cover::before {
-    left: 25%;
-    right: 25%;
-    top: 65%;
-    height: 7px;
-    background: #9b7653;
-    box-shadow:
-        0 9px 0 #c49a6c,
-        0 18px 0 #76563e,
-        0 21px 5px #0005;
 }
 
 .audiobook-results {
