@@ -71,6 +71,32 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 .foot{margin:16px 2px 0;color:var(--muted);font-size:.8rem}
 .back{display:inline-block;margin:18px 2px 0;color:var(--blue);font-weight:700;text-decoration:none}
 @media (prefers-color-scheme: dark){ .back{color:var(--btn-hover)} }
+.login-wrap{max-width:440px}
+.login-card{padding:clamp(20px,6vw,32px)}
+.login-card form{display:grid;gap:12px}
+.login-card label{font-weight:600}
+.login-card input{
+  width:100%;
+  min-height:48px;
+  padding:10px 14px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--bg);
+  color:var(--text);
+  font:inherit;
+}
+.login-card input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.login-card .btn{width:100%;min-height:48px;justify-content:center;border:0;cursor:pointer}
+.login-card .btn.ghost{border:1.5px solid var(--btn)}
+#admin-login-error,#admin-status{margin:0;overflow-wrap:anywhere}
+#admin-login-error:empty,#admin-status:empty{display:none}
+#admin-login-error{
+  padding:10px 14px;
+  border:1px solid currentColor;
+  border-radius:12px;
+  color:#b42318;
+}
+@media (prefers-color-scheme: dark){#admin-login-error{color:#fda29b}}
 /* index */
 .search{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--text);
   font:inherit;margin:0 0 6px}
