@@ -73,6 +73,7 @@ UI_DE = {
     "Log in": "Anmelden",
     "You are logged in.": "Du bist angemeldet.",
     "Log out": "Abmelden",
+    "Check availability": "Verfügbarkeit prüfen",
     "Add book(s)": "Bücher hinzufügen",
     "Close": "Schließen",
     "Adding your books": "Bücher werden hinzugefügt",
