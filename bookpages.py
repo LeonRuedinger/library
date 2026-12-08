@@ -39,6 +39,7 @@ Page ids are generated once and stored in <csv name>.ids.json next to the CSV. K
 it makes sure a book keeps the same address, so tags you already wrote stay valid.
 Also written next to the CSV: tag_urls.csv (id, title, author, url) - the list to program onto tags.
 """
+import shutil
 import argparse, csv, hashlib, html, json, os, re, secrets, shutil, sys, unicodedata, urllib.parse
 
 # ------------------------------------------------------------------ settings
@@ -240,7 +241,7 @@ def book_page(b, site, S, lang, with_index, search=None):
     back = f'<a class="back" href="../">&larr; {esc(S["all"])}</a>' if with_index else ""
     return (head(b["title"], site, S, lang, "../") + f"""
 <body>
-<header class="top"><span>{esc(site)}</span></header>
+{logo_header("../")}
 <main class="wrap">
 <article class="card">
 <div class="hero">
@@ -257,6 +258,15 @@ def book_page(b, site, S, lang, with_index, search=None):
 </html>
 """)
 
+
+
+def logo_header(root=""):
+    return (
+        '<header class="top">'
+        f'<img class="site-logo" src="{root}library-logo.webp" '
+        'width="1440" height="480" alt="Schatzi’s Stack of Shame">'
+        '</header>'
+    )
 
 
 def index_page(books, site, S, lang):
@@ -278,7 +288,7 @@ def index_page(books, site, S, lang):
 
     return (head(S["all"], site, S, lang, "") + f"""
 <body>
-<header class="top"><span>{esc(site)}</span></header>
+{logo_header()}
 <main class="wrap">
 <div class="card">
 <input id="q" class="search" type="search"
@@ -299,7 +309,7 @@ def index_page(books, site, S, lang):
 def simple_page(title, text, site, S, lang):
     return (head(title, site, S, lang, "") + f"""
 <body>
-<header class="top"><span>{esc(site)}</span></header>
+{logo_header()}
 <main class="wrap"><div class="card center"><h1>{esc(title)}</h1><p class="author">{esc(text)}</p></div></main>
 </body>
 </html>
@@ -389,6 +399,8 @@ def build(csv_path, out, base_url, site, lang, with_index, covers_dir, use_cover
 
     with open(os.path.join(out, "style.css"), "w", encoding="utf-8") as f:
         f.write(css)
+    shutil.copyfile(os.path.join(os.path.dirname(css_source), "library-logo.webp"),
+                    os.path.join(out, "library-logo.webp"))
     for b in books:
         os.makedirs(os.path.join(out, b["id"]), exist_ok=True)
         with open(os.path.join(out, b["id"], "index.html"), "w", encoding="utf-8") as f:

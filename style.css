@@ -13,9 +13,16 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--text);
   font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.5;
   padding-bottom:env(safe-area-inset-bottom)}
-.top{background:linear-gradient(160deg,var(--navy) 0%,#1740b8 60%,#2563eb 100%);
-  padding:calc(18px + env(safe-area-inset-top)) 22px 150px;color:#fff}
-.top a,.top span{color:#fff;text-decoration:none;font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.92}
+.top {
+  background: #040f40;
+  padding: calc(44px + env(safe-area-inset-top)) 16px 128px;
+}
+.site-logo {
+  display: block;
+  width: min(100%, 480px);
+  height: auto;
+  margin-inline: auto;
+}
 .wrap{max-width:560px;margin:-96px auto 0;padding:0 16px 40px}
 .card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px;border:1px solid var(--line)}
 .hero{display:grid;grid-template-columns:112px 1fr;gap:18px;align-items:end}
