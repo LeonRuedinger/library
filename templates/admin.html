@@ -2,26 +2,26 @@
   <span>$site</span>
 </header>
 <main class="wrap">
-  <h1>Library administration</h1>
+  <h1>${ui_library_administration}</h1>
 
   <section id="admin-login">
-    <h2>Admin login</h2>
+    <h2>${ui_admin_login}</h2>
     <form id="admin-login-form">
-      <label for="admin-password">Password</label>
+      <label for="admin-password">${ui_password}</label>
       <input
         id="admin-password"
         type="password"
         autocomplete="current-password"
         required
       >
-      <button type="submit">Log in</button>
+      <button type="submit">${ui_log_in}</button>
       <p id="admin-login-error" role="alert"></p>
     </form>
   </section>
 
   <section id="admin-panel" hidden>
-    <p>You are logged in.</p>
-    <button id="admin-logout" type="button">Log out</button>
+    <p>${ui_you_are_logged_in}</p>
+    <button id="admin-logout" type="button">${ui_log_out}</button>
     <p id="admin-status" role="status"></p>
   </section>
 </main>

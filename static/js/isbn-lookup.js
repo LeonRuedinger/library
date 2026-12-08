@@ -35,7 +35,7 @@ async function fetchBookMetadataByISBN(isbn) {
   const data = await response.json();
 
   if (!data.items || data.items.length === 0) {
-    throw new Error("No book found for this ISBN.");
+    throw new Error(uiText("No book found for this ISBN."));
   }
 
   const book = data.items.find(item =>
@@ -70,12 +70,12 @@ async function lookupISBN() {
   currentBookMetadata = null;
 
   if (!isValidISBN13(isbn)) {
-    barcodeMessage.textContent = "Please enter a valid ISBN-13.";
+    barcodeMessage.textContent = uiText("Please enter a valid ISBN-13.");
     return;
   }
 
   isbnLookupButton.disabled = true;
-  barcodeMessage.textContent = "Looking up book...";
+  barcodeMessage.textContent = uiText("Looking up book...");
 
   try {
     const info = await fetchBookMetadataByISBN(isbn);
@@ -92,14 +92,14 @@ async function lookupISBN() {
         info.cover
       );
       barcodeMessage.textContent =
-        "ISBN found, but metadata is incomplete. Enter the title and author.";
+        uiText("ISBN found, but metadata is incomplete. Enter the title and author.");
     } else {
       renderBookPreview(currentBookMetadata);
       barcodeMessage.textContent =
-        "Book found. Check the details before adding it.";
+        uiText("Book found. Check the details before adding it.");
     }
   } catch (error) {
-    barcodeMessage.textContent = error.message;
+    barcodeMessage.textContent = uiError(error, "Availability could not be checked.");
   } finally {
     isbnLookupButton.disabled = false;
   }
@@ -120,7 +120,7 @@ function renderBookPreview(book) {
   if (book.cover) {
     const image = createElement("img", "barcode-book-cover");
     image.src = book.cover.replace("http://", "https://");
-    image.alt = "Cover of " + book.title;
+    image.alt = uiText("Cover of ") + book.title;
     card.appendChild(image);
   }
 
@@ -145,7 +145,7 @@ function renderBookPreview(book) {
 
   details.appendChild(availabilityContainer);
 
-  const button = createElement("button", "barcode-book-add", "Add to form");
+  const button = createElement("button", "barcode-book-add", uiText("Add to form"));
   button.type = "button";
   button.addEventListener("click", addBookMetadata);
   details.appendChild(button);
@@ -165,7 +165,7 @@ const AUDIOBOOK_SEARCH_URLS = {
 async function checkAudiobookAvailability(book, resultsContainer, extraDetails) {
   resultsContainer.innerHTML = "";
   resultsContainer.appendChild(
-    createElement("p", "audiobook-loading", "Checking audiobook availability…")
+    createElement("p", "audiobook-loading", uiText("Checking audiobook availability…"))
   );
 
   const services = [
@@ -195,7 +195,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.error || "Availability check failed.");
+      throw new Error(data.error || uiText("Availability check failed."));
     }
 
     const ratings = services
@@ -297,7 +297,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       ) {
         status.textContent = "✓";
         status.classList.add("included");
-        status.title = "Included";
+        status.title = uiText("Included");
       } else if (
         result.status === "found" &&
         result.availability === "purchase"
@@ -334,7 +334,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
         cart.append(path, ...wheels);
         status.appendChild(cart);
         status.classList.add("cart");
-        status.title = "Purchase required";
+        status.title = uiText("Purchase required");
       } else {
         const template = AUDIOBOOK_SEARCH_URLS[service.key];
 
@@ -342,10 +342,10 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
         searchLink.href = template.replace("{q}", query);
         searchLink.target = "_blank";
         searchLink.rel = "noopener noreferrer";
-        searchLink.title = "Search manually on " + service.name;
+        searchLink.title = uiText("Search manually on ") + service.name;
         searchLink.setAttribute(
           "aria-label",
-          "Search manually on " + service.name
+          uiText("Search manually on ") + service.name
         );
 
         status.appendChild(searchLink);
@@ -365,7 +365,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
         `★ ${averageRating.toFixed(1)}`
       );
 
-      rating.title = `Average rating across ${ratings.length} audiobook services`;
+      rating.title = uiText("Average rating across {count} audiobook services", { count: ratings.length });
       extraDetails.appendChild(rating);
     }
 
@@ -373,8 +373,8 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       const primarySeries = groupedSeries[0];
 
       const seriesLabel = primarySeries.sequence != null
-        ? `Part ${primarySeries.sequence}`
-        : "Series";
+        ? uiText("Part {number}", { number: primarySeries.sequence })
+        : uiText("Series");
 
       const seriesButton = createElement(
         "button",
@@ -383,7 +383,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       );
 
       seriesButton.type = "button";
-      seriesButton.setAttribute("aria-label", "Audiobook series information");
+      seriesButton.setAttribute("aria-label", uiText("Audiobook series information"));
 
       seriesButton.addEventListener("click", () => {
         const existing = extraDetails.querySelector(".barcode-series-popover");
@@ -448,7 +448,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       );
 
       duration.type = "button";
-      duration.setAttribute("aria-label", `Audiobook duration: ${durationLabel}`);
+      duration.setAttribute("aria-label", uiText("Audiobook duration: {duration}", { duration: durationLabel }));
 
       duration.title = durations
         .map(item => `${item.name}: ${formatDuration(item.minutes)}`)
@@ -513,7 +513,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
     const message = createElement(
       "p",
       "audiobook-loading",
-      "Availability could not be checked."
+      uiText("Availability could not be checked.")
     );
     resultsContainer.appendChild(message);
   }
@@ -526,35 +526,35 @@ function renderManualBookLookup(isbn, language, cover) {
   const details = createElement("div", "barcode-book-details");
 
   details.appendChild(
-    createElement("strong", "barcode-book-title", "Complete book details")
+    createElement("strong", "barcode-book-title", uiText("Complete book details"))
   );
 
   details.appendChild(
     createElement(
       "p",
       "barcode-book-author",
-      "Google Books found this ISBN, but the metadata is incomplete. Please enter the missing details."
+      uiText("Google Books found this ISBN, but the metadata is incomplete. Please enter the missing details.")
     )
   );
 
-  const titleLabel = createElement("label", "", "Title *");
+  const titleLabel = createElement("label", "", uiText("Title *"));
   const titleInput = createElement("input", "manual-book-title");
   titleInput.type = "text";
   titleInput.required = true;
   titleInput.maxLength = 250;
-  titleInput.placeholder = "Book title";
+  titleInput.placeholder = uiText("Book title");
 
-  const authorLabel = createElement("label", "", "Author *");
+  const authorLabel = createElement("label", "", uiText("Author *"));
   const authorInput = createElement("input", "manual-book-author");
   authorInput.type = "text";
   authorInput.required = true;
   authorInput.maxLength = 200;
-  authorInput.placeholder = "Author";
+  authorInput.placeholder = uiText("Author");
 
   const button = createElement(
     "button",
     "barcode-book-add",
-    "Continue"
+    uiText("Continue")
   );
   button.type = "button";
 
@@ -563,7 +563,7 @@ function renderManualBookLookup(isbn, language, cover) {
     const author = authorInput.value.trim();
 
     if (!title || !author) {
-      barcodeMessage.textContent = "Please enter both title and author.";
+      barcodeMessage.textContent = uiText("Please enter both title and author.");
       return;
     }
 
@@ -579,7 +579,7 @@ function renderManualBookLookup(isbn, language, cover) {
     renderBookPreview(currentBookMetadata);
 
     barcodeMessage.textContent =
-      "Book details ready. Check the metadata and audiobook availability.";
+      uiText("Book details ready. Check the metadata and audiobook availability.");
   });
 
   details.append(
@@ -602,11 +602,11 @@ async function attachCover(book, coverInput) {
     encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
 
   const response = await fetch(coverUrl);
-  if (!response.ok) throw new Error("Cover download failed.");
+  if (!response.ok) throw new Error(uiText("Cover download failed."));
 
   const blob = await response.blob();
   if (!blob.type.startsWith("image/")) {
-    throw new Error("Downloaded file is not an image.");
+    throw new Error(uiText("Downloaded file is not an image."));
   }
 
   const extension = {
@@ -660,7 +660,7 @@ async function addBookMetadata() {
 
   if (book.cover && coverInput) {
     try {
-      barcodeMessage.textContent = "Adding book and downloading cover...";
+      barcodeMessage.textContent = uiText("Adding book and downloading cover...");
       await attachCover(book, coverInput);
       coverAdded = true;
     } catch (error) {
@@ -669,8 +669,8 @@ async function addBookMetadata() {
   }
 
   barcodeMessage.textContent = coverAdded
-    ? "Book and cover added to the form. You can edit the details."
-    : "Book added to the form. Please upload the cover manually if needed.";
+    ? uiText("Book and cover added to the form. You can edit the details.")
+    : uiText("Book added to the form. Please upload the cover manually if needed.");
 
   barcodePreview.hidden = true;
   isbnInput.value = "";

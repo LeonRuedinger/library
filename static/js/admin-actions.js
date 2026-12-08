@@ -49,7 +49,7 @@ function setBookProcessing(bookId, action) {
       refresh: "Refreshing links…"
     };
 
-    cover.dataset.processingLabel = labels[action] || "Working…";
+    cover.dataset.processingLabel = labels[action] || uiText("Working…");
 
     if (!cover.querySelector(".processing-book")) {
       const animatedBook = document.createElement("span");
@@ -81,7 +81,7 @@ async function checkWorkflow(runId) {
   }
 
   if (!response.ok) {
-    throw new Error(data.error || "Could not check workflow status.");
+    throw new Error(data.error || uiText("Could not check workflow status."));
   }
 
   return data;
@@ -125,7 +125,7 @@ async function pollWorkflow(bookId, runId) {
         return;
       }
 
-      alert(`Website rebuild failed: ${data.conclusion || "Unknown result"}`);
+      alert(`${uiText("Website rebuild failed")}: ${document.documentElement.lang === "de" ? uiText("Unknown result") : data.conclusion || uiText("Unknown result")}`);
       window.location.reload();
       return;
 
@@ -145,10 +145,10 @@ function renderOperationNotifications() {
   container.replaceChildren();
 
   const labels = {
-    archive: "Archiving book",
-    restore: "Restoring book",
-    delete: "Deleting book",
-    refresh: "Refreshing audiobook links"
+    archive: uiText("Archiving book"),
+    restore: uiText("Restoring book"),
+    delete: uiText("Deleting book"),
+    refresh: uiText("Refreshing audiobook links")
   };
 
   for (const [bookId, operation] of Object.entries(getPendingOperations())) {
@@ -157,7 +157,7 @@ function renderOperationNotifications() {
 
     const message = document.createElement("span");
     message.textContent =
-      `${labels[operation.action] || "Processing book"} (ID: ${bookId})…`;
+      `${labels[operation.action] || uiText("Processing book")} (ID: ${bookId})…`;
 
     const spinner = document.createElement("span");
     spinner.className = "operation-spinner";
@@ -205,17 +205,17 @@ document.addEventListener("click", async (event) => {
   if (!["archive", "restore", "refresh", "delete"].includes(action)) return;
 
   const labels = {
-    archive: "Archive this book?",
-    restore: "Restore this book?",
-    refresh: "Refresh audiobook links for this book?",
-    delete: "PERMANENTLY delete this book? This cannot be undone."
+    archive: uiText("Archive this book?"),
+    restore: uiText("Restore this book?"),
+    refresh: uiText("Refresh audiobook links for this book?"),
+    delete: uiText("PERMANENTLY delete this book? This cannot be undone.")
   };
 
   if (action !== "refresh" && !confirm(labels[action])) return;
 
   const originalText = button.textContent;
   button.disabled = true;
-  button.textContent = "Working…";
+  button.textContent = uiText("Working…");
 
   try {
     const token = sessionStorage.getItem(ADMIN_TOKEN_KEY);
@@ -238,11 +238,11 @@ document.addEventListener("click", async (event) => {
         return;
       }
 
-      throw new Error(data.error || "Request failed.");
+      throw new Error(data.error || uiText("Request failed."));
     }
 
     if (!data.runId) {
-      throw new Error("The rebuild started, but GitHub did not return a workflow run ID.");
+      throw new Error(uiText("The rebuild started, but GitHub did not return a workflow run ID."));
     }
 
     const pending = getPendingOperations();
@@ -256,7 +256,7 @@ document.addEventListener("click", async (event) => {
   window.location.reload();
 
   } catch (error) {
-    alert(error.message);
+    alert(uiError(error, "Request failed."));
     button.disabled = false;
     button.textContent = originalText;
   }

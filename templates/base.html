@@ -7,10 +7,13 @@
 <meta name="theme-color" content="#0b2a5b">
 <meta name="robots" content="noindex,nofollow">
 <title>$title · $site</title>
-<link rel="stylesheet" href="${root}static/style.css">
-<script src="${root}static/js/auth.js"></script>
+<link rel="stylesheet" href="${root}static/style.css?v=$asset_version">
+<script src="${root}static/js/locale.js?v=$asset_version"></script>
+<script src="${root}static/js/i18n.js?v=$asset_version"></script>
+<script src="${root}static/js/auth.js?v=$asset_version"></script>
 </head>
 <body>
+$language_selector
 $body
 <div id="operation-notifications" role="status" aria-live="polite"></div>
 $scripts

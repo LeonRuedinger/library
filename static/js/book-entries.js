@@ -4,7 +4,7 @@ const addButton = document.getElementById("add-book");
 
 function updateBookNumbers() {
   entries.querySelectorAll(".book-entry").forEach((entry, index) => {
-    entry.querySelector(".entry-number").textContent = `Book ${index + 1}`;
+    entry.querySelector(".entry-number").textContent = uiText("Book {number}", { number: index + 1 });
     updateEntrySummary(entry);
   });
 }
@@ -17,7 +17,7 @@ function updateEntrySummary(entry) {
 
   summary.textContent = (title || author)
     ? [title, author].filter(Boolean).join(" — ")
-    : "New book";
+    : uiText("New book");
   summary.textContent += ` · ${lang === "de" ? "DE" : "EN"}`;
 }
 
@@ -54,7 +54,7 @@ function setupCoverInput(entry) {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Please select an image file.");
+      alert(uiText("Please select an image file."));
       coverInput.value = "";
       return;
     }
@@ -89,7 +89,7 @@ function setupCoverInput(entry) {
       const thumbnail = entry.querySelector(".entry-cover");
       thumbnail.src = compressedCover;
     } catch (error) {
-      alert("Could not load this image.");
+      alert(uiText("Could not load this image."));
       coverInput.value = "";
     } finally {
       URL.revokeObjectURL(objectUrl);

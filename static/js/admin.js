@@ -17,7 +17,7 @@ async function adminLogin(password) {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.error || "Login failed.");
+    throw new Error(data.error || uiText("Login failed."));
   }
 
   sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
@@ -32,7 +32,7 @@ async function adminRequest(path, body = {}) {
   const token = getAdminToken();
 
   if (!token) {
-    throw new Error("Not logged in.");
+    throw new Error(uiText("Not logged in."));
   }
 
   const response = await fetch(`${SUBMISSIONS_URL}/admin/${path}`, {
@@ -51,7 +51,7 @@ async function adminRequest(path, body = {}) {
       adminLogout();
     }
 
-    throw new Error(data.error || "Admin request failed.");
+    throw new Error(data.error || uiText("Admin request failed."));
   }
 
   return data;
@@ -94,7 +94,7 @@ loginForm.addEventListener("submit", async (event) => {
 
     window.location.replace(new URL("./", window.location.href).href);
   } catch (error) {
-    loginError.textContent = error.message;
+    loginError.textContent = uiError(error, "Login failed.");
   }
 });
 

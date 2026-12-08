@@ -1430,44 +1430,6 @@ article.card.is-processing.is-restore .cover::before {
         0 21px 5px #0005;
 }
 
-.audiobook-check-row {
-    display: flex;
-    justify-content: flex-end;
-    margin: -8px 0 20px;
-}
-
-#audiobook-check-row button,
-#open-audiobook-check {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 42px;
-    padding: 9px 14px;
-    border: 1.5px solid var(--btn);
-    border-radius: 12px;
-    background: transparent;
-    color: var(--btn);
-    font: inherit;
-    font-size: .85rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background .15s, transform .12s;
-}
-
-#open-audiobook-check:hover {
-    background: var(--chip);
-}
-
-#open-audiobook-check:active {
-    transform: scale(.98);
-}
-
-#open-audiobook-check:focus-visible {
-    outline: 3px solid var(--sky);
-    outline-offset: 2px;
-}
-
 .audiobook-results {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1549,16 +1511,6 @@ article.card.is-processing.is-restore .cover::before {
     font-size: .9rem;
 }
 
-@media (max-width: 520px) {
-    .audiobook-check-row {
-        justify-content: stretch;
-    }
-
-    #open-audiobook-check {
-        width: 100%;
-    }
-}
-
 .audiobook-status.cart {
     color: #9a6500;
     background: #fff0cc;
@@ -1628,4 +1580,22 @@ article.card.is-processing.is-restore .cover::before {
 
 .provider-link:hover .provider-icon img {
     transform: scale(1.12);
+}
+
+.site-language {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .5rem;
+    padding: .5rem 1rem;
+    font-size: .85rem;
+}
+
+.site-language select {
+    background: var(--btn);
+    color: var(--btntext, white);
+    border: 1px solid currentColor;
+    border-radius: .4rem;
+    padding: .3rem .5rem;
+    font: inherit;
 }

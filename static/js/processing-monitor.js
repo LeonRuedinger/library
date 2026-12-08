@@ -3,11 +3,11 @@
 const MONITOR_STORAGE_KEY = "libraryProcessingMonitor";
 
 const STAGE_TITLES = {
-  queued: "Waiting for processing",
-  preparing: "Preparing your books",
-  processing: "Processing your books",
-  publishing_final: "Publishing the library",
-  pending_ready: "Your books are ready!"
+  queued: uiText("Waiting for processing"),
+  preparing: uiText("Preparing your books"),
+  processing: uiText("Processing your books"),
+  publishing_final: uiText("Publishing the library"),
+  pending_ready: uiText("Your books are ready!")
 };
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -25,13 +25,14 @@ async function monitorProcessing(status, submissionMessage, submissionStartedAt)
   while (true) {
     try {
       const response = await fetch(statusUrl, { method: "GET", cache: "no-store" });
-      if (!response.ok) throw new Error("Status request failed.");
+      if (!response.ok) throw new Error(uiText("Status request failed."));
 
       const data = await response.json();
 
       showSubmissionOverlay(
-        STAGE_TITLES[data.stage] || "Processing your books",
-        data.message
+        STAGE_TITLES[data.stage] || uiText("Processing your books"),
+        document.documentElement.lang === "de"
+          ? (STAGE_TITLES[data.stage] || uiText("Processing your books")) : data.message
       );
 
       if (data.state === "pending_ready" && !monitorData.pendingReloaded) {
@@ -39,7 +40,7 @@ async function monitorProcessing(status, submissionMessage, submissionStartedAt)
         monitorData.pendingReloaded = true;
         sessionStorage.setItem(MONITOR_STORAGE_KEY, JSON.stringify(monitorData));
 
-        status.textContent = submissionMessage + "\n\n✓ New books are visible! Refreshing...";
+        status.textContent = submissionMessage + "\n\n" + uiText("✓ New books are visible! Refreshing...");
         await sleep(1500);
         window.location.reload();
         return;
@@ -48,7 +49,7 @@ async function monitorProcessing(status, submissionMessage, submissionStartedAt)
       if (data.state === "completed") {
         sessionStorage.removeItem(MONITOR_STORAGE_KEY);
 
-        status.textContent = submissionMessage + "\n\n✓ Library fully updated! Refreshing...";
+        status.textContent = submissionMessage + "\n\n" + uiText("✓ Library fully updated! Refreshing...");
         await sleep(1500);
         window.location.reload();
         return;
@@ -58,15 +59,15 @@ async function monitorProcessing(status, submissionMessage, submissionStartedAt)
         sessionStorage.removeItem(MONITOR_STORAGE_KEY);
 
         showSubmissionOverlay(
-          "Processing failed",
-          "Something went wrong while updating the library. " +
-          "Please check the workflow details."
+          uiText("Processing failed"),
+          uiText("Something went wrong while updating the library. ") +
+          uiText("Please check the workflow details.")
         );
         overlayMessage.textContent += " " + data.url;
         return;
       }
     } catch (error) {
-      status.textContent = submissionMessage + "\n\n⚠ Could not retrieve status. Retrying...";
+      status.textContent = submissionMessage + "\n\n" + uiText("⚠ Could not retrieve status. Retrying...");
       hideSubmissionOverlay();
     }
 

@@ -3,16 +3,16 @@ function buildResultMessage(result) {
   const lines = [];
 
   if (result.added?.length) {
-    lines.push("✓ Added:");
+    lines.push(uiText("✓ Added:"));
     result.added.forEach(book => lines.push(`• ${book.title} — ${book.author}`));
   }
 
   if (result.duplicates?.length) {
-    lines.push("", "Skipped (already exists):");
+    lines.push("", uiText("Skipped (already exists):"));
     result.duplicates.forEach(book => lines.push(`• ${book.title} — ${book.author}`));
   }
 
-  if (result.message) {
+  if (result.message && document.documentElement.lang !== "de") {
     lines.push("", result.message);
   }
 
@@ -27,13 +27,13 @@ document.getElementById("book-form").addEventListener("submit", async event => {
   const status = document.getElementById("submission-status");
 
   if (!isLocalTest && !turnstileToken) {
-    status.textContent = "Please complete the security verification.";
+    status.textContent = uiText("Please complete the security verification.");
     return;
   }
 
   button.disabled = true;
   addButton.disabled = true;
-  status.textContent = "Submitting...";
+  status.textContent = uiText("Submitting...");
 
   try {
     const submissionStartedAt = new Date().toISOString();
@@ -47,7 +47,7 @@ document.getElementById("book-form").addEventListener("submit", async event => {
     const result = await response.json();
 
     if (!response.ok && !result.duplicates) {
-      throw new Error(result.error || "Submission failed.");
+      throw new Error(result.error || uiText("Submission failed."));
     }
 
     const message = buildResultMessage(result);
@@ -61,13 +61,13 @@ document.getElementById("book-form").addEventListener("submit", async event => {
 
     if (result.success && result.deploymentTriggered) {
       showSubmissionOverlay(
-        "Preparing your books",
-        "Your submission was successful. Preparing the updated library..."
+        uiText("Preparing your books"),
+        uiText("Your submission was successful. Preparing the updated library...")
       );
       monitorProcessing(status, message, submissionStartedAt);
     }
   } catch (error) {
-    status.textContent = error.message;
+    status.textContent = uiError(error, "Submission failed.");
   } finally {
     resetTurnstile();
     button.disabled = false;
