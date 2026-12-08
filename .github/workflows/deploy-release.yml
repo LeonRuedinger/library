@@ -81,6 +81,9 @@ jobs:
         if: inputs.ref != 'feature/dynamic-book-catalogue'
         env:
           WITH_INDEX: ${{ inputs.with_index }}
+          RELEASE_REF: ${{ inputs.ref }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ inputs.ref == 'main' && secrets.CLOUDFLARE_D1_READ_TOKEN || '' }}
         run: |
           args=()
           csv=books_linked.csv
@@ -94,7 +97,11 @@ jobs:
             args+=(--with-index)
           fi
 
-          python bookpages.py "$csv" \
+          build=(python bookpages.py "$csv")
+          if [[ "$RELEASE_REF" == "main" ]]; then
+            build=(python -B catalogue/build_legacy_release.py)
+          fi
+          "${build[@]}" \
             "${args[@]}" \
             --covers-dir . \
             --out site \
