@@ -129,7 +129,13 @@ async function pollWorkflow(bookId, runId) {
         return;
       }
 
-      alert(`${uiText("Website rebuild failed")}: ${document.documentElement.lang === "de" ? uiText("Unknown result") : data.conclusion || uiText("Unknown result")}`);
+      const outcome = {
+        failure: uiText("Failed"),
+        cancelled: uiText("Cancelled"),
+        timed_out: uiText("Timed out"),
+      }[data.conclusion] || uiText("Unknown result");
+      const run = uiText("GitHub Actions run {id}", { id: runId });
+      alert(`${uiText("Website rebuild failed")}: ${outcome} · ${run}`);
       window.location.reload();
       return;
 

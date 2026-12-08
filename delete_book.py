@@ -184,7 +184,7 @@ def remove_book(book_id):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not re.fullmatch(r"[a-z0-9]{5}", sys.argv[1]):
+    if len(sys.argv) != 2 or not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,23}", sys.argv[1]):
         sys.exit("Usage: python delete_book.py BOOK_ID")
 
     try:

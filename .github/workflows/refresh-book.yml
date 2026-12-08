@@ -46,7 +46,7 @@ jobs:
 
           book_id = os.environ["BOOK_ID"]
 
-          if not re.fullmatch(r"[a-z0-9]{5}", book_id):
+          if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,23}", book_id):
               sys.exit("Invalid book ID")
 
           with open("books_linked.ids.json", encoding="utf-8") as f:
