@@ -70,6 +70,7 @@ ASSET_VERSION = hashlib.sha256(
     json.dumps(UI_DE, sort_keys=True).encode("utf-8")
     + b"".join(asset.read_bytes() for asset in sorted((STATIC_DIR / "js").glob("*.js")))
     + (STATIC_DIR / "style.css").read_bytes()
+    + (STATIC_DIR / "images" / "library-logo.webp").read_bytes()
 ).hexdigest()[:12]
 
 SERVICES = [("audible", "Audible"), ("storytel", "Storytel"), ("bookbeat", "BookBeat")]
