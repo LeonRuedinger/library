@@ -53,7 +53,6 @@ import html
 import json
 import os
 import re
-import secrets
 import shutil
 import sys
 import unicodedata
@@ -83,8 +82,6 @@ DEFAULT_SEARCH = {
     "bookbeat": "https://www.bookbeat.com/de/search?query={q}",
 }
 
-ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no look-alike characters (i l o 0 1)
-ID_LENGTH = 5
 COVER_WIDTH = 420
 
 ZXING_SCRIPT = "https://unpkg.com/@zxing/browser@0.2.1"
@@ -158,11 +155,13 @@ class IdStore:
 
         if key not in self.ids:
             used = set(self.ids.values())
+            salt = 0
             while True:
-                new = "".join(secrets.choice(ID_ALPHABET) for _ in range(ID_LENGTH))
-                if new not in used:
+                candidate = hashlib.sha256(f"legacy-library|{salt}|{key}".encode("utf-8")).hexdigest()[:24]
+                if candidate not in used:
+                    self.ids[key] = candidate
                     break
-            self.ids[key] = new
+                salt += 1
         return self.ids[key]
 
     def save(self):

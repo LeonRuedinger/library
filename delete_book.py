@@ -7,6 +7,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from bookpages import IdStore
+
 
 ROOT = Path(__file__).resolve().parent
 
@@ -59,6 +61,15 @@ def remove_book(book_id):
 
     ids = id_data.get("ids", {})
     matches = [key for key, value in ids.items() if value == book_id]
+    master_rows, master_cols = read_csv(master_path)
+    if not matches:
+        # A manual build can publish a deterministic ID without committing the ID store.
+        store = IdStore(ids_path)
+        for row in master_rows:
+            title, author = row.get("title", "").strip(), row.get("author", "").strip()
+            key = norm_key(title, author)
+            if title and key not in ids and store.get(key) == book_id:
+                matches.append(key)
 
     if len(matches) != 1:
         raise ValueError(
@@ -69,11 +80,9 @@ def remove_book(book_id):
     key = matches[0]
 
     # Load and validate the authoritative master CSV.
-    master_rows, master_cols = read_csv(master_path)
-
     matching_master = [
         row for row in master_rows
-        if norm_key(row.get("title", ""), row.get("author", "")) == key
+        if norm_key(row.get("title", "").strip(), row.get("author", "").strip()) == key
     ]
 
     if len(matching_master) != 1:
@@ -98,7 +107,7 @@ def remove_book(book_id):
     ]
 
     # Remove the stable ID.
-    del ids[key]
+    ids.pop(key, None)
 
     # Remove the ID from the archive.
     if archive_path.exists():
