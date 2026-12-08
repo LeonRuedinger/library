@@ -847,6 +847,8 @@ export default {
     const allowedOrigins = [
       env.FRONTEND_ORIGIN || "http://localhost:8000",
       env.PAGES_FRONTEND_ORIGIN,
+      "https://schatzisstackofshame.de",
+      "https://www.schatzisstackofshame.de",
     ].filter(Boolean);
     const headers = new Headers({
       "Cache-Control": "no-store",
