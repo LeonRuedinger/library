@@ -20,20 +20,20 @@
  },
  "furcht und elend des 3 reichs|bertolt brecht|de|audible": {
   "result": "none",
-  "ts": "2026-12-06",
+  "ts": "2026-12-08",
   "misses": 2,
   "last_refresh_week": "2026-W49"
  },
  "furcht und elend des 3 reichs|bertolt brecht|de|storytel": {
   "result": "found",
-  "ts": "2026-12-06",
+  "ts": "2026-12-08",
   "score": 0.8666666666666667,
   "misses": 0,
   "last_refresh_week": "2026-W49"
  },
  "furcht und elend des 3 reichs|bertolt brecht|de|bookbeat": {
   "result": "none",
-  "ts": "2026-12-06",
+  "ts": "2026-12-08",
   "misses": 2,
   "last_refresh_week": "2026-W49"
  },
