@@ -116,10 +116,13 @@
   "Monthly price (€)": "Monatspreis (€)",
   "Monthly listening limit (hours)": "Monatliches Stundenlimit",
   "{count} credits per Audible month. Plus titles use no credits.": "{count} Guthaben pro Audible-Monat. Titel aus Audible Plus brauchen kein Guthaben.",
-  "Already paid subscription": "Bereits bezahltes Abo",
-  "None": "Keins",
-  "Provider": "Anbieter",
-  "Paid through month": "Bezahlt bis einschließlich",
+  "Already paid subscriptions": "Bereits bezahlte Abos",
+  "Enter the last paid month for each active subscription. Leave the other providers blank.": "Trag für jedes aktive Abo den letzten bereits bezahlten Monat ein. Lass die anderen Felder leer.",
+  "Subscription renewals": "Abos verlängern oder kündigen",
+  "Renewal needed for {month}.": "Für {month} ist eine Verlängerung nötig.",
+  "Unused in this plan. Consider canceling before it renews.": "In diesem Plan nicht benötigt. Du kannst das Abo vor der nächsten Verlängerung kündigen.",
+  "Last used in {month}. Consider canceling before it renews.": "Zuletzt im {month} eingeplant. Du kannst das Abo vor der nächsten Verlängerung kündigen.",
+  "Current payment covers every planned use.": "Alle eingeplanten Titel sind durch das bereits bezahlte Abo abgedeckt.",
   "Reading priorities": "Prioritäten aus dem SUB",
   "Choose books": "Bücher auswählen",
   "Choose books from your SUB": "Bücher vom SUB auswählen",
@@ -148,5 +151,5 @@
   "Unscheduled books": "Noch nicht eingeplante Bücher",
   "No suitable slot in this plan": "In diesem Plan kein passender Platz",
   "Runtime needed": "Spieldauer fehlt",
-  "The plan uses whole books and one provider per calendar month.": "Der Plan rechnet mit ganzen Büchern und einem Anbieter pro Kalendermonat."
+  "The plan uses whole books and allows one paid subscription per month in addition to those already paid.": "Der Plan rechnet mit ganzen Büchern. Zu den bereits bezahlten Abos kann pro Monat ein weiteres kostenpflichtiges Abo dazukommen."
 }

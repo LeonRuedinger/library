@@ -233,20 +233,15 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     details.append(group);
   }
 
-  const existing = element("fieldset", "", "optimizer-settings-grid");
-  existing.append(element("legend", t("Already paid subscription")));
-  const prepaid = element("select");
-  for (const provider of ["", ...PROVIDERS]) {
-    const option = element("option", NAMES[provider] ?? t("None"));
-    option.value = provider;
-    prepaid.append(option);
+  const existing = element("fieldset", "", "optimizer-settings-grid optimizer-prepaid");
+  existing.append(element("legend", t("Already paid subscriptions")));
+  existing.append(element("p", t("Enter the last paid month for each active subscription. Leave the other providers blank."), "optimizer-credit-note"));
+  const paidThroughFields = {};
+  for (const provider of PROVIDERS) {
+    const saved = preferences.paidThrough?.[provider] ??
+      (preferences.prepaidProvider === provider ? preferences.prepaidThrough : "");
+    paidThroughFields[provider] = field(existing, NAMES[provider], monthInput(saved ?? ""));
   }
-  prepaid.value = preferences.prepaidProvider ?? "";
-  field(existing, t("Provider"), prepaid);
-  const through = monthInput(preferences.prepaidThrough ?? "");
-  through.required = Boolean(prepaid.value);
-  prepaid.onchange = () => { through.required = Boolean(prepaid.value); };
-  field(existing, t("Paid through month"), through);
   details.append(existing);
   schedule.append(details);
 
@@ -375,7 +370,7 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     event.preventDefault();
     const settings = {
       start: start.value, hoursPerWeek: Number(weekly.value),
-      prepaidProvider: prepaid.value, prepaidThrough: through.value,
+      paidThrough: Object.fromEntries(PROVIDERS.map(provider => [provider, paidThroughFields[provider].value])),
       plans: Object.fromEntries(Object.entries(planFields).map(([provider, fields]) => [
         provider, { price: optionalNumber(fields.price), hourLimit: optionalNumber(fields.hourLimit) },
       ])),
@@ -385,17 +380,22 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     const plan = optimizeSubscriptions(ranked.map(id => byId.get(id)), settings);
     const months = element("div", "", "optimizer-months");
     const monthFormat = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" });
+    const monthLabel = month => monthFormat.format(new Date(`${month}-01T00:00:00Z`));
     for (const month of plan.months) {
       const node = element("section", "", "optimizer-panel");
-      const date = new Date(month.month + "-01T00:00:00Z");
-      node.append(element("h3", monthFormat.format(date)));
-      node.append(element("strong", NAMES[month.provider] ?? t("No subscription")));
-      if (month.provider) node.append(element("p", month.prepaid ? t("Already paid")
-        : month.cost == null ? t("Price not entered") : price(month.cost)));
-      if (month.provider === "audible") {
-        node.append(element("p", t("Audible credits used: {count} of {total}", {
-          count: month.creditsUsed, total: AUDIBLE_MONTHLY_CREDITS,
-        })));
+      node.append(element("h3", monthLabel(month.month)));
+      if (!month.subscriptions.length) node.append(element("strong", t("No subscription")));
+      for (const subscription of month.subscriptions) {
+        const row = element("p", "", "optimizer-month-provider");
+        const status = subscription.prepaid ? t("Already paid")
+          : subscription.price == null ? t("Price not entered") : price(subscription.price);
+        row.append(element("strong", NAMES[subscription.provider]), ` · ${status}`);
+        node.append(row);
+        if (subscription.provider === "audible") {
+          node.append(element("p", t("Audible credits used: {count} of {total}", {
+            count: month.creditsUsed, total: AUDIBLE_MONTHLY_CREDITS,
+          })));
+        }
       }
       if (month.books.length) {
         node.append(element("p", duration(month.minutes)));
@@ -404,7 +404,8 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
           const item = element("li");
           const link = element("a", book.title);
           link.href = bookUrl(book.id);
-          item.append(link, " · " + duration(book.minutes) + (book.credit ? " · " + t("1 credit") : ""));
+          const provider = month.subscriptions.length > 1 ? ` · ${NAMES[book.provider]}` : "";
+          item.append(link, provider + " · " + duration(book.minutes) + (book.credit ? " · " + t("1 credit") : ""));
           queue.append(item);
         }
         node.append(queue);
@@ -419,6 +420,27 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
       results.append(element("p", t("Estimated additional cost: {cost}", { cost: price(plan.cost) })));
     }
     results.append(months);
+    if (ranked.length && plan.renewals.length) {
+      results.append(element("h3", t("Subscription renewals")));
+      const renewals = element("ul", "", "optimizer-renewals");
+      const finalMonth = plan.months.at(-1).month;
+      for (const { provider, lastUsed, renewIn } of plan.renewals) {
+        const item = element("li");
+        let advice;
+        if (renewIn) {
+          advice = t("Renewal needed for {month}.", { month: monthLabel(renewIn) });
+        } else if (!lastUsed) {
+          advice = t("Unused in this plan. Consider canceling before it renews.");
+        } else if (settings.paidThrough[provider] < finalMonth) {
+          advice = t("Last used in {month}. Consider canceling before it renews.", { month: monthLabel(lastUsed) });
+        } else {
+          advice = t("Current payment covers every planned use.");
+        }
+        item.append(element("strong", NAMES[provider]), ` · ${advice}`);
+        renewals.append(item);
+      }
+      results.append(renewals);
+    }
     if (plan.remaining.length) {
       results.append(element("h3", t("Unscheduled books")));
       const remaining = element("ul");
@@ -429,7 +451,7 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
       }
       results.append(remaining);
     }
-    results.append(element("p", t("The plan uses whole books and one provider per calendar month.")));
+    results.append(element("p", t("The plan uses whole books and allows one paid subscription per month in addition to those already paid.")));
   };
   if (preferences.start && form.checkValidity()) form.requestSubmit();
 }

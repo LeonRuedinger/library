@@ -1431,3 +1431,13 @@
 .optimizer-results h3 {
     margin-top: 16px;
 }
+
+.optimizer-month-provider {
+    margin: 0 0 8px;
+}
+
+.optimizer-renewals {
+    display: grid;
+    gap: 6px;
+    padding-left: 1.3rem;
+}

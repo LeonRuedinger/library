@@ -10,15 +10,17 @@ function book(id, provider, status = "included", durationMinutes = 300, series) 
   return { id, title: id, series, availability: [{ provider, status, durationMinutes, url: "https://example.test/" + id }] };
 }
 
+const titlesByMonth = plan => plan.months.map(month => month.books.map(book => book.id));
+const providersByMonth = plan => plan.months.map(month => month.subscriptions.map(subscription => subscription.provider));
+
 test("uses both monthly Audible credits on ranked volumes and keeps Plus eligible", () => {
   const picks = [
     ...[1, 2, 3].map(sequence => book(`volume-${sequence}`, "audible", "credit", 300, { id: "series", sequence })),
     book("plus", "audible"), book("storytel pick", "storytel"),
   ];
   const plan = optimizeSubscriptions(picks, { ...settings, partnerPicks: 2, partnerPlus: 0, startingCredits: 99 });
-  assert.deepEqual(plan.months.map(month => [month.provider, month.books.map(book => book.id)]), [
-    ["audible", ["volume-1", "volume-2", "plus"]], ["audible", ["volume-3"]], ["storytel", ["storytel pick"]],
-  ]);
+  assert.deepEqual(providersByMonth(plan), [["audible"], ["audible"], ["storytel"]]);
+  assert.deepEqual(titlesByMonth(plan), [["volume-1", "volume-2", "plus"], ["volume-3"], ["storytel pick"]]);
   assert.deepEqual(plan.months.map(month => month.creditsUsed), [2, 1, 0]);
 });
 
@@ -30,13 +32,13 @@ test("chooses a mix by ranking, month capacity, and prepaid plans while keeping 
     book("purchase", "storytel", "purchase"),
   ];
   const plan = optimizeSubscriptions(picks, {
-    ...settings, prepaidProvider: "bookbeat", prepaidThrough: "2027-01",
+    ...settings, paidThrough: { bookbeat: "2027-01" },
   });
-  assert.deepEqual(plan.months.map(month => [month.provider, month.books.map(book => book.id)]), [
-    ["bookbeat", ["volume-one"]], ["storytel", ["volume-two"]], ["bookbeat", ["another-volume"]],
-  ]);
+  assert.deepEqual(providersByMonth(plan), [["bookbeat", "storytel"], ["bookbeat"], []]);
+  assert.deepEqual(titlesByMonth(plan), [["volume-one", "volume-two"], ["another-volume"], []]);
   assert.equal(plan.cost, 27);
   assert.deepEqual(plan.remaining.map(book => book.id), ["purchase"]);
+  assert.deepEqual(plan.renewals, [{ provider: "bookbeat", lastUsed: "2027-02", renewIn: "2027-02" }]);
 });
 
 test("uses a runtime override when a linked edition has no runtime and respects calendar-month hours", () => {
@@ -55,6 +57,50 @@ test("recommends no subscription for months without scheduled books or prepaid p
     book("storytel third", "storytel"),
   ];
   const plan = optimizeSubscriptions(picks, { ...settings, keepAudible: true });
-  assert.deepEqual(plan.months.map(month => month.provider), ["storytel", null, null]);
+  assert.deepEqual(providersByMonth(plan), [["storytel"], [], []]);
   assert.equal(plan.months[0].books.length, 3);
+});
+
+test("uses overlapping prepaid providers for distinct books within the shared listening budget", () => {
+  const first = book("first", "bookbeat", "included", 280);
+  first.availability.push(...book("first", "storytel", "included", 280).availability);
+  const picks = [first, book("second", "bookbeat", "included", 480), book("third", "storytel", "included", 720)];
+  const plan = optimizeSubscriptions(picks, {
+    ...settings, hoursPerWeek: 3, paidThrough: { bookbeat: "2027-01", storytel: "2027-02" },
+  });
+  assert.deepEqual(providersByMonth(plan), [["storytel", "bookbeat"], ["storytel"], []]);
+  assert.deepEqual(titlesByMonth(plan), [["first", "second"], ["third"], []]);
+  assert.equal(plan.cost, 0);
+  assert.deepEqual(plan.renewals, [
+    { provider: "bookbeat", lastUsed: "2027-01", renewIn: undefined },
+    { provider: "storytel", lastUsed: "2027-02", renewIn: undefined },
+  ]);
+});
+
+test("prefers the cheaper subscription for equivalent coverage and marks the expensive one unused", () => {
+  const pick = book("overlap", "audible", "credit");
+  pick.availability.push(...book("overlap", "bookbeat").availability);
+  for (const through of ["2026-12", "2027-02"]) {
+    const plan = optimizeSubscriptions([pick], {
+      ...settings, paidThrough: { audible: through, bookbeat: through },
+    });
+    assert.deepEqual(providersByMonth(plan), [["bookbeat"], [], []]);
+    assert.equal(plan.cost, through === "2026-12" ? 10 : 0);
+    assert.deepEqual(plan.renewals, [
+      { provider: "audible", lastUsed: undefined, renewIn: undefined },
+      { provider: "bookbeat", lastUsed: "2027-01", renewIn: through === "2026-12" ? "2027-01" : undefined },
+    ]);
+  }
+});
+
+test("compares known alternatives when both plans use another provider with an unknown price", () => {
+  const overlap = book("overlap", "bookbeat");
+  overlap.availability.push(...book("overlap", "storytel").availability);
+  const plan = optimizeSubscriptions([book("Audible exclusive", "audible", "credit"), overlap], {
+    ...settings,
+    plans: { ...settings.plans, audible: { price: null }, storytel: { price: 5 } },
+    paidThrough: { audible: "2027-01", bookbeat: "2027-01", storytel: "2027-01" },
+  });
+  assert.deepEqual(providersByMonth(plan), [["audible", "storytel"], [], []]);
+  assert.equal(plan.cost, 0);
 });
