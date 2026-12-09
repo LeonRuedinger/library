@@ -1,4 +1,8 @@
 {
+  "Replace cover": "Cover ersetzen",
+  "New cover preview": "Vorschau des neuen Covers",
+  "Invalid JPEG cover.": "Ungültiges JPEG-Cover.",
+  "Cover must be a JPEG of at most 512 KiB.": "Das Cover muss ein JPEG mit höchstens 512 KiB sein.",
   "Cancel": "Abbrechen",
   "This permanently removes the book from the catalogue. If it is the last book you kept from its series, unused series entries are also removed.": "Das Buch wird dauerhaft aus dem Katalog entfernt. Ist es dein letztes Buch aus dieser Reihe, werden auch ungenutzte Reiheneinträge gelöscht.",
   "Restore": "Auf den SUB",

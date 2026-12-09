@@ -354,3 +354,34 @@ test("opening a newly added series continues pending checks without a manual ref
   }
   assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [book.id]);
 });
+
+test("editing a book replaces its cover atomically with the metadata", async t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const insert = db.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, cover_ref, sort_order, lookup_state)
+    VALUES (?, ?, ?, 'Author', '', 'de', ?, 1, 'checked')`);
+  insert.run("book-one", "first|author", "First", "covers/first.jpg");
+  insert.run("book-two", "second|author", "Second", null);
+  const { json, request } = catalogueClient(db);
+  const path = "/catalogue/book-one";
+  const metadata = { title: "First", author: "Author", lang: "de", publisher: "", description: "" };
+  const upload = bytes => "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64");
+  const firstCover = [255, 216, 255, 224, 255, 217];
+  const secondCover = [255, 216, 255, 225, 255, 217];
+  assert.equal((await json(path, "PATCH", { metadata })).book.cover_ref, "covers/first.jpg");
+  const result = await json(path, "PATCH", { metadata, cover: upload(firstCover) });
+  assert.equal(result.book.id, "book-one");
+  assert.equal(result.book.cover_ref, "d1:jpeg");
+  await json(path, "PATCH", { metadata, cover: upload(secondCover) });
+  assert.equal((await request(path, "PATCH", { metadata, cover: "invalid" })).status, 400);
+  assert.equal((await request(path, "PATCH", {
+    metadata: { ...metadata, title: "Second" }, cover: upload(firstCover),
+  })).status, 409);
+  await json(path, "PATCH", { metadata: { ...metadata, publisher: "New publisher" } });
+  const image = await request(path + "/cover");
+  assert.equal(image.headers.get("Content-Type"), "image/jpeg");
+  assert.deepEqual([...new Uint8Array(await image.arrayBuffer())], secondCover);
+  const { books } = await json("/catalogue");
+  assert.equal(books.find(book => book.id === "book-one").cover_ref, "d1:jpeg");
+});

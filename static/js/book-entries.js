@@ -59,31 +59,9 @@ function setupCoverInput(entry) {
     const file = coverInput.files[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      (window.catalogueNotice ?? window.alert)(catalogueText("Please select an image file."));
-      coverInput.value = "";
-      return;
-    }
-
-    const image = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    image.src = objectUrl;
-
     try {
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = reject;
-      });
-
-      const maxSize = window.catalogueConfig ? 600 : 1200;
-      const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
-
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-
-      const compressedCover = canvas.toDataURL("image/jpeg", 0.82);
+      const compressedCover = await compressBookCover(file);
+      if (coverInput.files[0] !== file) return;
       entry.dataset.compressedCover = compressedCover;
 
       const preview = document.createElement("img");
@@ -95,10 +73,9 @@ function setupCoverInput(entry) {
       const thumbnail = entry.querySelector(".entry-cover");
       thumbnail.src = compressedCover;
     } catch (error) {
-      (window.catalogueNotice ?? window.alert)(catalogueText("Could not load this image."));
+      if (coverInput.files[0] !== file) return;
+      (window.catalogueNotice ?? window.alert)(error.message);
       coverInput.value = "";
-    } finally {
-      URL.revokeObjectURL(objectUrl);
     }
   });
 }

@@ -1241,11 +1241,24 @@ export default {
             const { title, author, publisher, lang, description } = fields;
             const key = bookKey(title, author);
             const db = env.CATALOGUE_DB;
-            const book = await db.prepare(
-              `UPDATE books SET title = ?, author = ?, publisher = ?, lang = ?, description = ?, normalized_key = ?
-               WHERE id = ? AND NOT EXISTS (SELECT 1 FROM books WHERE normalized_key = ? AND id != ?)
-               RETURNING ${BOOK_FIELDS}`
-            ).bind(title, author, publisher, lang, description || null, key, id, key, id).first();
+            let jpeg;
+            try {
+              jpeg = coverData(body.cover);
+            } catch (error) {
+              return json({ error: error.message }, 400);
+            }
+            const eligible = "id = ? AND NOT EXISTS (SELECT 1 FROM books WHERE normalized_key = ? AND id != ?)";
+            const update = db.prepare(
+              `UPDATE books SET title = ?, author = ?, publisher = ?, lang = ?, description = ?, normalized_key = ?,
+                                cover_ref = COALESCE(?, cover_ref)
+               WHERE ${eligible} RETURNING ${BOOK_FIELDS}`
+            ).bind(title, author, publisher, lang, description || null, key, jpeg ? UPLOADED_COVER : null, id, key, id);
+            const book = jpeg ? (await db.batch([
+              db.prepare(`INSERT INTO book_covers (book_id, jpeg)
+                SELECT id, ? FROM books WHERE ${eligible}
+                ON CONFLICT (book_id) DO UPDATE SET jpeg = excluded.jpeg`).bind(jpeg, id, key, id),
+              update,
+            ]))[1].results[0] : await update.first();
             if (book) return json({ book });
             const existing = await db.prepare("SELECT id FROM books WHERE id = ?").bind(id).first();
             return existing ? json({ error: "A book with this title and author already exists." }, 409)

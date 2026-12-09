@@ -977,3 +977,9 @@
 .catalogue-shelf .book-form-dialog :is(.primary, #submit-book) {
     color: var(--btn-text);
 }
+
+.metadata-cover-preview {
+    max-width: 100%;
+    max-height: 160px;
+    border-radius: 6px;
+}

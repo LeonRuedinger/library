@@ -614,6 +614,16 @@
       group.append(label);
       form.append(group);
     }
+    const coverLabel = element("label", "", catalogueText("Replace cover"));
+    const coverInput = element("input");
+    coverInput.type = "file";
+    coverInput.accept = "image/*";
+    const coverPreview = element("img", "metadata-cover-preview");
+    coverPreview.alt = catalogueText("New cover preview");
+    coverPreview.hidden = true;
+    coverLabel.append(coverInput);
+    form.append(coverLabel, coverPreview);
+    let newCover;
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "alert");
     const actions = element("div", "metadata-edit-actions");
@@ -622,6 +632,26 @@
     cancel.addEventListener("click", () => dialog.close());
     const save = element("button", "", catalogueText("Save changes"));
     save.type = "submit";
+    coverInput.addEventListener("change", async () => {
+      const file = coverInput.files[0];
+      newCover = undefined;
+      coverPreview.hidden = true;
+      coverPreview.removeAttribute("src");
+      feedback.textContent = "";
+      save.disabled = Boolean(file);
+      if (!file) return;
+      try {
+        const compressed = await compressBookCover(file);
+        if (coverInput.files[0] !== file) return;
+        newCover = compressed;
+        coverPreview.src = compressed;
+        coverPreview.hidden = false;
+      } catch (error) {
+        if (coverInput.files[0] !== file) return;
+        feedback.textContent = error.message;
+      }
+      save.disabled = false;
+    });
     actions.append(cancel, save);
     form.append(feedback, actions);
     dialog.append(form);
@@ -653,12 +683,14 @@
 
     form.addEventListener("submit", async event => {
       event.preventDefault();
+      if (save.disabled || (coverInput.files.length && !newCover)) return;
       const metadata = Object.fromEntries(new FormData(form));
       save.disabled = true;
       cancel.disabled = true;
+      coverInput.disabled = true;
       feedback.textContent = "";
       try {
-        if (await request(path, token, "PATCH", { metadata })) {
+        if (await request(path, token, "PATCH", { metadata, cover: newCover })) {
           dialog.close();
           await load();
         }
@@ -666,6 +698,7 @@
         feedback.textContent = error.message;
       } finally {
         cancel.disabled = false;
+        coverInput.disabled = false;
         save.disabled = false;
       }
     });
