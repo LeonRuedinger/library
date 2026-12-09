@@ -77,7 +77,7 @@ function planMonth(picks, plans, order, budget, alreadyPlanned) {
     provider, prepaid: budget.prepaid.has(provider), price: plans[provider].price,
   }));
   return { month: budget.month, subscriptions, books, minutes: budget.minutes - remaining,
-    score, scheduled, creditsUsed: AUDIBLE_MONTHLY_CREDITS - credits };
+    budgetMinutes: budget.minutes, score, scheduled, creditsUsed: AUDIBLE_MONTHLY_CREDITS - credits };
 }
 
 function priceDifference(candidate, best, plans, includePrepaid) {
