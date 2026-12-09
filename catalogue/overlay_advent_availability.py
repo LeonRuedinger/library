@@ -14,21 +14,21 @@ STATUSES = {"included": "included", "credit": "credit", "buy": "buy",
             "purchase": "buy", "none": "none", "unavailable": "none"}
 
 QUERY = """
-SELECT b.id, b.normalized_key, b.checked_at, a.provider, a.url, a.status, a.note
+SELECT b.id, b.normalized_key, b.checked_at, b.cover_ref, a.provider, a.url, a.status, a.note
 FROM books b LEFT JOIN book_availability a ON a.book_id = b.id
 WHERE b.series_only = 0
 ORDER BY b.id, a.provider
 """
 
 
-def read_d1():
+def read_d1(query=QUERY, params=()):
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
     database = os.environ.get("CATALOGUE_D1_DATABASE_ID", "")
     token = os.environ.get("CLOUDFLARE_D1_READ_TOKEN", "")
     if not re.fullmatch(r"[a-fA-F0-9]{32}", account) or not re.fullmatch(r"[a-fA-F0-9-]{36}", database) or not token:
         raise ValueError("Set CLOUDFLARE_ACCOUNT_ID, CATALOGUE_D1_DATABASE_ID and CLOUDFLARE_D1_READ_TOKEN.")
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
-    request = Request(endpoint, data=json.dumps({"sql": QUERY}).encode(),
+    request = Request(endpoint, data=json.dumps({"sql": query, "params": list(params)}).encode(),
                       headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     with urlopen(request, timeout=30) as response:
         payload = json.load(response)
@@ -43,13 +43,16 @@ def book_key(row):
     return " ".join(unicodedata.normalize("NFKC", f"{title}|{author}").casefold().split())
 
 
-def overlay(source, ids_path, output, records, master=None):
+def overlay(source, ids_path, output, records, master=None, resolve_cover=None):
     ids = json.loads(ids_path.read_text(encoding="utf-8"))["ids"]
     available = {}
     d1_ids = {}
+    covers = {}
     for record in records:
         if record.get("normalized_key"):
             d1_ids[record["normalized_key"]] = record["id"]
+        if resolve_cover and record.get("cover_ref"):
+            covers[record["id"]] = record["cover_ref"]
         if record["provider"] in PROVIDERS:
             available.setdefault(record["id"], []).append(record)
 
@@ -76,7 +79,13 @@ def overlay(source, ids_path, output, records, master=None):
     for row in rows:
         normalized = {key.strip().lower(): (value or "").strip() for key, value in row.items()}
         key = unicodedata.normalize("NFKC", f"{normalized['title']}|{normalized.get('author', '')}").casefold()
-        matches = available.get(normalized.get("id") or ids.get(" ".join(key.split())))
+        book_id = normalized.get("id") or ids.get(" ".join(key.split()))
+        if book_id in covers:
+            front = resolve_cover(book_id, covers[book_id])
+            if front and front != normalized.get("front"):
+                row["front"] = front
+                row["trim"] = ""
+        matches = available.get(book_id)
         if not matches:
             continue
         updated += 1
@@ -93,6 +102,8 @@ def overlay(source, ids_path, output, records, master=None):
                                 for key in (provider, f"{provider}_status", f"{provider}_note"))]:
         if column not in columns:
             columns.append(column)
+    if resolve_cover:
+        columns = list(dict.fromkeys([*columns, "front", "trim"]))
     with output.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns)
         writer.writeheader()
