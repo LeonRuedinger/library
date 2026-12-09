@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS books (
     archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
     series_only INTEGER NOT NULL DEFAULT 0
         CHECK (series_only IN (0, 1) AND (series_only = 0 OR archived = 0)),
+    reading INTEGER NOT NULL DEFAULT 0
+        CHECK (reading IN (0, 1) AND (reading = 0 OR (archived = 0 AND series_only = 0))),
     sort_order INTEGER NOT NULL,
     created_at TEXT,
     checked_at TEXT,
@@ -21,6 +23,9 @@ CREATE TABLE IF NOT EXISTS books (
 
 CREATE INDEX IF NOT EXISTS books_shelf_order
     ON books (archived, sort_order DESC, id);
+
+CREATE INDEX IF NOT EXISTS books_reading_shelf_order
+    ON books (archived, reading, sort_order DESC, id) WHERE series_only = 0;
 
 CREATE TABLE IF NOT EXISTS book_availability (
     book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,

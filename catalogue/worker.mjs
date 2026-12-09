@@ -119,7 +119,7 @@ async function requireAdmin(request, env) {
 
 const BOOK_FIELDS = `
   id, title, author, publisher, lang, description, finished,
-  cover_ref, archived, series_only, checked_at, lookup_state
+  cover_ref, archived, reading, series_only, checked_at, lookup_state
 `;
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
 const UPLOADED_COVER = "d1:jpeg";
@@ -453,11 +453,19 @@ async function saveDiscoveredSeries(db, book, results) {
   }
 }
 
-async function activateSeriesBook(db, id, archived = false) {
+function shelfFields(body, required = false) {
+  const { archived, reading } = body ?? {};
+  if ([archived, reading].some(value => value !== undefined && typeof value !== "boolean") ||
+      (archived && reading) || (required && archived === undefined && reading === undefined)) return null;
+  return [Number(archived === true), Number(reading === true)];
+}
+
+async function activateSeriesBook(db, id, shelf) {
   return db.prepare(
-    `UPDATE books SET series_only = 0, archived = ?, sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
+    `UPDATE books SET series_only = 0, archived = ?, reading = ?,
+                      sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
      WHERE id = ? AND series_only = 1 RETURNING ${BOOK_FIELDS}`
-  ).bind(Number(archived), id).first();
+  ).bind(...shelf, id).first();
 }
 
 function snapshot(value) {
@@ -1064,7 +1072,7 @@ export default {
         const id = series[1];
         if (!ID_PATTERN.test(id)) return json({ error: "Book not found." }, 404);
         const db = env.CATALOGUE_DB;
-        const book = await db.prepare("SELECT id, title, author, lang, cover_ref, series_only FROM books WHERE id = ?")
+        const book = await db.prepare("SELECT id, title, author, lang, cover_ref, archived, reading, series_only FROM books WHERE id = ?")
           .bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
         const { results: saved } = await db.prepare(
@@ -1157,10 +1165,8 @@ export default {
           }
           fields[field] = value.trim();
         }
-        const archived = body?.archived === undefined ? false : body.archived;
-        if (typeof archived !== "boolean") {
-          return json({ error: "archived must be true or false." }, 400);
-        }
+        const shelf = shelfFields(body);
+        if (!shelf) return json({ error: "Invalid shelf selection." }, 400);
         const { title, author, publisher, lang } = fields;
         const id = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
         let jpeg;
@@ -1174,7 +1180,7 @@ export default {
         const exact = await db.prepare("SELECT id, series_only FROM books WHERE normalized_key = ?").bind(key).first();
         const existing = exact ?? await findRosterBook(db, fields);
         if (existing) {
-          const promoted = existing.series_only && await activateSeriesBook(db, existing.id, archived);
+          const promoted = existing.series_only && await activateSeriesBook(db, existing.id, shelf);
           return promoted ? json({ book: promoted }, 201) : json({ error: "Book already exists." }, 409);
         }
         const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
@@ -1195,13 +1201,14 @@ export default {
         const description = results ? matchedProviderDescription(results) || descriptionText(body.description) : null;
         const insert = db.prepare(
           `INSERT INTO books (
-             id, normalized_key, title, author, publisher, lang, description, cover_ref, archived, sort_order, created_at, lookup_state
+             id, normalized_key, title, author, publisher, lang, description, cover_ref, archived, reading,
+             sort_order, created_at, lookup_state
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, key, title, author, publisher, lang, description,
-          jpeg ? UPLOADED_COVER : discoveredCover || null, Number(archived), new Date().toISOString());
+          jpeg ? UPLOADED_COVER : discoveredCover || null, ...shelf, new Date().toISOString());
         const statements = [insert];
         if (jpeg) {
           statements.push(db.prepare(
@@ -1216,7 +1223,7 @@ export default {
         if (!batch[0].results.length) {
           const hidden = await db.prepare("SELECT id FROM books WHERE normalized_key = ? AND series_only = 1")
             .bind(key).first();
-          const promoted = hidden && await activateSeriesBook(db, hidden.id, archived);
+          const promoted = hidden && await activateSeriesBook(db, hidden.id, shelf);
           if (promoted) return json({ book: promoted }, 201);
           return json({ error: "Book already exists." }, 409);
         }
@@ -1245,9 +1252,12 @@ export default {
             return json({ error: "Invalid request." }, 400);
           }
           if (body?.activateSeries === true) {
+            const shelf = shelfFields(body);
+            if (!shelf) return json({ error: "Invalid shelf selection." }, 400);
             const db = env.CATALOGUE_DB;
-            const book = await activateSeriesBook(db, id) ||
-              await db.prepare(`SELECT ${BOOK_FIELDS} FROM books WHERE id = ? AND archived = 0`).bind(id).first();
+            const book = await activateSeriesBook(db, id, shelf) || await db.prepare(
+              `SELECT ${BOOK_FIELDS} FROM books WHERE id = ? AND archived = ? AND reading = ? AND series_only = 0`
+            ).bind(id, ...shelf).first();
             return book ? json({ book }) : json({ error: "Series book is no longer available to add." }, 404);
           }
           if (body?.metadata) {
@@ -1325,12 +1335,11 @@ export default {
             return existing ? json({ error: "A book with this title and author already exists." }, 409)
               : json({ error: "Book not found." }, 404);
           }
-          if (typeof body?.archived !== "boolean") {
-            return json({ error: "archived must be true or false." }, 400);
-          }
+          const shelf = shelfFields(body, true);
+          if (!shelf) return json({ error: "Invalid shelf selection." }, 400);
           const book = await env.CATALOGUE_DB.prepare(
-            `UPDATE books SET archived = ? WHERE id = ? AND series_only = 0 RETURNING ${BOOK_FIELDS}`
-          ).bind(Number(body.archived), id).first();
+            `UPDATE books SET archived = ?, reading = ? WHERE id = ? AND series_only = 0 RETURNING ${BOOK_FIELDS}`
+          ).bind(...shelf, id).first();
           if (!book) return json({ error: "Book not found." }, 404);
           return json({ book });
         }
@@ -1363,10 +1372,14 @@ export default {
       if (archived !== "0" && archived !== "1") {
         return json({ error: "archived must be 0 or 1." }, 400);
       }
+      const reading = url.searchParams.get("reading") ?? "0";
+      if (!["0", "1"].includes(reading) || (reading === "1" && (archived === "1" || optimizer))) {
+        return json({ error: "Invalid shelf selection." }, 400);
+      }
       const [{ results: books }, { results: availability }] = await env.CATALOGUE_DB.batch([
         env.CATALOGUE_DB.prepare(
-          `SELECT ${BOOK_FIELDS} FROM books WHERE archived = ? AND series_only = 0 ORDER BY sort_order DESC, id`
-        ).bind(Number(archived)),
+          `SELECT ${BOOK_FIELDS} FROM books WHERE archived = ? AND reading = ? AND series_only = 0 ORDER BY sort_order DESC, id`
+        ).bind(Number(archived), Number(reading)),
         env.CATALOGUE_DB.prepare(
           `SELECT a.book_id, a.provider, a.url,
                   a.lookup_state_json,
@@ -1377,8 +1390,8 @@ export default {
                   CASE WHEN json_valid(a.lookup_state_json)
                        THEN json_extract(a.lookup_state_json, '$.cover') END AS cover
            FROM book_availability a JOIN books b ON a.book_id = b.id
-           WHERE b.archived = ? AND b.series_only = 0 ORDER BY a.book_id, a.provider`
-        ).bind(Number(archived)),
+           WHERE b.archived = ? AND b.reading = ? AND b.series_only = 0 ORDER BY a.book_id, a.provider`
+        ).bind(Number(archived), Number(reading)),
       ]);
       const availabilityByBook = new Map();
       const coversByBook = new Map();
@@ -1399,7 +1412,7 @@ export default {
         const memberships = await optimizerSeriesMemberships(env.CATALOGUE_DB, picks);
         return json({ books: picks.map(book => ({ ...book, series: memberships.get(book.id) ?? null })) });
       }
-      return json({ books: books.map(book => ({
+      return json({ readingShelf: true, books: books.map(book => ({
         ...book,
         availability: availabilityByBook.get(book.id) || [],
         cover_urls: coversByBook.get(book.id) || [],

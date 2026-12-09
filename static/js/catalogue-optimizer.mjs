@@ -1,6 +1,32 @@
 export const PROVIDERS = ["audible", "bookbeat", "storytel"];
 export const AUDIBLE_MONTHLY_CREDITS = 2;
+export const SUBSCRIPTION_PRESETS = {
+  audible: {
+    standard: { name: "Standard", cents: 699, credits: 1 },
+    premium: { name: "Premium Plus", cents: 995, credits: 1 },
+    twoCredits: { name: "2-credit plan", cents: 1695, credits: 2 },
+  },
+  bookbeat: {
+    basic: { name: "BookBeat Basic", cents: 999, hourLimit: 20 },
+    standard: { name: "Standard", cents: 1499, hourLimit: 40 },
+    premium: { name: "Premium", cents: 1999, hourLimit: 100 },
+  },
+  storytel: {
+    basic: { name: "Basic", cents: 890, hourLimit: 20 },
+    unlimited: { name: "Unlimited", cents: 1890 },
+  },
+};
 const RUNTIME_ORDER = ["bookbeat", "audible", "storytel"];
+
+export function resolveSubscriptionPlan(provider, { tier, student = false, custom }) {
+  const choices = SUBSCRIPTION_PRESETS[provider];
+  if (!Object.hasOwn(choices, tier)) {
+    return { tier: "custom", student, custom, price: custom.price, hourLimit: custom.hourLimit, credits: custom.credits };
+  }
+  const { cents, hourLimit, credits } = choices[tier];
+  return { tier, student, custom, price: Math.round(student && provider !== "audible" ? cents / 2 : cents) / 100,
+    hourLimit: hourLimit ?? null, credits };
+}
 
 export function audiobookMinutes(book, provider, override) {
   const sources = [...new Set([provider, ...RUNTIME_ORDER])];
@@ -26,10 +52,10 @@ function monthBudget(options, offset) {
   };
 }
 
-function eligibleEditions(book, overrides) {
+function eligibleEditions(book, overrides, audibleStandard) {
   return Object.fromEntries(PROVIDERS.flatMap(provider => {
     const edition = book.availability.find(entry => entry.provider === provider && entry.url);
-    const credit = provider === "audible" && edition?.status === "credit";
+    const credit = provider === "audible" && (edition?.status === "credit" || (audibleStandard && edition?.status === "included"));
     if (edition?.status !== "included" && !credit) return [];
     const minutes = audiobookMinutes(book, provider, overrides[book.id]);
     return minutes ? [[provider, { provider, credit, minutes }]] : [];
@@ -43,7 +69,8 @@ function sumPrices(prices) {
 
 function planMonth(picks, plans, order, budget, alreadyPlanned) {
   let remaining = budget.minutes;
-  let credits = AUDIBLE_MONTHLY_CREDITS;
+  const allowance = plans.audible?.credits ?? AUDIBLE_MONTHLY_CREDITS;
+  let credits = allowance;
   const limits = Object.fromEntries(order.map(provider => [provider,
     plans[provider].hourLimit == null ? Infinity : Math.floor(plans[provider].hourLimit * 60),
   ]));
@@ -77,7 +104,7 @@ function planMonth(picks, plans, order, budget, alreadyPlanned) {
     provider, prepaid: budget.prepaid.has(provider), price: plans[provider].price,
   }));
   return { month: budget.month, subscriptions, books, minutes: budget.minutes - remaining,
-    budgetMinutes: budget.minutes, score, scheduled, creditsUsed: AUDIBLE_MONTHLY_CREDITS - credits };
+    budgetMinutes: budget.minutes, score, scheduled, creditsUsed: allowance - credits };
 }
 
 function priceDifference(candidate, best, plans, includePrepaid) {
@@ -151,7 +178,7 @@ function listeningOrders(ranked, order, seamless) {
 export function optimizeSubscriptions(picks, options) {
   const seamless = options.strategy === "seamless";
   const ranked = picks.map((book, index) => ({
-    book, priority: picks.length - index, editions: eligibleEditions(book, options.overrides),
+    book, priority: picks.length - index, editions: eligibleEditions(book, options.overrides, options.plans.audible?.tier === "standard"),
     previous: book.series?.sequence == null ? [] : picks.filter(other =>
       other.series?.id === book.series.id && other.series.sequence != null && other.series.sequence < book.series.sequence)
       .map(other => other.id),

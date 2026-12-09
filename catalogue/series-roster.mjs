@@ -105,7 +105,7 @@ function snapshot(result) {
     preferredProvider: result.preferredProvider,
     parts: result.parts.map(part => {
       const editions = result.discoveries.get(part) ?? {};
-      const { current, cover_ref, ...fields } = part;
+      const { current, cover_ref, archived, reading, ...fields } = part;
       return { ...fields, editions, keys: memberKeys(part, editions) };
     }),
   };
@@ -156,7 +156,7 @@ async function resolveRosterBooks(db, roster, lang) {
   const aliases = [...new Set(roster.parts.flatMap(part => part.keys))];
   const { results } = await db.prepare(
     `WITH aliases AS (SELECT value FROM json_each(?))
-     SELECT id, normalized_key, title, author, cover_ref, series_only, sort_order
+     SELECT id, normalized_key, title, author, cover_ref, archived, reading, series_only, sort_order
      FROM books WHERE lang = ? COLLATE NOCASE AND (
        'book:' || id IN (SELECT value FROM aliases WHERE value LIKE 'book:%')
        OR replace(replace(normalized_key, '.', ''), ' ', '') IN (
@@ -306,6 +306,8 @@ async function hydrateRoster(db, row, book, savedAvailability, save) {
     if (match) {
       part.id = match.id;
       part.cover_ref = match.cover_ref;
+      part.archived = match.archived;
+      part.reading = match.reading;
       part.series_only = Boolean(match.series_only);
       part.title = match.title;
       part.author = match.author;
@@ -380,7 +382,7 @@ export async function deleteCatalogueBook(db, id) {
       db.prepare(`${SERIES_MEMBERSHIP}
         DELETE FROM catalogue_series_rosters WHERE id IN empty_rosters`).bind(id),
       db.prepare(`${SERIES_MEMBERSHIP}
-        UPDATE books SET series_only = 1, archived = 0 WHERE id IN retained_book RETURNING id`).bind(id),
+        UPDATE books SET series_only = 1, archived = 0, reading = 0 WHERE id IN retained_book RETURNING id`).bind(id),
       db.prepare(`${SERIES_MEMBERSHIP}
         DELETE FROM books WHERE id = ?1 AND id NOT IN retained_book RETURNING id`).bind(id),
     ]);

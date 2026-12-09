@@ -66,7 +66,6 @@
     display: block;
     width: clamp(185px, 36vw, 322px);
     height: auto;
-    border-radius: 8px;
 }
 
 .catalogue-segmented {
@@ -720,10 +719,9 @@
     }
 }
 
-.cover-archive-button {
+:is(.cover-archive-button, .cover-shelf-button) {
     position: absolute;
     top: 5px;
-    left: 5px;
     display: grid;
     place-items: center;
     width: 39px;
@@ -735,12 +733,26 @@
     cursor: pointer;
 }
 
-.cover-archive-button:hover {
+.cover-archive-button {
+    left: 5px;
+}
+
+.cover-shelf-button {
+    right: 5px;
+}
+
+.cover-shelf-button.is-reading {
+    background: var(--chip);
+    color: var(--chip-text);
+    border-color: var(--blue);
+}
+
+:is(.cover-archive-button, .cover-shelf-button):hover {
     border-color: var(--sky);
     color: var(--sky);
 }
 
-.cover-archive-button svg {
+.cover-shelf-button svg {
     width: 20px;
     height: 20px;
 }
@@ -805,10 +817,22 @@
 }
 
 @media (max-width: 480px) {
-    .cover-archive-button {
+    :is(.cover-archive-button, .cover-shelf-button) {
         width: 44px;
         height: 44px;
     }
+}
+
+.catalogue-shelf-choices {
+    display: grid;
+    gap: 8px;
+}
+
+.catalogue-shelf-choices button:hover,
+.catalogue-shelf-choices button:focus-visible {
+    border-color: var(--sky);
+    background: var(--chip);
+    color: var(--chip-text);
 }
 
 .catalogue-detail .hero {
@@ -946,6 +970,11 @@
     pointer-events: none;
 }
 
+.catalogue-card:has(.cover-shelf-button) .series-part-number {
+    right: auto;
+    left: 6px;
+}
+
 .detail-series-header {
     display: flex;
     align-items: center;
@@ -1018,7 +1047,7 @@
     }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 720px) {
     .shelf-toolbar {
         grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
         gap: 6px 8px;
@@ -1026,6 +1055,8 @@
 
     .shelf-nav {
         grid-column: 1 / -1;
+        flex-wrap: wrap;
+        gap: 0 12px;
     }
 
     .shelf-sort select {
@@ -1152,6 +1183,27 @@
     padding: 10px;
     border: 1px solid var(--line);
     border-radius: 8px;
+}
+
+.optimizer-custom-plan,
+.optimizer-panel .optimizer-student-discount {
+    grid-column: 1 / -1;
+}
+
+.optimizer-panel .optimizer-student-discount {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.optimizer-panel .optimizer-student-discount input {
+    order: -1;
+    width: auto;
+    accent-color: var(--blue);
+}
+
+.optimizer-plans :is(.optimizer-custom-plan, .optimizer-student-discount)[hidden] {
+    display: none;
 }
 
 .optimizer-credit-note {

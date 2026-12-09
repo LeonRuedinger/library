@@ -23,6 +23,9 @@ def build(out, worker, lang, bilingual=True):
     site = "Schatzi’s Little Library"
     german = lang == "de"
     form_text = BOOK_FORM_TEXT[lang]
+    shelves = {"active": "SUB", "reading": "Lese gerade", "archive": "Gelesene Bücher"} if german else {
+        "active": "TBR", "reading": "Currently reading", "archive": "Archive",
+    }
     out.mkdir(parents=True, exist_ok=True)
     write_static(out)
     shutil.copyfile(ROOT / "catalogue/book-key.mjs", out / "static/js/book-key.mjs")
@@ -40,6 +43,7 @@ def build(out, worker, lang, bilingual=True):
     config = {
         "worker": worker,
         "unifiedShelf": True,
+        "shelves": shelves,
         "tokenKey": f"library_catalogue_token:{worker}",
         "strings": strings,
         "translations": (json.loads((ROOT / "catalogue/ui-de.json").read_text(encoding="utf-8")) if german else {}),
@@ -109,17 +113,14 @@ def build(out, worker, lang, bilingual=True):
                    ("Hier kannst du die Hörbuchverfügbarkeit prüfen, ohne ein Buch zu speichern." if german
                     else "Check audiobook availability here without saving a book.") + '</p>',
     )
-    shelf_name, archive_name, nav_label = (
-        ("Bücherregal", "Gelesene Bücher", "Bücherregale") if lang == "de"
-        else ("Bookshelf", "Archive", "Bookshelves")
-    )
+    nav_label = "Bücherregale" if german else "Bookshelves"
     add_title = "Buch hinzufügen/Verfügbarkeit prüfen" if german else "Add book / Check availability"
 
     optimizer_name = "Abo-Optimierer" if german else "Subscription planner"
 
     def shelf_navigation(current, unified=False):
-        archive_href = "?archived=1" if unified else "./?archived=1"
-        items = (("active", "./", shelf_name), ("archive", archive_href, archive_name),
+        items = (("active", "./", shelves["active"]), ("reading", "./?reading=1", shelves["reading"]),
+                 ("archive", "./?archived=1", shelves["archive"]),
                  ("optimizer", "optimizer.html", optimizer_name))
         links = []
         for key, href, label in items:
@@ -128,17 +129,17 @@ def build(out, worker, lang, bilingual=True):
             links.append(f'<a href="{href}"{tab}{state}>{label}</a>')
         return "".join(links)
 
-    def shelf(archived=False):
+    def shelf(current="active"):
         return render(
-            "catalogue/shelf.html", **common, heading=archive_name if archived else shelf_name, nav_label=nav_label,
-            navigation=shelf_navigation("archive" if archived else "active", unified=True),
+            "catalogue/shelf.html", **common, heading=shelves[current], nav_label=nav_label,
+            navigation=shelf_navigation(current, unified=True),
             sort_label="Sortieren" if german else "Sort by",
             sort_recent="Zuletzt hinzugefügt" if german else "Recently added",
             sort_title="Titel A–Z" if german else "Title A–Z",
             sort_author="Autor A–Z" if german else "Author A–Z",
             sort_audio="Mit Hörbuchlink zuerst" if german else "Audiobook links first",
             random_label="Zufälliges Hörbuch" if german else "Pick a random audiobook",
-            random_hidden=" hidden" if archived else "",
+            random_hidden=" hidden" if current != "active" else "",
             add_title=add_title, book_form=form,
         )
 
@@ -146,8 +147,8 @@ def build(out, worker, lang, bilingual=True):
         "config", "book-dialog", "overlay", "book-entries", "audiobook-metadata",
         "isbn-lookup", "barcode-scanner", "catalogue-frontend",
     )
-    write(out / "index.html", strings["all"], shelf(), shelf_scripts, external=(ZXING_SCRIPT,))
-    write(out / "archived.html", archive_name, shelf(archived=True), shelf_scripts, external=(ZXING_SCRIPT,))
+    write(out / "index.html", shelves["active"], shelf(), shelf_scripts, external=(ZXING_SCRIPT,))
+    write(out / "archived.html", shelves["archive"], shelf("archive"), shelf_scripts, external=(ZXING_SCRIPT,))
 
     optimizer = render("catalogue/optimizer.html", heading=optimizer_name, nav_label=nav_label,
                        navigation=shelf_navigation("optimizer"), catalogue_status=status)
@@ -157,7 +158,7 @@ def build(out, worker, lang, bilingual=True):
         return render(
             "catalogue/book.html", site=esc(site), catalogue_status=status,
             book_marker=f'<div id="catalogue-book" data-book-id="{legacy_id}"></div>',
-            back=f'<a class="detail-back" href="{root or "./"}">← {"Zum Bücherregal" if german else "Back to library"}</a>',
+            back=f'<a class="detail-back" href="{root or "./"}">← {"Zur Bibliothek" if german else "Back to library"}</a>',
         )
 
     detail_scripts = ("config", "audiobook-metadata", "catalogue-frontend")
@@ -165,8 +166,8 @@ def build(out, worker, lang, bilingual=True):
     for book_id in sorted(ids):
         write(out / book_id / "index.html", strings["listen"], detail("../", book_id), detail_scripts, root="../")
     labels = (
-        ("Bibliothek öffnen", "Passwort", "Anmelden", "Zum Bücherregal", "Abmelden") if lang == "de"
-        else ("Unlock the library", "Library password", "Sign in", "Open bookshelf", "Sign out")
+        ("Bibliothek öffnen", "Passwort", "Anmelden", "Zum SUB", "Abmelden") if lang == "de"
+        else ("Unlock the library", "Library password", "Sign in", "Open TBR", "Sign out")
     )
     login = render(
         "catalogue/login.html", site=esc(site),

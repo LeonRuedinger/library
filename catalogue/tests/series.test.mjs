@@ -182,10 +182,14 @@ test("shares a partial provider roster and persists recovered editions across vo
     Buffer.from(originalCover).toString("base64"),
   );
 
+  assert.equal((await json("/catalogue/volume-one", "PATCH", { reading: true })).book.reading, 1);
+  const readingPart = (await json(`/catalogue/${fifth.id}/series`)).series.parts[0];
+  assert.equal(readingPart.reading, 1);
   assert.equal((await request("/catalogue/volume-one", "DELETE")).status, 204);
   const removed = (await json(`/catalogue/${fifth.id}/series`)).series.parts[0];
   assert.equal(removed.id, "volume-one");
   assert.equal(removed.series_only, true);
+  assert.equal(removed.reading, 0);
   assert.equal(removed.cover_ref, "d1:jpeg");
   assert.equal((await json("/catalogue/volume-one")).book.series_only, 1);
   assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, "other-anchor"]);
@@ -550,4 +554,47 @@ test("the optimizer receives covers, verified runtimes and series order for unre
   assert.deepEqual(books[0].cover_urls, [cover]);
   assert.equal(books[0].availability.find(entry => entry.provider === "audible").durationMinutes, 375);
   assert.equal(books[0].availability.find(entry => entry.provider === "bookbeat").durationMinutes, undefined);
+});
+
+test("moves books between three shelves while retaining IDs and provider links", async t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const insert = db.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, archived, series_only, sort_order, lookup_state)
+    VALUES (?, ?, ?, 'Author', '', 'de', ?, ?, 1, 'checked')`);
+  insert.run("moving-book", "travel|author", "Travel", 1, 0);
+  insert.run("series-only", "hidden|author", "Hidden", 0, 1);
+  insert.run("next-volume", "next|author", "Next", 0, 1);
+  const url = "https://www.storytel.com/de/books/example-100";
+  db.prepare("INSERT INTO book_availability (book_id, provider, url, status) VALUES ('moving-book', 'storytel', ?, 'included')").run(url);
+  const { json, request } = catalogueClient(db);
+  const path = "/catalogue/moving-book";
+  const readingPath = "/catalogue?reading=1";
+  assert.equal((await request(readingPath, "GET", undefined, false)).status, 401);
+  assert.equal((await request(path, "PATCH", { archived: true, reading: true })).status, 400);
+  assert.equal((await request("/catalogue?archived=1&reading=1")).status, 400);
+  assert.equal((await request("/catalogue/series-only", "PATCH", { reading: true })).status, 404);
+  assert.deepEqual((await json(readingPath)).books, []);
+
+  const moved = (await json(path, "PATCH", { reading: true })).book;
+  assert.deepEqual([moved.id, moved.archived, moved.reading], ["moving-book", 0, 1]);
+  const reading = await json(readingPath);
+  assert.equal(reading.readingShelf, true);
+  assert.deepEqual(reading.books.map(book => book.id), ["moving-book"]);
+  assert.equal(reading.books[0].availability[0].url, url);
+  assert.deepEqual((await json("/catalogue")).books, []);
+  assert.deepEqual((await json("/catalogue?optimizer=1")).books, []);
+  assert.deepEqual((await json("/catalogue?archived=1")).books, []);
+
+  assert.equal((await json(path, "PATCH", { archived: false })).book.reading, 0);
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), ["moving-book"]);
+  await json(path, "PATCH", { reading: true });
+  assert.equal((await json(path, "PATCH", { archived: true })).book.reading, 0);
+  assert.deepEqual((await json("/catalogue?archived=1")).books.map(book => book.id), ["moving-book"]);
+
+  const activated = (await json("/catalogue/series-only", "PATCH", { activateSeries: true, reading: true })).book;
+  assert.deepEqual([activated.id, activated.series_only, activated.reading], ["series-only", 0, 1]);
+  const added = (await json("/catalogue", "POST", { title: "Next", author: "Author", lang: "de", reading: true })).book;
+  assert.deepEqual([added.id, added.series_only, added.reading], ["next-volume", 0, 1]);
+  assert.deepEqual((await json(readingPath)).books.map(book => book.id), ["next-volume", "series-only"]);
 });

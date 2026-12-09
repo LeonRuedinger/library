@@ -1,5 +1,5 @@
 (async () => {
-  const { worker, tokenKey, strings, covers, coverAliases = {}, unifiedShelf } = window.catalogueConfig;
+  const { worker, tokenKey, strings, covers, coverAliases = {}, unifiedShelf, shelves } = window.catalogueConfig;
   const root = new URL("../../", document.currentScript.src);
   const { bookKey } = await import("./book-key.mjs");
   const coverIds = new Set(covers);
@@ -13,10 +13,10 @@
   const status = document.getElementById("catalogue-status");
   const marker = document.getElementById("catalogue-book");
   const optimizer = document.getElementById("catalogue-optimizer");
-  const legacyArchive = Boolean(document.getElementById("library-link"));
   const shelfTabs = document.querySelectorAll("[data-shelf]");
   const randomBook = document.getElementById("random-book");
-  let archive = legacyArchive;
+  const openAddBook = document.getElementById("open-book-form");
+  let shelf = "active";
   const lang = document.documentElement.lang;
   const messages = lang === "de"
     ? { error: "Der Katalog konnte nicht geladen werden.", retry: "Erneut versuchen",
@@ -26,17 +26,30 @@
 
   let loadVersion = 0;
 
-  function shelfUrl(archived) {
-    return new URL(archived ? (unifiedShelf ? "./?archived=1" : "archived.html") : "./", root);
+  const shelfQueries = { active: "", reading: "?reading=1", archive: "?archived=1" };
+
+  function shelfUrl(destination) {
+    return new URL(destination === "archive" && !unifiedShelf ? "archived.html" : "./" + shelfQueries[destination], root);
+  }
+
+  function bookShelf(book) {
+    return book.reading ? "reading" : book.archived ? "archive" : "active";
+  }
+
+  function shelfUpdate(destination) {
+    return destination === "reading" ? { reading: true } : { archived: destination === "archive" };
   }
 
   function selectShelf() {
-    archive = new URL(location.href).searchParams.get("archived") === "1";
-    if (randomBook) randomBook.hidden = archive;
+    const query = new URLSearchParams(location.search);
+    shelf = query.get("archived") === "1" ? "archive" : query.get("reading") === "1" ? "reading" : "active";
+    if (randomBook) randomBook.hidden = shelf !== "active";
+    if (openAddBook) openAddBook.disabled = shelf === "reading";
     for (const tab of shelfTabs) {
-      if ((tab.dataset.shelf === "archive") === archive) {
+      if (tab.dataset.shelf === shelf) {
         tab.setAttribute("aria-current", "page");
         document.querySelector(".catalogue-shelf h1").textContent = tab.textContent;
+        document.title = `${tab.textContent} · ${strings.mini}`;
       } else {
         tab.removeAttribute("aria-current");
       }
@@ -44,14 +57,14 @@
   }
 
   if (shelfTabs.length) {
-    if (location.pathname.endsWith("/archived.html")) history.replaceState(null, "", shelfUrl(true));
+    if (location.pathname.endsWith("/archived.html")) history.replaceState(null, "", shelfUrl("archive"));
     selectShelf();
     for (const tab of shelfTabs) {
       tab.addEventListener("click", event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        const next = tab.dataset.shelf === "archive";
-        if (next === archive) return;
+        const next = tab.dataset.shelf;
+        if (next === shelf) return;
         history.pushState(null, "", shelfUrl(next));
         selectShelf();
         load();
@@ -114,6 +127,14 @@
   }
 
   window.catalogueNotice = actionDialog;
+
+  function notify(message) {
+    const region = document.getElementById("operation-notifications");
+    if (!region) return;
+    const notice = element("div", "operation-notification", message);
+    region.replaceChildren(notice);
+    setTimeout(() => notice.remove(), 5000);
+  }
 
   function httpsLink(value) {
     try {
@@ -258,41 +279,75 @@
     return icons;
   }
 
-  function archiveButton(book, iconOnly = false) {
-    const archived = Boolean(book.archived);
-    const label = catalogueText(archived ? "Restore" : "Archive");
-    const confirmation = catalogueText(archived ? "Restore this book?" : "Archive this book?");
-    const button = element("button", archived ? "manage-restore" : "manage-archive", iconOnly ? "" : label);
+  function chooseShelf(book) {
+    const current = book.series_only ? null : bookShelf(book);
+    const dialog = element("dialog", "catalogue-action-dialog");
+    const form = element("form");
+    form.method = "dialog";
+    const title = element("h2", "", catalogueText(current ? "Move “{title}”" : "Add “{title}” to a shelf", { title: book.title }));
+    title.id = "catalogue-shelf-heading";
+    dialog.setAttribute("aria-labelledby", title.id);
+    form.append(title);
+    if (current) form.append(element("p", "", catalogueText("Current shelf: {shelf}", { shelf: shelves[current] })));
+    const choices = element("div", "catalogue-shelf-choices");
+    const readingSupported = Object.hasOwn(book, "reading");
+    for (const [destination, label] of Object.entries(shelves)) {
+      if (destination === current) continue;
+      const name = destination === "archive" ? catalogueText("Archive")
+        : destination === "active" && current === "archive" ? catalogueText("Restore") : label;
+      const button = element("button", "", name);
+      button.value = destination;
+      button.disabled = !readingSupported && (destination === "reading" || (!current && destination === "archive"));
+      choices.append(button);
+    }
+    form.append(choices);
+    if (!readingSupported) form.append(element("p", "", catalogueText("The currently reading shelf needs a catalogue update.")));
+    const actions = element("div", "metadata-edit-actions");
+    const cancel = element("button", "", catalogueText("Cancel"));
+    cancel.value = "cancel";
+    cancel.autofocus = true;
+    actions.append(cancel);
+    form.append(actions);
+    dialog.append(form);
+
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(Object.hasOwn(shelves, dialog.returnValue) ? dialog.returnValue : null);
+      }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  function shelfButton(book, iconOnly = false) {
+    const label = catalogueText(book.series_only ? "Add to shelf" : "Move book");
+    const button = element("button", iconOnly ? "cover-shelf-button" : "manage-move", iconOnly ? "" : label);
     button.type = "button";
+    button.setAttribute("aria-haspopup", "dialog");
     if (iconOnly) {
-      button.classList.add("cover-archive-button");
-      button.title = `${book.title}: ${label}`;
+      button.title = `${label} · ${book.title}`;
       button.setAttribute("aria-label", button.title);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("fill", "none");
-      svg.setAttribute("stroke", "currentColor");
-      svg.setAttribute("stroke-width", "1.65");
-      svg.setAttribute("stroke-linejoin", "round");
       svg.setAttribute("aria-hidden", "true");
       const path = document.createElementNS(svg.namespaceURI, "path");
-      path.setAttribute("d", archived ? "M3 4v16m18-16v16M3 12h18M3 20h18M6 6h3v6m2-7h3v7m2-5 2-1 2 6M6 15h4v5m3-6h4v6"
-        : "M3 9h18v11H3zM3 9l3-5h12l3 5m-9-5v5m-3 5h6");
+      path.setAttribute("d", "M8 5a1 1 0 0 0-1.5.87v12.26A1 1 0 0 0 8 19l10.5-6.13a1 1 0 0 0 0-1.74Z");
+      path.setAttribute("fill", "currentColor");
       svg.append(path);
       button.append(svg);
+      if (book.reading) button.classList.add("is-reading");
     }
     button.addEventListener("click", async () => {
-      if (!await actionDialog(confirmation, { action: label })) return;
+      const destination = await chooseShelf(book);
+      if (!destination) return;
       button.disabled = true;
       try {
-        const token = sessionStorage.getItem(tokenKey);
-        const updated = await request(`/catalogue/${book.id}`, token, "PATCH", { archived: !archived });
+        const payload = { ...shelfUpdate(destination), ...(book.series_only ? { activateSeries: true } : {}) };
+        const updated = await request(`/catalogue/${book.id}`, sessionStorage.getItem(tokenKey), "PATCH", payload);
         if (!updated) return;
-        if (marker) {
-          location.replace(shelfUrl(!archived));
-        } else {
-          await load();
-        }
+        await load();
+        notify(catalogueText("Moved “{title}” to {shelf}.", { title: book.title, shelf: shelves[destination] }));
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -328,7 +383,7 @@
     const overlay = element("div", "cover-provider-overlay");
     overlay.append(providerIcons(book.availability, book.title, book.sequence != null));
     stack.append(link, overlay);
-    if (manage) stack.append(archiveButton(book, true));
+    if (manage) stack.append(shelfButton(book, true));
     if (book.sequence != null) {
       const badge = element("span", "series-part-number", String(book.sequence));
       badge.setAttribute("aria-label", catalogueText("Part {n}", { n: book.sequence }));
@@ -378,11 +433,15 @@
       refreshSeries.disabled = true;
       for (const button of addButtons.values()) button.disabled = true;
       try {
-        const message = wholeSeries
-          ? catalogueText(parts.length === 1 ? "Add 1 book from “{title}”?" : "Add {count} books from “{title}”?",
-            { count: parts.length, title: heading.textContent })
-          : catalogueText("Add “{title}”?", { title: parts[0].title });
-        if (!await actionDialog(message, { action: wholeSeries ? catalogueText("Add series") : catalogueText("Add book") })) return;
+        let destination = "active";
+        if (wholeSeries) {
+          const message = catalogueText(parts.length === 1 ? "Add 1 book from “{title}”?" : "Add {count} books from “{title}”?",
+            { count: parts.length, title: heading.textContent });
+          if (!await actionDialog(message, { action: catalogueText("Add series") })) return;
+        } else {
+          destination = await chooseShelf(parts[0]);
+          if (!destination) return;
+        }
 
         let added = 0;
         let failed = 0;
@@ -390,10 +449,12 @@
         for (const part of parts) {
           feedback.textContent = catalogueText("Adding “{title}”…", { title: part.title });
           try {
-            const result = await request(`/catalogue/${part.id}`, token, "PATCH", { activateSeries: true });
+            const result = await request(`/catalogue/${part.id}`, token, "PATCH", { activateSeries: true, ...shelfUpdate(destination) });
             if (result === null) return;
             const button = addButtons.get(part);
-            markSeriesBookAdded(button.closest(".catalogue-card").querySelector(".series-part-number"), part.sequence);
+            const card = button.closest(".catalogue-card");
+            markSeriesBookAdded(card.querySelector(".series-part-number"), part.sequence);
+            card.append(shelfButton(result.book, true));
             button.remove();
             addButtons.delete(part);
             added++;
@@ -458,7 +519,7 @@
         addButtons.clear();
         grid.replaceChildren();
         for (const part of related) {
-          const card = bookCard(part);
+          const card = bookCard(part, Boolean(part.id && !part.series_only && Object.hasOwn(part, "archived")));
           grid.append(card);
           if (part.series_only && !part.current) {
             const add = element("button", "cover-archive-button series-add-book", "+");
@@ -504,7 +565,7 @@
       hasAudio: book.availability.some(entry => httpsLink(entry.url)),
     }));
     if (randomBook) {
-      const eligible = archive ? [] : cards.filter(({ hasAudio }) => hasAudio);
+      const eligible = shelf !== "active" ? [] : cards.filter(({ hasAudio }) => hasAudio);
       randomBook.disabled = !eligible.length;
       randomBook.onclick = eligible.length ? () => {
         const { book } = eligible[Math.floor(Math.random() * eligible.length)];
@@ -800,7 +861,7 @@
     }
     if (publication.length) heading.parentElement.append(element("p", "detail-publication", publication.join(" · ")));
     const back = document.querySelector(".detail-back");
-    if (back) back.href = shelfUrl(Boolean(book.archived));
+    if (back) back.href = shelfUrl(bookShelf(book));
     const metadata = element("div", "book-audiobook-metadata barcode-book-extra-details");
     const series = book.series ?? preferredAudiobookSeries(availability);
     const seriesView = series && seriesSection(book, series);
@@ -820,35 +881,18 @@
       try {
         const token = sessionStorage.getItem(tokenKey);
         if (await request(`/catalogue/${book.id}`, token, "DELETE")) {
-          location.replace(shelfUrl(Boolean(book.archived)));
+          location.replace(shelfUrl(bookShelf(book)));
         }
       } catch (error) {
         status.textContent = error.message;
         remove.disabled = false;
       }
     });
-    if (book.series_only) {
-      const add = element("button", "manage-restore", catalogueText("Add to shelf"));
-      add.type = "button";
-      add.addEventListener("click", async () => {
-        if (!await actionDialog(catalogueText("Add “{title}”?", { title: book.title }), { action: catalogueText("Add book") })) return;
-        add.disabled = true;
-        try {
-          if (await request(`/catalogue/${book.id}`, sessionStorage.getItem(tokenKey), "PATCH", { activateSeries: true })) {
-            await load();
-          }
-        } catch (error) {
-          status.textContent = error.message;
-        } finally {
-          add.disabled = false;
-        }
-      });
-      actions.append(add);
-    } else {
-      actions.append(archiveButton(book), remove);
-    }
+    actions.append(shelfButton(book));
+    if (!book.series_only) actions.append(remove);
     const shelfState = element("div", "detail-shelf-state");
-    shelfState.append(element("span", "detail-shelf-label", book.series_only ? catalogueText("Series book") : book.archived ? catalogueText("On the archived shelf") : catalogueText("On the active shelf")), actions);
+    shelfState.append(element("span", "detail-shelf-label",
+      book.series_only ? catalogueText("Series book") : shelves[bookShelf(book)]), actions);
     marker.append(shelfState, listening(availability, book.title));
     if (book.checked_at) marker.append(element("p", "foot", strings.checked.replace("{d}", formatDate(book.checked_at))));
     const about = element("section", "detail-description");
@@ -898,7 +942,7 @@
       status.textContent = strings.nf_p;
       return;
     }
-    const path = marker ? `/catalogue/${id}` : archive ? "/catalogue?archived=1" : "/catalogue";
+    const path = marker ? `/catalogue/${id}` : "/catalogue" + shelfQueries[shelf];
     try {
       if (optimizer) {
         const data = await request("/catalogue?optimizer=1", token);
@@ -919,7 +963,16 @@
         status.textContent = "";
         return;
       }
-      const render = data => marker ? showBook(data) : showShelf(data.books);
+      const render = data => {
+        if (marker) {
+          showBook(data);
+          return;
+        }
+        const unavailable = shelf === "reading" && !data.readingShelf;
+        showShelf(unavailable ? [] : data.books);
+        if (openAddBook) openAddBook.disabled = unavailable;
+        if (unavailable) status.textContent = catalogueText("The currently reading shelf needs a catalogue update.");
+      };
       const pending = data => (marker ? [data.book] : data.books).filter(isLookingUp);
       const data = await request(path, token);
       if (!data || version !== loadVersion) return;
@@ -951,11 +1004,12 @@
   const addForm = document.getElementById("book-form");
   addForm?.addEventListener("submit", async event => {
     event.preventDefault();
+    if (shelf === "reading" && openAddBook.disabled) return;
     const token = sessionStorage.getItem(tokenKey);
     const submit = document.getElementById("submit-book");
     const feedback = document.getElementById("submission-status");
     const books = collectBooks();
-    const archived = archive;
+    const destination = shelfUpdate(shelf);
     const inputs = [...addForm.querySelectorAll('input[name="cover"]')];
     if (inputs.some((input, index) => input.files.length && !books[index].cover)) {
       feedback.textContent = catalogueText("Please wait for the cover preview before submitting.");
@@ -968,7 +1022,7 @@
     let added = false;
     try {
       for (const book of books) {
-        const result = await request("/catalogue", token, "POST", { ...book, archived });
+        const result = await request("/catalogue", token, "POST", { ...book, ...destination });
         if (result === null) return;
         added ||= Boolean(result);
         results.push(`${result ? catalogueText("Added") : catalogueText("Already exists")} · ${book.title}`);
@@ -976,9 +1030,7 @@
       addForm.reset();
       resetBookEntries();
       bookDialog.close();
-      const notice = element("div", "operation-notification", results.join("\n"));
-      document.getElementById("operation-notifications").replaceChildren(notice);
-      setTimeout(() => notice.remove(), 5000);
+      notify(results.join("\n"));
     } catch (error) {
       results.push(error.message);
     } finally {

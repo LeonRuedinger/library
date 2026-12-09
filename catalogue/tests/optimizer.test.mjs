@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { optimizeSubscriptions } from "../../static/js/catalogue-optimizer.mjs";
+import { optimizeSubscriptions, resolveSubscriptionPlan } from "../../static/js/catalogue-optimizer.mjs";
 
 const settings = {
   start: "2027-01", hoursPerWeek: 5, overrides: {},
@@ -12,6 +12,47 @@ function book(id, provider, status = "included", durationMinutes = 300, series) 
 
 const titlesByMonth = plan => plan.months.map(month => month.books.map(book => book.id));
 const providersByMonth = plan => plan.months.map(month => month.subscriptions.map(subscription => subscription.provider));
+
+test("plan presets use the supplied prices, limits, and student discounts", () => {
+  const custom = { price: 4.99, hourLimit: 37, credits: 3 };
+  const resolve = (provider, tier, student = true) => resolveSubscriptionPlan(provider, { tier, student, custom });
+  for (const [provider, tier, price, discounted, hours] of [
+    ["storytel", "basic", 8.90, 4.45, 20], ["storytel", "unlimited", 18.90, 9.45, null],
+    ["bookbeat", "basic", 9.99, 5, 20], ["bookbeat", "standard", 14.99, 7.50, 40], ["bookbeat", "premium", 19.99, 10, 100],
+  ]) {
+    assert.equal(resolve(provider, tier, false).price, price);
+    const plan = resolve(provider, tier);
+    assert.deepEqual([plan.price, plan.hourLimit], [discounted, hours]);
+  }
+  assert.equal(resolve("audible", "standard").price, 6.99);
+  assert.equal(resolve("audible", "premium").price, 9.95);
+  assert.equal(resolve("audible", "twoCredits").price, 16.95);
+  assert.deepEqual(resolve("bookbeat", "custom"), { tier: "custom", student: true, custom, ...custom });
+});
+
+test("Audible Standard uses one selection for catalogue titles and Premium Plus includes Plus titles", () => {
+  const picks = [book("credit-one", "audible", "credit"), book("plus", "audible"), book("credit-two", "audible", "credit")];
+  const planFor = tier => optimizeSubscriptions(picks, { ...settings, plans: {
+    ...settings.plans, audible: resolveSubscriptionPlan("audible", { tier, custom: {} }),
+  } });
+  const standard = planFor("standard");
+  assert.deepEqual(titlesByMonth(standard), [["credit-one"], ["plus"], ["credit-two"]]);
+  assert.deepEqual(standard.months.map(month => month.creditsUsed), [1, 1, 1]);
+  const premium = planFor("premium");
+  assert.deepEqual(titlesByMonth(premium), [["credit-one", "plus"], ["credit-two"], []]);
+  const twoCredits = planFor("twoCredits");
+  assert.deepEqual(titlesByMonth(twoCredits), [["credit-one", "plus", "credit-two"], [], []]);
+  assert.equal(twoCredits.cost, 16.95);
+});
+
+test("limits the monthly scheduled hours to the selected BookBeat preset", () => {
+  const picks = [book("first", "bookbeat", "included", 900), book("second", "bookbeat", "included", 600)];
+  const planFor = tier => optimizeSubscriptions(picks, { ...settings, hoursPerWeek: 10, plans: {
+    ...settings.plans, bookbeat: resolveSubscriptionPlan("bookbeat", { tier, custom: {} }),
+  } });
+  assert.deepEqual(titlesByMonth(planFor("basic")), [["first"], ["second"], []]);
+  assert.deepEqual(titlesByMonth(planFor("standard")), [["first", "second"], [], []]);
+});
 
 test("uses both monthly Audible credits on ranked volumes and keeps Plus eligible", () => {
   const picks = [
