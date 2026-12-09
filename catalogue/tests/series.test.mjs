@@ -424,3 +424,55 @@ test("Storytel verifies the credited author for Graveyard Shift and clears a con
   editions = [{ ...wrong, authors: [{ name: "A. B. Rio" }] }];
   assert.equal((await lookup()).storytel.status, "not_found");
 });
+
+test("the book editor can remove a specific provider link without losing a newer replacement", async t => {
+  const title = "Graveyard Shift";
+  const author = "M. L. Rio";
+  const path = "/catalogue/graveyard-shift";
+  const wrongUrl = "https://www.storytel.com/de/books/graveyard-shift-111";
+  const correctUrl = "https://www.storytel.com/de/books/graveyard-shift-222";
+  const audibleUrl = "https://www.audible.de/pd/B0CZBGQ448";
+  const metadata = { title, author, publisher: "", lang: "en", description: "" };
+  const removeLinks = [{ provider: "storytel", url: wrongUrl }];
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  db.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, sort_order, lookup_state)
+    VALUES ('graveyard-shift', ?, ?, ?, '', 'en', 1, 'checked')`).run(bookKey(title, author), title, author);
+  const addLink = db.prepare(`INSERT INTO book_availability (book_id, provider, url, status)
+    VALUES ('graveyard-shift', ?, ?, 'included')`);
+  addLink.run("storytel", wrongUrl);
+  addLink.run("audible", audibleUrl);
+  const { json, request } = catalogueClient(db);
+
+  assert.equal((await request(path, "PATCH", { metadata, removeLinks }, false)).status, 401);
+  assert.equal((await request(path, "PATCH", {
+    metadata, removeLinks: [{ provider: "invalid", url: wrongUrl }],
+  })).status, 400);
+  const saved = await json(path, "PATCH", { metadata, removeLinks });
+  assert.equal(saved.book.id, "graveyard-shift");
+  const read = async provider => (await json(path)).availability.find(entry => entry.provider === provider);
+  assert.equal((await read("audible")).url, audibleUrl);
+  assert.deepEqual(await read("storytel"), {
+    provider: "storytel", url: null, status: "unavailable", note: null, manuallyRemoved: true,
+  });
+
+  let offer = wrongUrl + "?source=search";
+  t.mock.method(globalThis, "fetch", async input => {
+    const { hostname } = new URL(input);
+    if (hostname === "api.storytel.net") return Response.json({ items: [{
+      title, language: "en", shareUrl: offer, authors: [{ name: author }],
+      formats: [{ type: "abook", availabilityInfo: [{ type: "subscription" }] }],
+    }] });
+    if (hostname === "api.audible.de") return Response.json({ products: [] });
+    if (hostname === "search-api.bookbeat.com") return Response.json({ _embedded: { books: [] } });
+    return new Response(null, { status: 404 });
+  });
+  assert.equal((await request(path + "/availability", "POST")).status, 202);
+  assert.equal((await read("storytel")).url, null);
+  offer = correctUrl;
+  assert.equal((await request(path + "/availability", "POST")).status, 202);
+  assert.equal((await read("storytel")).url, correctUrl);
+  await json(path, "PATCH", { metadata, removeLinks });
+  assert.equal((await read("storytel")).url, correctUrl);
+});

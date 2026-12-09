@@ -157,6 +157,7 @@ function savedCover(provider, url, snapshotValue) {
 function detailAvailability({ lookup_state_json, ...provider }) {
   const result = snapshot(lookup_state_json);
   if (!provider.url) {
+    if (result.status === "manual_removed") return { ...provider, manuallyRemoved: true };
     if (result.status === "review") return { ...provider, status: "none" };
     if (result.status === "unknown") return { ...provider, lookupFailed: true };
     return provider;
@@ -200,7 +201,13 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
            WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
                 AND json_valid(book_availability.lookup_state_json)
                 AND json_extract(book_availability.lookup_state_json, '$.status') = 'found'
-           THEN book_availability.lookup_state_json ELSE excluded.lookup_state_json END`
+           THEN book_availability.lookup_state_json ELSE excluded.lookup_state_json END
+       WHERE CASE WHEN json_extract(CASE WHEN json_valid(book_availability.lookup_state_json)
+                                         THEN book_availability.lookup_state_json END, '$.status') = 'manual_removed'
+                  THEN excluded.url IS NOT NULL AND
+                       substr(excluded.url || '?', 1, instr(excluded.url || '?', '?') - 1) !=
+                       json_extract(book_availability.lookup_state_json, '$.removedUrl')
+                  ELSE 1 END`
     ).bind(provider, url, status, url ? result.note ?? null : null,
       JSON.stringify({ ...result, ts: attemptedAt }), bookId, attemptedAt);
   });
@@ -1253,6 +1260,12 @@ export default {
             const { title, author, publisher, lang, description } = fields;
             const key = bookKey(title, author);
             const db = env.CATALOGUE_DB;
+            const removals = body.removeLinks === undefined ? [] : body.removeLinks;
+            if (!Array.isArray(removals) || removals.length > Object.keys(PROVIDER_HOSTS).length ||
+                removals.some(link => !Object.hasOwn(PROVIDER_HOSTS, link?.provider) ||
+                  typeof link?.url !== "string" || !link.url || link.url.length > 4000)) {
+              return json({ error: "Invalid audiobook link selection." }, 400);
+            }
             let jpeg;
             try {
               jpeg = coverData(body.cover);
@@ -1265,12 +1278,21 @@ export default {
                                 cover_ref = COALESCE(?, cover_ref)
                WHERE ${eligible} RETURNING ${BOOK_FIELDS}`
             ).bind(title, author, publisher, lang, description || null, key, jpeg ? UPLOADED_COVER : null, id, key, id);
-            const book = jpeg ? (await db.batch([
-              db.prepare(`INSERT INTO book_covers (book_id, jpeg)
-                SELECT id, ? FROM books WHERE ${eligible}
-                ON CONFLICT (book_id) DO UPDATE SET jpeg = excluded.jpeg`).bind(jpeg, id, key, id),
-              update,
-            ]))[1].results[0] : await update.first();
+            const changes = removals.map(({ provider, url }) => db.prepare(
+              `UPDATE book_availability SET url = NULL, status = 'unavailable', note = NULL,
+                                            lookup_state_json = ?
+               WHERE book_id = ? AND provider = ? AND url = ?
+                 AND EXISTS (SELECT 1 FROM books WHERE ${eligible})`
+            ).bind(JSON.stringify({ status: "manual_removed", removedUrl: url.split("?")[0],
+              ts: new Date().toISOString() }), id, provider, url, id, key, id));
+            if (jpeg) changes.push(db.prepare(
+              `INSERT INTO book_covers (book_id, jpeg)
+               SELECT id, ? FROM books WHERE ${eligible}
+               ON CONFLICT (book_id) DO UPDATE SET jpeg = excluded.jpeg`
+            ).bind(jpeg, id, key, id));
+            const book = changes.length
+              ? (await db.batch([...changes, update])).at(-1).results[0]
+              : await update.first();
             if (book) return json({ book });
             const existing = await db.prepare("SELECT id FROM books WHERE id = ?").bind(id).first();
             return existing ? json({ error: "A book with this title and author already exists." }, 409)

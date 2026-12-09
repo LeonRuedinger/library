@@ -553,14 +553,15 @@
       icon.src = new URL(`static/images/${key}.svg`, root);
       icon.alt = "";
       const label = element("span", "lbl");
-      const labelKey = missing ? "none_on" : href ? "listen_on" : "search_on";
+      const labelKey = missing && !entry?.manuallyRemoved ? "none_on" : href ? "listen_on" : "search_on";
       label.append(element("strong", "", strings[labelKey].replace("{s}", name)));
 
       const plan = entry?.status;
       const included = href && ["included", "credit"].includes(plan);
       const purchase = href && ["buy", "purchase"].includes(plan);
       const state = included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
-      const planText = included ? (lang === "de" ? "Enthalten" : "Included")
+      const planText = entry?.manuallyRemoved ? catalogueText("Saved link removed")
+        : included ? (lang === "de" ? "Enthalten" : "Included")
         : purchase ? strings.st_buy : missing ? strings.search_on.replace("{s}", name)
         : href ? strings.st_plan_unknown
         : entry?.lookupFailed ? strings.st_check_failed : strings.st_unchecked;
@@ -583,7 +584,7 @@
     return date.toLocaleDateString(lang, options);
   }
 
-  function editMetadata(book) {
+  function editMetadata(book, availability) {
     const dialog = element("dialog", "metadata-editor");
     const form = element("form");
     const heading = element("h2", "", catalogueText("Edit book metadata"));
@@ -623,6 +624,19 @@
     coverPreview.hidden = true;
     coverLabel.append(coverInput);
     form.append(coverLabel, coverPreview);
+    const linkChoices = [];
+    const savedLinks = element("fieldset", "metadata-provider-links");
+    savedLinks.append(element("legend", "", catalogueText("Audiobook links")));
+    for (const { provider, url } of availability) {
+      if (!Object.hasOwn(providers, provider) || !httpsLink(url)) continue;
+      const label = element("label", "", catalogueText("Remove {provider} link", { provider: providers[provider] }));
+      const checkbox = element("input");
+      checkbox.type = "checkbox";
+      label.prepend(checkbox);
+      savedLinks.append(label);
+      linkChoices.push({ checkbox, provider, url });
+    }
+    if (linkChoices.length) form.append(savedLinks);
     let newCover;
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "alert");
@@ -685,12 +699,15 @@
       event.preventDefault();
       if (save.disabled || (coverInput.files.length && !newCover)) return;
       const metadata = Object.fromEntries(new FormData(form));
+      const removeLinks = linkChoices.filter(({ checkbox }) => checkbox.checked)
+        .map(({ provider, url }) => ({ provider, url }));
       save.disabled = true;
       cancel.disabled = true;
       coverInput.disabled = true;
+      savedLinks.disabled = true;
       feedback.textContent = "";
       try {
-        if (await request(path, token, "PATCH", { metadata, cover: newCover })) {
+        if (await request(path, token, "PATCH", { metadata, cover: newCover, removeLinks })) {
           dialog.close();
           await load();
         }
@@ -699,6 +716,7 @@
       } finally {
         cancel.disabled = false;
         coverInput.disabled = false;
+        savedLinks.disabled = false;
         save.disabled = false;
       }
     });
@@ -716,7 +734,7 @@
     hero.prepend(cover(book));
     const edit = element("button", "metadata-edit-button", catalogueText("Edit"));
     edit.type = "button";
-    edit.addEventListener("click", () => editMetadata(book));
+    edit.addEventListener("click", () => editMetadata(book, availability));
     hero.append(edit);
     if (book.author) heading.parentElement.append(element("p", "author", book.author));
     if (book.publisher) heading.parentElement.append(element("p", "pub", book.publisher));

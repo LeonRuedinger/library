@@ -1,4 +1,8 @@
 {
+  "Saved link removed": "Gespeicherter Link entfernt",
+  "Audiobook links": "Hörbuch-Links",
+  "Remove {provider} link": "{provider}-Link entfernen",
+  "Invalid audiobook link selection.": "Ungültige Auswahl für Hörbuch-Links.",
   "Replace cover": "Cover ersetzen",
   "New cover preview": "Vorschau des neuen Covers",
   "Invalid JPEG cover.": "Ungültiges JPEG-Cover.",
