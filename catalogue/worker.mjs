@@ -1,5 +1,5 @@
 import { discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
-import { deleteCatalogueBook, findRosterBook, loadSeriesRoster, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
+import { deleteCatalogueBook, findRosterBook, loadSeriesRoster, optimizerSeriesMemberships, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
@@ -1358,6 +1358,7 @@ export default {
         });
       }
 
+      const optimizer = url.searchParams.get("optimizer") === "1";
       const archived = url.searchParams.get("archived") ?? "0";
       if (archived !== "0" && archived !== "1") {
         return json({ error: "archived must be 0 or 1." }, 400);
@@ -1368,6 +1369,7 @@ export default {
         ).bind(Number(archived)),
         env.CATALOGUE_DB.prepare(
           `SELECT a.book_id, a.provider, a.url,
+                  a.lookup_state_json,
                   CASE WHEN a.url IS NULL AND json_valid(a.lookup_state_json)
                        THEN CASE WHEN json_extract(a.lookup_state_json, '$.status') = 'review'
                                  THEN 'none' ELSE a.status END
@@ -1380,14 +1382,21 @@ export default {
       ]);
       const availabilityByBook = new Map();
       const coversByBook = new Map();
-      for (const { book_id, cover, ...provider } of availability) {
+      for (const { book_id, cover, lookup_state_json, ...provider } of availability) {
         if (!availabilityByBook.has(book_id)) availabilityByBook.set(book_id, []);
-        availabilityByBook.get(book_id).push(provider);
+        availabilityByBook.get(book_id).push(optimizer ? detailAvailability({ ...provider, lookup_state_json }) : provider);
         const image = provider.url && providerCoverUrl(cover, [provider.provider]);
         if (image) {
           if (!coversByBook.has(book_id)) coversByBook.set(book_id, []);
           coversByBook.get(book_id).push(image);
         }
+      }
+      if (optimizer) {
+        const picks = books.map(({ id, title, author, lang }) => ({
+          id, title, author, lang, availability: availabilityByBook.get(id) ?? [],
+        }));
+        const memberships = await optimizerSeriesMemberships(env.CATALOGUE_DB, picks);
+        return json({ books: picks.map(book => ({ ...book, series: memberships.get(book.id) ?? null })) });
       }
       return json({ books: books.map(book => ({
         ...book,

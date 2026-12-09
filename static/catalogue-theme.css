@@ -1057,3 +1057,160 @@
 .metadata-provider-links label + label {
     margin-top: 8px;
 }
+
+.optimizer-form,
+.optimizer-months {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.optimizer-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+    .optimizer-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.optimizer-panel {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.optimizer-panel h2,
+.optimizer-panel h3 {
+    margin: 0 0 12px;
+    color: var(--text);
+    font-size: 1.1rem;
+    font-weight: 650;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.optimizer-panel label {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: .88rem;
+}
+
+.optimizer-panel :is(input, select, button),
+.optimizer-calculate {
+    max-width: 100%;
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+}
+
+.optimizer-panel :is(input, select) {
+    width: 100%;
+}
+
+.optimizer-panel button,
+.optimizer-calculate,
+.optimizer-plans summary {
+    cursor: pointer;
+}
+
+.optimizer-panel button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.optimizer-panel :focus-visible,
+.optimizer-calculate:focus-visible {
+    outline: 2px solid var(--sky);
+    outline-offset: 2px;
+}
+
+.optimizer-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    gap: 10px;
+}
+
+.optimizer-plans {
+    margin-top: 16px;
+}
+
+.optimizer-plans fieldset {
+    min-width: 0;
+    margin: 12px 0 0;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.optimizer-panel label.optimizer-shared {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+}
+
+.optimizer-panel .optimizer-shared input {
+    width: auto;
+    accent-color: var(--blue);
+}
+
+.optimizer-picker,
+.optimizer-priority-heading,
+.optimizer-priority-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.optimizer-picker {
+    flex-wrap: wrap;
+}
+
+.optimizer-picker select {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.optimizer-priorities {
+    margin-bottom: 0;
+    padding-left: 1.4rem;
+}
+
+.optimizer-priorities > li + li {
+    margin-top: 12px;
+}
+
+.optimizer-priority-heading {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.optimizer-panel a {
+    color: var(--chip-text);
+    overflow-wrap: anywhere;
+}
+
+.optimizer-calculate {
+    grid-column: 1 / -1;
+    justify-self: start;
+    background: var(--btn);
+    color: var(--btn-text);
+    font-weight: 650;
+}
+
+.optimizer-results h2,
+.optimizer-results h3 {
+    margin-top: 16px;
+}

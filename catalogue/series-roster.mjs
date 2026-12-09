@@ -463,3 +463,30 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
   const stored = await readRoster(db, lang, keys);
   return stored ? hydrateRoster(db, stored, book, availability, save) : result;
 }
+
+export async function optimizerSeriesMemberships(db, books) {
+  let rows;
+  try {
+    ({ results: rows } = await db.prepare(
+      `SELECT id, lang, roster_json FROM catalogue_series_rosters
+       ORDER BY CASE json_extract(roster_json, '$.preferredProvider')
+                  WHEN 'bookbeat' THEN 0 WHEN 'audible' THEN 1 WHEN 'storytel' THEN 2 ELSE 3 END, id`
+    ).all());
+  } catch (error) {
+    if (/no such table: catalogue_series_rosters/i.test(error.message)) return new Map();
+    throw error;
+  }
+  const rosters = rows.map(row => ({ ...row, roster: reconcileRoster(JSON.parse(row.roster_json)) }));
+  const memberships = new Map();
+  for (const book of books) {
+    const keys = memberKeys(book);
+    for (const row of rosters) {
+      if (row.lang !== book.lang.toLowerCase()) continue;
+      const member = matchMember(row.roster.parts, keys);
+      if (!member) continue;
+      memberships.set(book.id, { id: row.id, sequence: member.sequence });
+      break;
+    }
+  }
+  return memberships;
+}

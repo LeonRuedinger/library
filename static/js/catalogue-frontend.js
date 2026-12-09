@@ -12,6 +12,7 @@
   const idPattern = /^[a-z0-9][a-z0-9-]{2,23}$/;
   const status = document.getElementById("catalogue-status");
   const marker = document.getElementById("catalogue-book");
+  const optimizer = document.getElementById("catalogue-optimizer");
   const legacyArchive = Boolean(document.getElementById("library-link"));
   const shelfTabs = document.querySelectorAll("[data-shelf]");
   const randomBook = document.getElementById("random-book");
@@ -899,6 +900,14 @@
     }
     const path = marker ? `/catalogue/${id}` : archive ? "/catalogue?archived=1" : "/catalogue";
     try {
+      if (optimizer) {
+        const data = await request("/catalogue?optimizer=1", token);
+        if (!data || version !== loadVersion) return;
+        const { renderOptimizer } = await import("./catalogue-planner.mjs");
+        renderOptimizer(optimizer, data.books, lang, catalogueText, bookUrl);
+        status.textContent = "";
+        return;
+      }
       const render = data => marker ? showBook(data) : showShelf(data.books);
       const pending = data => (marker ? [data.book] : data.books).filter(isLookingUp);
       const data = await request(path, token);

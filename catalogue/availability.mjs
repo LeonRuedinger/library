@@ -687,6 +687,7 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
       cover: coverFrom("bookbeat", book),
       description: providerDescription(book),
       url: book.shareurl,
+      durationMinutes: Number(book.audiobooklength) > 0 ? Number(book.audiobooklength) / 60 : null,
       rating: Number(book.grade) > 0 ? Number(book.grade) : null,
       series: book.series?.name
         ? {
@@ -941,12 +942,12 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
         message: best ? "No candidate met the match threshold." : "No candidates found."
       };
     } else {
-      let durationMinutes = null;
+      let durationMinutes = best.durationMinutes;
       let cover = best.cover;
       let description = best.description;
       try {
         const details = await bookbeatApiBookDetails(best.id, signal);
-        durationMinutes = details.durationMinutes;
+        durationMinutes = details.durationMinutes ?? durationMinutes;
         cover ||= details.cover;
         description = details.description || description;
       } catch (error) {

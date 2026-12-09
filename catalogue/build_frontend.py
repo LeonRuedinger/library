@@ -115,13 +115,23 @@ def build(out, worker, lang, bilingual=True):
     )
     add_title = "Buch hinzufügen/Verfügbarkeit prüfen" if german else "Add book / Check availability"
 
+    optimizer_name = "Abo-Optimierer" if german else "Subscription planner"
+
+    def shelf_navigation(current, unified=False):
+        archive_href = "?archived=1" if unified else "./?archived=1"
+        items = (("active", "./", shelf_name), ("archive", archive_href, archive_name),
+                 ("optimizer", "optimizer.html", optimizer_name))
+        links = []
+        for key, href, label in items:
+            state = ' aria-current="page"' if key == current else ""
+            tab = f' data-shelf="{key}"' if unified and key != "optimizer" else ""
+            links.append(f'<a href="{href}"{tab}{state}>{label}</a>')
+        return "".join(links)
+
     def shelf(archived=False):
-        active_state = ' aria-current="page"' if not archived else ""
-        archive_state = ' aria-current="page"' if archived else ""
         return render(
             "catalogue/shelf.html", **common, heading=archive_name if archived else shelf_name, nav_label=nav_label,
-            navigation=f'<a href="./" data-shelf="active"{active_state}>{shelf_name}</a>'
-                       f'<a href="?archived=1" data-shelf="archive"{archive_state}>{archive_name}</a>',
+            navigation=shelf_navigation("archive" if archived else "active", unified=True),
             sort_label="Sortieren" if german else "Sort by",
             sort_recent="Zuletzt hinzugefügt" if german else "Recently added",
             sort_title="Titel A–Z" if german else "Title A–Z",
@@ -138,6 +148,10 @@ def build(out, worker, lang, bilingual=True):
     )
     write(out / "index.html", strings["all"], shelf(), shelf_scripts, external=(ZXING_SCRIPT,))
     write(out / "archived.html", archive_name, shelf(archived=True), shelf_scripts, external=(ZXING_SCRIPT,))
+
+    optimizer = render("catalogue/optimizer.html", heading=optimizer_name, nav_label=nav_label,
+                       navigation=shelf_navigation("optimizer"), catalogue_status=status)
+    write(out / "optimizer.html", optimizer_name, optimizer, ("config", "catalogue-frontend"))
 
     def detail(root="", legacy_id=""):
         return render(
