@@ -25,6 +25,7 @@ def build(out, worker, lang, bilingual=True):
     form_text = BOOK_FORM_TEXT[lang]
     out.mkdir(parents=True, exist_ok=True)
     write_static(out)
+    shutil.copyfile(ROOT / "catalogue/book-key.mjs", out / "static/js/book-key.mjs")
     shutil.copyfile(ROOT / "static/catalogue-theme.css", out / "static/catalogue-theme.css")
     store = IdStore(ROOT / "books_linked.ids.json")
     ids = set(store.ids.values())
@@ -32,16 +33,18 @@ def build(out, worker, lang, bilingual=True):
         raise ValueError("Invalid legacy book ID")
 
     warnings, missing = [], []
-    books, _ = load_books(
+    books, book_ids = load_books(
         read_csv_rows(ROOT / "books_linked.csv"), store, warnings, out, ROOT, True, missing
     )
+    cover_ids = {book["id"] for book in books if book["has_cover"]}
     config = {
         "worker": worker,
         "unifiedShelf": True,
         "tokenKey": f"library_catalogue_token:{worker}",
         "strings": strings,
         "translations": (json.loads((ROOT / "catalogue/ui-de.json").read_text(encoding="utf-8")) if german else {}),
-        "covers": [book["id"] for book in books if book["has_cover"]],
+        "covers": sorted(cover_ids),
+        "coverAliases": {key: id for key, id in book_ids.items() if id in cover_ids},
     }
     (out / "static/js/catalogue-config.js").write_text(
         f"window.catalogueConfig = {json.dumps(config, ensure_ascii=True)};\n", encoding="utf-8"
@@ -49,7 +52,9 @@ def build(out, worker, lang, bilingual=True):
 
     style_version = sha256((out / "static/catalogue-theme.css").read_bytes()).hexdigest()[:16]
     script_digest = sha256()
-    for script in sorted((out / "static/js").glob("*.js")):
+    for script in sorted((out / "static/js").iterdir()):
+        if script.suffix not in (".js", ".mjs"):
+            continue
         script_digest.update(script.name.encode("utf-8"))
         script_digest.update(script.read_bytes())
     script_version = script_digest.hexdigest()[:16]

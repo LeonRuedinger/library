@@ -1,6 +1,7 @@
-(() => {
-  const { worker, tokenKey, strings, covers, unifiedShelf } = window.catalogueConfig;
+(async () => {
+  const { worker, tokenKey, strings, covers, coverAliases = {}, unifiedShelf } = window.catalogueConfig;
   const root = new URL("../../", document.currentScript.src);
+  const { bookKey } = await import("./book-key.mjs");
   const coverIds = new Set(covers);
   const providers = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" };
   const providerSearchTemplates = {
@@ -162,28 +163,27 @@
       return box;
     };
     const uploaded = book.cover_ref === "d1:jpeg";
-    const localCover = coverIds.has(book.id) && book.cover_ref;
-    const attempted = new Set();
-    const nextRemote = () => [book.cover_ref, book.cover_url, ...(book.cover_urls ?? [])]
-      .map(httpsLink).find(url => url && !attempted.has(url));
-    if (!uploaded && !localCover && !nextRemote()) return tile();
+    const coverId = coverIds.has(book.id) ? book.id : coverAliases[bookKey(book.title, book.author)];
+    const local = coverId && new URL(`${coverId}/cover.jpg`, root).href;
+    const sources = [...new Set([httpsLink(book.cover_ref), local,
+      ...[book.cover_url, ...(book.cover_urls ?? [])].map(httpsLink)].filter(Boolean))];
+    if (!uploaded && !sources.length) return tile();
     const box = element("div", "cover");
     const image = element("img");
     image.alt = "";
     image.loading = "lazy";
     image.width = 112;
     image.height = 168;
-    const tryRemote = () => {
-      const url = nextRemote();
+    const tryNext = () => {
+      const url = sources.shift();
       if (!url) {
         box.replaceWith(tile());
         return;
       }
-      attempted.add(url);
       image.referrerPolicy = "no-referrer";
       image.src = url;
     };
-    image.addEventListener("error", tryRemote);
+    image.addEventListener("error", tryNext);
     box.append(image);
     if (uploaded) {
       const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
@@ -201,11 +201,9 @@
           image.loading = "eager";
           image.src = source;
         })
-        .catch(tryRemote);
-    } else if (localCover) {
-      image.src = new URL(`${book.id}/cover.jpg`, root);
+        .catch(tryNext);
     } else {
-      tryRemote();
+      tryNext();
     }
     return box;
   }
