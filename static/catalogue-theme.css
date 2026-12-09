@@ -36,6 +36,10 @@
     --shadow: 0 12px 25px #05091080, 0 3px 6px #05091050;
 }
 
+:root:not([data-theme="dark"]) :is(.barcode-book-series, .barcode-book-duration) {
+    --surface: var(--chip);
+}
+
 .shelf-header {
     background: var(--header);
     border-bottom: 1px solid var(--line);
