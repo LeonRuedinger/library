@@ -94,7 +94,7 @@
       submit.value = "confirm";
       actions.append(submit);
       if (destructive) form.append(element("p", "", catalogueText(
-        "This permanently removes the book from the catalogue. If it is the last book you kept from its series, unused series entries are also removed."
+        "This removes the book from your shelf. It stays in the catalogue if you keep another book from the series. Otherwise, the book and unused series entries are permanently deleted."
       )));
     }
     form.append(actions);

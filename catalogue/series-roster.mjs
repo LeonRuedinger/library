@@ -156,7 +156,7 @@ async function resolveRosterBooks(db, roster, lang) {
   const aliases = [...new Set(roster.parts.flatMap(part => part.keys))];
   const { results } = await db.prepare(
     `WITH aliases AS (SELECT value FROM json_each(?))
-     SELECT id, normalized_key, title, author, cover_ref, series_only
+     SELECT id, normalized_key, title, author, cover_ref, series_only, sort_order
      FROM books WHERE lang = ? COLLATE NOCASE AND (
        'book:' || id IN (SELECT value FROM aliases WHERE value LIKE 'book:%')
        OR replace(replace(normalized_key, '.', ''), ' ', '') IN (
@@ -164,7 +164,7 @@ async function resolveRosterBooks(db, roster, lang) {
          FROM aliases WHERE value LIKE 'title:%' OR value LIKE 'work:%'
        )
      )
-     ORDER BY series_only, id`
+     ORDER BY series_only, sort_order DESC, id`
   ).bind(JSON.stringify(aliases), lang).all();
 
   const byAlias = new Map();
@@ -176,7 +176,7 @@ async function resolveRosterBooks(db, roster, lang) {
   }
   return new Map(roster.parts.map(part => {
     const matches = part.keys.map(alias => byAlias.get(alias)).filter(Boolean);
-    return [part, matches.find(book => !book.series_only) ?? matches[0]];
+    return [part, matches.find(book => !book.series_only) ?? matches.find(book => book.sort_order > 0) ?? matches[0]];
   }));
 }
 
@@ -193,11 +193,9 @@ async function saveReconciledRoster(db, row) {
   return updated ?? row;
 }
 
-async function materializeRoster(db, row) {
-  if (row.materialized_revision === row.revision) return;
-  const roster = reconcileRoster(JSON.parse(row.roster_json));
-  const matches = await resolveRosterBooks(db, roster, row.lang);
+async function materializeRoster(db, row, roster, matches) {
   const records = roster.parts.map(part => ({
+    id: /^[a-z0-9][a-z0-9-]{2,23}$/.test(part.id ?? "") ? part.id : null,
     key: bookKey(part.title, part.author),
     title: part.title,
     author: part.author,
@@ -217,7 +215,10 @@ async function materializeRoster(db, row) {
       `WITH parts AS (SELECT value AS part FROM json_each(?))
        INSERT INTO books (id, normalized_key, title, author, publisher, lang, description, cover_ref,
                           series_only, sort_order, created_at, checked_at, lookup_state)
-       SELECT lower(hex(randomblob(12))), part ->> '$.key', part ->> '$.title', part ->> '$.author',
+       SELECT COALESCE(
+                (SELECT part ->> '$.id' WHERE NOT EXISTS (SELECT 1 FROM books WHERE id = part ->> '$.id')),
+                lower(hex(randomblob(12)))
+              ), part ->> '$.key', part ->> '$.title', part ->> '$.author',
               '', part ->> '$.lang', part ->> '$.description', part ->> '$.cover', 1, 0, ?, ?, 'checked'
        FROM parts
        WHERE EXISTS (SELECT 1 FROM catalogue_series_rosters WHERE id = ? AND revision = ?)
@@ -225,7 +226,7 @@ async function materializeRoster(db, row) {
            SELECT 1 FROM books b JOIN json_each(part -> '$.aliases') alias
            WHERE alias.value = 'book:' || b.id OR alias.value = 'title:' || b.normalized_key
          )
-       ON CONFLICT (normalized_key) DO NOTHING`
+       ON CONFLICT DO NOTHING`
     ).bind(payload, now, now, row.id, row.revision),
     db.prepare(
       `WITH parts AS (SELECT value AS part FROM json_each(?))
@@ -249,7 +250,7 @@ async function materializeRoster(db, row) {
          lookup_state_json = COALESCE(excluded.lookup_state_json, book_availability.lookup_state_json)
        WHERE book_availability.status IS NOT 'unavailable'
          AND (book_availability.url IS NULL OR book_availability.url = excluded.url
-          OR EXISTS (SELECT 1 FROM books WHERE id = excluded.book_id AND series_only = 1))`
+          OR EXISTS (SELECT 1 FROM books WHERE id = excluded.book_id AND series_only = 1 AND sort_order = 0))`
     ).bind(payload, now, row.id, row.revision),
     db.prepare(
       `WITH parts AS (SELECT value AS part FROM json_each(?))
@@ -275,10 +276,15 @@ function matchMember(parts, keys) {
   return null;
 }
 
-async function hydrateRoster(db, row, book, savedAvailability) {
+async function hydrateRoster(db, row, book, savedAvailability, save) {
   const roster = reconcileRoster(JSON.parse(row.roster_json));
   const activeKeys = memberKeys({ ...book, availability: savedAvailability });
-  const matches = await resolveRosterBooks(db, roster, row.lang);
+  let matches = await resolveRosterBooks(db, roster, row.lang);
+  const missing = roster.parts.some(part => !matches.get(part));
+  if (save && (missing || row.materialized_revision !== row.revision)) {
+    await materializeRoster(db, row, roster, matches);
+    if (missing) matches = await resolveRosterBooks(db, roster, row.lang);
+  }
   const availableById = new Map();
   const ids = [...new Set([...matches.values()].filter(Boolean).map(match => match.id))];
   if (ids.length) {
@@ -326,7 +332,7 @@ async function hydrateRoster(db, row, book, savedAvailability) {
 }
 
 // Keep membership checks and deletion in the same D1 batch as the explicit delete.
-const EMPTY_ROSTERS = `
+const SERIES_MEMBERSHIP = `
   WITH members AS (
     SELECT r.id AS roster_id, b.id AS book_id, b.series_only
     FROM catalogue_series_rosters r
@@ -348,29 +354,37 @@ const EMPTY_ROSTERS = `
     )
   ),
   empty_rosters AS (
-    SELECT m.roster_id FROM members m WHERE m.book_id = ? AND m.series_only = 0
+    SELECT m.roster_id FROM members m WHERE m.book_id = ?1 AND m.series_only = 0
     AND NOT EXISTS (
       SELECT 1 FROM members other WHERE other.roster_id = m.roster_id
         AND other.series_only = 0 AND other.book_id != m.book_id
     )
+  ),
+  retained_book AS (
+    SELECT member.book_id FROM members member
+    JOIN members kept ON kept.roster_id = member.roster_id
+    WHERE member.book_id = ?1 AND kept.book_id != ?1 AND kept.series_only = 0
   )
 `;
 
 export async function deleteCatalogueBook(db, id) {
   const remove = db.prepare("DELETE FROM books WHERE id = ? RETURNING id").bind(id);
   try {
-    const [, , deleted] = await db.batch([
-      db.prepare(`${EMPTY_ROSTERS}
+    const [, , retained, deleted] = await db.batch([
+      db.prepare(`${SERIES_MEMBERSHIP}
         DELETE FROM books WHERE series_only = 1 AND id IN (
           SELECT book_id FROM members WHERE roster_id IN empty_rosters
         ) AND id NOT IN (
           SELECT book_id FROM members WHERE roster_id NOT IN empty_rosters
         )`).bind(id),
-      db.prepare(`${EMPTY_ROSTERS}
+      db.prepare(`${SERIES_MEMBERSHIP}
         DELETE FROM catalogue_series_rosters WHERE id IN empty_rosters`).bind(id),
-      remove,
+      db.prepare(`${SERIES_MEMBERSHIP}
+        UPDATE books SET series_only = 1, archived = 0 WHERE id IN retained_book RETURNING id`).bind(id),
+      db.prepare(`${SERIES_MEMBERSHIP}
+        DELETE FROM books WHERE id = ?1 AND id NOT IN retained_book RETURNING id`).bind(id),
     ]);
-    return deleted.results[0] ?? null;
+    return retained.results[0] ?? deleted.results[0] ?? null;
   } catch (error) {
     if (/no such table: catalogue_series_rosters/i.test(error.message)) return remove.first();
     throw error;
@@ -407,14 +421,13 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
   const known = existing ? reconcileRoster(JSON.parse(existing.roster_json)) : null;
   if (existing && !refresh && (!continueUnchecked || !hasUncheckedSeriesEditions(known.parts))) {
     const row = save ? await saveReconciledRoster(db, existing) : existing;
-    if (save) await materializeRoster(db, row);
-    return hydrateRoster(db, row, book, availability);
+    return hydrateRoster(db, row, book, availability, save);
   }
   if (!existing && (continueUnchecked || (!discoverMissing && !refresh))) return null;
 
   const result = await discover(known?.parts ?? [], known);
   if (existing === undefined || !save || !result || !result.parts.length) {
-    return existing ? hydrateRoster(db, existing, book, availability) : result;
+    return existing ? hydrateRoster(db, existing, book, availability, save) : result;
   }
 
   const incoming = reconcileRoster(snapshot(result));
@@ -448,6 +461,5 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
     }
   }
   const stored = await readRoster(db, lang, keys);
-  if (stored && save) await materializeRoster(db, stored);
-  return stored ? hydrateRoster(db, stored, book, availability) : result;
+  return stored ? hydrateRoster(db, stored, book, availability, save) : result;
 }

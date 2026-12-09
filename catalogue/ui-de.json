@@ -7,7 +7,7 @@
   "Invalid JPEG cover.": "Ungültiges JPEG-Cover.",
   "Cover must be a JPEG of at most 512 KiB.": "Das Cover muss ein JPEG mit höchstens 512 KiB sein.",
   "Cancel": "Abbrechen",
-  "This permanently removes the book from the catalogue. If it is the last book you kept from its series, unused series entries are also removed.": "Das Buch wird dauerhaft aus dem Katalog entfernt. Ist es dein letztes Buch aus dieser Reihe, werden auch ungenutzte Reiheneinträge gelöscht.",
+  "This removes the book from your shelf. It stays in the catalogue if you keep another book from the series. Otherwise, the book and unused series entries are permanently deleted.": "Das Buch wird aus deinem Regal entfernt. Wenn du noch ein anderes Buch aus der Reihe behältst, bleibt es im Katalog. Andernfalls werden das Buch und ungenutzte Reiheneinträge dauerhaft gelöscht.",
   "Restore": "Auf den SUB",
   "Archive": "Als gelesen markieren",
   "Archive this book?": "Dieses Buch als gelesen markieren?",

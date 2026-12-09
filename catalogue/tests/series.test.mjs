@@ -176,10 +176,32 @@ test("shares a partial provider roster and persists recovered editions across vo
     "book:other-anchor", `book:${shared.id}`,
   ]));
 
+  const originalCover = [255, 216, 255, 224, 255, 217];
+  sqlite.prepare("UPDATE books SET cover_ref = 'd1:jpeg' WHERE id = 'volume-one'").run();
+  sqlite.prepare("INSERT INTO book_covers (book_id, jpeg) VALUES ('volume-one', ?)").run(
+    Buffer.from(originalCover).toString("base64"),
+  );
+
   assert.equal((await request("/catalogue/volume-one", "DELETE")).status, 204);
+  const removed = (await json(`/catalogue/${fifth.id}/series`)).series.parts[0];
+  assert.equal(removed.id, "volume-one");
+  assert.equal(removed.series_only, true);
+  assert.equal(removed.cover_ref, "d1:jpeg");
+  assert.equal((await json("/catalogue/volume-one")).book.series_only, 1);
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, "other-anchor"]);
+  assert.deepEqual([...new Uint8Array(await (await request("/catalogue/volume-one/cover")).arrayBuffer())], originalCover);
+
+  // Simulate a book page already lost under the old delete workflow.
+  sqlite.prepare("DELETE FROM books WHERE id = 'volume-one'").run();
+  assert.equal((await request("/catalogue/volume-one")).status, 404);
+  const repairedPart = (await json(`/catalogue/${fifth.id}/series`)).series.parts[0];
+  assert.equal(repairedPart.id, "volume-one");
+  assert.equal((await json("/catalogue/volume-one")).book.series_only, 1);
+
   assert.equal((await request(`/catalogue/${fifth.id}`, "DELETE")).status, 204);
   assert.equal((await request(`/catalogue/${series.parts[3].id}`)).status, 200);
   assert.equal((await request(`/catalogue/${second.id}`, "DELETE")).status, 204);
+  assert.equal((await request("/catalogue/volume-one")).status, 404);
   assert.equal((await request(`/catalogue/${series.parts[3].id}`)).status, 404);
   assert.equal((await request(`/catalogue/${shared.id}`)).status, 200);
   assert.deepEqual(sqlite.prepare("SELECT id FROM catalogue_series_rosters").all().map(row => row.id), ["other-roster"]);
