@@ -104,3 +104,49 @@ test("compares known alternatives when both plans use another provider with an u
   assert.deepEqual(providersByMonth(plan), [["audible", "storytel"], [], []]);
   assert.equal(plan.cost, 0);
 });
+
+test("can renew Storytel to shorten the waits between prepaid Audible months", () => {
+  const picks = [760, 1246, 558, 1032, 1374, 1128].map((minutes, index) => {
+    const pick = book(`volume-${index}`, "audible", "credit", minutes);
+    if (index === 2 || index === 3) pick.availability.push(...book(pick.id, "storytel", "included", minutes).availability);
+    return pick;
+  });
+  const options = { ...settings, hoursPerWeek: 10, paidThrough: { audible: "2027-03", storytel: "2027-01" } };
+  const economical = optimizeSubscriptions(picks, options);
+  assert.deepEqual(optimizeSubscriptions(picks, { ...options, strategy: "cost" }), economical);
+  assert.deepEqual(providersByMonth(economical), [["audible"], ["audible"], ["audible"]]);
+  assert.equal(economical.cost, 0);
+  assert.equal(economical.waitingMinutes, 1461);
+
+  const seamless = optimizeSubscriptions(picks, { ...options, strategy: "seamless" });
+  assert.equal(seamless.cost, 17);
+  assert.equal(seamless.waitingMinutes, 87);
+  assert.ok(seamless.months[1].subscriptions.some(subscription => subscription.provider === "storytel" && !subscription.prepaid));
+  assert.ok(seamless.months.every(month => month.creditsUsed <= 2 && month.minutes <= month.budgetMinutes));
+  assert.deepEqual(seamless.remaining, []);
+});
+
+test("seamless can combine new subscriptions without treating time after the last book as waiting", () => {
+  const picks = [
+    ...Array.from({ length: 4 }, (_, index) => book(`credit-${index}`, "audible", "credit", 400)),
+    ...Array.from({ length: 2 }, (_, index) => book(`included-${index}`, "storytel", "included", 300)),
+  ];
+  const plan = optimizeSubscriptions(picks, { ...settings, strategy: "seamless" });
+  assert.deepEqual(providersByMonth(plan), [["audible", "storytel"], ["audible", "storytel"], []]);
+  assert.equal(plan.cost, 58);
+  assert.equal(plan.waitingMinutes, 228);
+  assert.deepEqual(plan.remaining, []);
+});
+
+test("seamless keeps series order when trying different runtimes", () => {
+  const picks = [
+    book("second", "bookbeat", "included", 180, { id: "series", sequence: 2 }),
+    book("first", "bookbeat", "included", 240, { id: "series", sequence: 1 }),
+    book("shorter", "storytel", "included", 90),
+  ];
+  const plan = optimizeSubscriptions(picks, { ...settings, strategy: "seamless" });
+  const queue = titlesByMonth(plan).flat();
+  assert.ok(queue.indexOf("first") < queue.indexOf("second"));
+  assert.equal(new Set(queue).size, picks.length);
+  assert.equal(plan.waitingMinutes, 0);
+});

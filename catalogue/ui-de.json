@@ -109,6 +109,11 @@
   "Included": "Enthalten",
   "Purchase required": "Nur als Kauf",
   "Planning settings": "Planungseinstellungen",
+  "Planning priority": "Planungsziel",
+  "Keep costs down": "Kosten sparen",
+  "Seamless listening": "Weniger Hörpausen",
+  "Fill more of your listening time, even if it takes extra subscriptions.": "Nutze mehr deiner Hörzeit. Dafür kann ein zusätzliches Abo nötig sein.",
+  "Follow your book priorities and favor the cheaper plan when coverage is equal.": "Berücksichtigt deine Buchprioritäten und bevorzugt bei gleicher Abdeckung den günstigeren Plan.",
   "Subscription settings": "Abo-Einstellungen",
   "A blank plan limit uses your personal listening budget. Unknown prices are left out of cost comparisons.": "Ohne Stundenlimit gilt deine persönliche Hörzeit. Unbekannte Preise fließen nicht in den Kostenvergleich ein.",
   "First month": "Erster Monat",
@@ -155,8 +160,12 @@
   "1 credit": "1 Guthaben",
   "Three-month plan": "Dreimonatsplan",
   "Estimated additional cost": "Voraussichtliche Zusatzkosten",
+  "Estimated wait for scheduled books": "Geschätzte Wartezeit auf eingeplante Hörbücher",
+  "≈ {duration} unfilled": "Ca. {duration} ohne eingeplantes Hörbuch",
+  "≈ {duration} free after the last book": "Ca. {duration} frei nach dem letzten Hörbuch",
   "Unscheduled books": "Noch nicht eingeplante Bücher",
   "No suitable slot in this plan": "In diesem Plan kein passender Platz",
   "Runtime needed": "Spieldauer fehlt",
-  "The plan uses whole books and allows one paid subscription per month in addition to those already paid.": "Der Plan rechnet mit ganzen Büchern. Zu den bereits bezahlten Abos kann pro Monat ein weiteres kostenpflichtiges Abo dazukommen."
+  "The plan uses whole books and allows one paid subscription per month in addition to those already paid.": "Der Plan rechnet mit ganzen Büchern. Zu den bereits bezahlten Abos kann pro Monat ein weiteres kostenpflichtiges Abo dazukommen.",
+  "The plan schedules whole books. Seamless listening can add more than one paid subscription in a month.": "Der Plan rechnet mit ganzen Büchern. Für weniger Hörpausen kann er mehrere kostenpflichtige Abos im selben Monat einplanen."
 }

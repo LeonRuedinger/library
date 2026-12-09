@@ -186,15 +186,27 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
   const monthLabel = monthFormatter(lang);
   const hours = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
   const duration = minutes => t("{hours} h", { hours: hours.format(minutes / 60) });
+  const days = new Intl.NumberFormat(lang, { style: "unit", unit: "day", unitDisplay: "long", maximumFractionDigits: 1 });
+  const listeningDays = minutes => days.format(minutes * 7 / (settings.hoursPerWeek * 60));
   const currency = new Intl.NumberFormat(lang, { style: "currency", currency: "EUR" });
   const result = document.createDocumentFragment();
   const header = element("div", "", "optimizer-plan-header");
   const heading = element("h2", t("Three-month plan"));
   heading.id = "optimizer-plan-heading";
-  const cost = element("div", "", "optimizer-plan-cost");
-  cost.append(element("span", t("Estimated additional cost")),
-    element("strong", plan.cost == null ? t("Price not entered") : currency.format(plan.cost)));
-  header.append(heading, cost);
+  const metrics = element("div", "", "optimizer-plan-metrics");
+  const lastListeningMonth = plan.months.filter(month => month.books.length).at(-1)?.month;
+  const planMetrics = [
+    ["Estimated additional cost", plan.cost == null ? t("Price not entered") : currency.format(plan.cost), "optimizer-plan-cost"],
+  ];
+  if (lastListeningMonth) {
+    planMetrics.push(["Estimated wait for scheduled books", listeningDays(plan.waitingMinutes), "optimizer-plan-gap"]);
+  }
+  for (const [label, value, className] of planMetrics) {
+    const metric = element("div", "", `optimizer-plan-metric ${className}`);
+    metric.append(element("span", t(label)), element("strong", value));
+    metrics.append(metric);
+  }
+  header.append(heading, metrics);
   result.append(header);
 
   const key = element("ul", "", "optimizer-plan-key");
@@ -222,6 +234,13 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
     column.append(element("span", monthLabel(month.month)), element("span", t("{planned} of {budget} planned", {
       planned: duration(month.minutes), budget: duration(month.budgetMinutes),
     }), "optimizer-month-hours"));
+    const unfilled = month.budgetMinutes - month.minutes;
+    if (unfilled > 0) {
+      const afterLastBook = lastListeningMonth && month.month >= lastListeningMonth;
+      const label = afterLastBook ? "≈ {duration} free after the last book" : "≈ {duration} unfilled";
+      const className = afterLastBook ? "optimizer-month-hours" : "optimizer-month-hours optimizer-month-gap";
+      column.append(element("span", t(label, { duration: listeningDays(unfilled) }), className));
+    }
     timeHeaders.append(column);
   }
 
@@ -332,7 +351,10 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
     }
     result.append(remaining);
   }
-  result.append(element("p", t("The plan uses whole books and allows one paid subscription per month in addition to those already paid."), "optimizer-plan-note"));
+  const note = settings.strategy === "seamless"
+    ? "The plan schedules whole books. Seamless listening can add more than one paid subscription in a month."
+    : "The plan uses whole books and allows one paid subscription per month in addition to those already paid.";
+  result.append(element("p", t(note), "optimizer-plan-note"));
   return result;
 }
 
@@ -382,6 +404,22 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
   field(basics, t("First month"), start);
   const weekly = number(basics, t("Listening hours per week"), preferences.hoursPerWeek ?? 5, 168, 0.5);
   weekly.required = true;
+  const strategy = element("select");
+  strategy.add(new Option(t("Keep costs down"), "cost"));
+  strategy.add(new Option(t("Seamless listening"), "seamless"));
+  strategy.value = preferences.strategy === "seamless" ? "seamless" : "cost";
+  field(basics, t("Planning priority"), strategy);
+  const strategyHint = element("p", "", "optimizer-credit-note");
+  strategyHint.id = "optimizer-strategy-hint";
+  strategy.setAttribute("aria-describedby", strategyHint.id);
+  function showStrategyHint() {
+    strategyHint.textContent = t(strategy.value === "seamless"
+      ? "Fill more of your listening time, even if it takes extra subscriptions."
+      : "Follow your book priorities and favor the cheaper plan when coverage is equal.");
+  }
+  strategy.addEventListener("change", showStrategyHint);
+  showStrategyHint();
+  basics.append(strategyHint);
   schedule.append(basics);
 
   const details = element("details", "", "optimizer-plans");
@@ -535,7 +573,7 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
   form.onsubmit = event => {
     event.preventDefault();
     const settings = {
-      start: start.value, hoursPerWeek: Number(weekly.value),
+      start: start.value, hoursPerWeek: Number(weekly.value), strategy: strategy.value,
       paidThrough: Object.fromEntries(PROVIDERS.map(provider => [provider, paidThroughFields[provider].value])),
       plans: Object.fromEntries(Object.entries(planFields).map(([provider, fields]) => [
         provider, { price: optionalNumber(fields.price), hourLimit: optionalNumber(fields.hourLimit) },

@@ -94,8 +94,32 @@ function priceDifference(candidate, best, plans, includePrepaid) {
   return cents;
 }
 
+function listeningCoverage(months) {
+  let minutes = 0;
+  let waiting = 0;
+  let longestWait = 0;
+  let uncovered = 0;
+  for (const month of months) {
+    if (month.minutes > 0) {
+      minutes += month.minutes;
+      waiting += uncovered;
+      longestWait = Math.max(longestWait, uncovered);
+      uncovered = 0;
+    }
+    uncovered += month.budgetMinutes - month.minutes;
+  }
+  return { minutes, longestWait, waiting };
+}
+
 function better(candidate, best, plans) {
   if (!best) return true;
+  if (candidate.coverage) {
+    const coverage = candidate.coverage;
+    const previous = best.coverage;
+    if (coverage.minutes !== previous.minutes) return coverage.minutes > previous.minutes;
+    if (coverage.longestWait !== previous.longestWait) return coverage.longestWait < previous.longestWait;
+    if (coverage.waiting !== previous.waiting) return coverage.waiting < previous.waiting;
+  }
   if (candidate.score !== best.score) return candidate.score > best.score;
   const cost = priceDifference(candidate, best, plans, false);
   if (cost) return cost < 0;
@@ -110,39 +134,65 @@ function providerOrders(remaining, order = []) {
     providerOrders(remaining.filter(item => item !== provider), [...order, provider]))];
 }
 
+function listeningOrders(ranked, order, seamless) {
+  if (!seamless || !order.length) return [ranked];
+  // Try both ends of the runtime range as well as the user's order. Small books
+  // can fill gaps that a higher-priority volume or a longer edition would leave.
+  const runtimes = ranked.flatMap(pick => {
+    const provider = order.find(provider => pick.editions[provider]);
+    return provider ? [{ pick, minutes: pick.editions[provider].minutes }] : [];
+  });
+  const byLength = (a, b) => a.minutes - b.minutes;
+  const shortestFirst = runtimes.sort(byLength).map(({ pick }) => pick);
+  const longestFirst = runtimes.sort((a, b) => byLength(b, a)).map(({ pick }) => pick);
+  return [ranked, shortestFirst, longestFirst];
+}
+
 export function optimizeSubscriptions(picks, options) {
+  const seamless = options.strategy === "seamless";
   const ranked = picks.map((book, index) => ({
     book, priority: picks.length - index, editions: eligibleEditions(book, options.overrides),
     previous: book.series?.sequence == null ? [] : picks.filter(other =>
       other.series?.id === book.series.id && other.series.sequence != null && other.series.sequence < book.series.sequence)
       .map(other => other.id),
   }));
-  const orders = providerOrders(PROVIDERS.filter(provider => ranked.some(pick => pick.editions[provider])));
+  const orders = providerOrders(PROVIDERS.filter(provider => ranked.some(pick => pick.editions[provider])))
+    .map(order => ({ order, rankings: listeningOrders(ranked, order, seamless) }));
   const budgets = [0, 1, 2].map(offset => monthBudget(options, offset));
   let best;
-  function compare(months, scheduled) {
+  function compare(months, scheduled, minutes) {
+    if (seamless && best) {
+      const availableMinutes = budgets.slice(months.length).reduce((sum, budget) => sum + budget.minutes, minutes);
+      if (availableMinutes < best.coverage.minutes) return;
+    }
     if (months.length === budgets.length) {
       const candidate = {
         months, subscriptions: months.flatMap(month => month.subscriptions),
         score: months.reduce((total, month) => total + month.score, 0),
         early: months.reduce((total, month, index) => total + (budgets.length - index) * month.score, 0),
-        scheduled,
+        scheduled, coverage: seamless ? listeningCoverage(months) : null,
       };
       if (better(candidate, best, options.plans)) best = candidate;
       return;
     }
     const budget = budgets[months.length];
     const unique = new Set();
-    for (const order of orders) {
-      if (order.filter(provider => !budget.prepaid.has(provider)).length > 1) continue;
-      const result = planMonth(ranked, options.plans, order, budget, scheduled);
-      const assignment = JSON.stringify(result.books.map(book => [book.id, book.provider]));
-      if (unique.has(assignment)) continue;
-      unique.add(assignment);
-      compare([...months, result], result.scheduled);
+    const choices = [];
+    for (const { order, rankings } of orders) {
+      if (!seamless && order.filter(provider => !budget.prepaid.has(provider)).length > 1) continue;
+      for (const ranking of rankings) {
+        const result = planMonth(ranking, options.plans, order, budget, scheduled);
+        const assignments = result.books.map(book => [book.id, book.provider]);
+        const key = JSON.stringify(seamless ? assignments.sort() : assignments);
+        if (unique.has(key)) continue;
+        unique.add(key);
+        choices.push(result);
+      }
     }
+    if (seamless) choices.sort((a, b) => b.minutes - a.minutes);
+    for (const result of choices) compare([...months, result], result.scheduled, minutes + result.minutes);
   }
-  compare([], new Set());
+  compare([], new Set(), 0);
   const renewals = PROVIDERS.filter(provider => options.paidThrough?.[provider]).map(provider => {
     const months = best.months.filter(month => month.subscriptions.some(subscription => subscription.provider === provider));
     const nextPaid = months.find(month => month.month > options.paidThrough[provider]);
@@ -151,6 +201,7 @@ export function optimizeSubscriptions(picks, options) {
   return {
     months: best.months, renewals,
     cost: sumPrices(best.subscriptions.map(subscription => subscription.prepaid ? 0 : subscription.price)),
+    waitingMinutes: (best.coverage ?? listeningCoverage(best.months)).waiting,
     remaining: picks.filter(book => !best.scheduled.has(book.id)),
   };
 }

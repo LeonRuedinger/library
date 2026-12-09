@@ -1499,7 +1499,13 @@
     text-transform: none;
 }
 
-.optimizer-plan-cost {
+.optimizer-plan-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.optimizer-plan-metric {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
@@ -1510,12 +1516,12 @@
     background: var(--surface);
 }
 
-.optimizer-plan-cost span {
+.optimizer-plan-metric span {
     color: var(--muted);
     font-size: .82rem;
 }
 
-.optimizer-plan-cost strong {
+.optimizer-plan-metric strong {
     color: var(--chip-text);
     font-variant-numeric: tabular-nums;
 }
@@ -1608,6 +1614,10 @@
     color: var(--muted);
     font-size: .77rem;
     font-weight: 450;
+}
+
+.optimizer-month-gap {
+    color: var(--unused-ink);
 }
 
 .optimizer-lane-label {
