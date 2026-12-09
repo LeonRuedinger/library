@@ -451,8 +451,10 @@ function authorNames(value) {
 }
 
 function isExactAuthor(author, candidates) {
-  const expected = [...new Set(authorNames(author).map(normalizeMatch).filter(Boolean))].sort();
-  const actual = [...new Set(authorNames(candidates).map(normalizeMatch).filter(Boolean))].sort();
+  const normalizeAuthor = name => normalizeMatch(name)
+    .replace(/\b(?:[a-z] ){1,}[a-z]\b/g, initials => initials.replaceAll(" ", ""));
+  const expected = [...new Set(authorNames(author).map(normalizeAuthor).filter(Boolean))].sort();
+  const actual = [...new Set(authorNames(candidates).map(normalizeAuthor).filter(Boolean))].sort();
   return expected.length > 0 && expected.length === actual.length &&
     expected.every((name, index) => name === actual[index]);
 }
@@ -954,10 +956,32 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
   }
 }
 
-export async function lookupAudibleSeriesEdition(book) {
+// A subtitle search is useful when providers omit the series prefix from an edition.
+export async function lookupAudibleSeriesEdition(book, expectedSeries, signal) {
   const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
-  if (!language || !audibleTitleAlias(book.title)) return null;
-  return lookupAudible(book.title, book.author, language, AbortSignal.timeout(12000));
+  if (!language) return null;
+  const alias = audibleTitleAlias(book.title);
+  const responses = await Promise.allSettled(
+    [...new Set([book.title, alias].filter(Boolean))].map(title => audibleApiProducts(title, signal))
+  );
+  const products = responses.flatMap(response => response.status === "fulfilled" ? response.value : []);
+  const title = normalizeMatch(book.title);
+  const candidates = audibleApiScored(products, book.title, book.author, language, expectedSeries?.asin);
+  const matching = candidates.filter(candidate => {
+    const name = normalizeMatch(candidate.title)
+      .replace(/ (?:ungekürzt|unabridged|vollständige lesung|das hörbuch)$/u, "");
+    return candidate.exactAuthor && candidate.language === language &&
+      (name === title || (alias && (name === alias || name.endsWith(" " + alias))));
+  });
+  const matched = matching.find(candidate => expectedSeries?.asin && candidate.series?.asin === expectedSeries.asin)
+    ?? matching[0];
+  if (!matched) return null;
+  if (!matched.series) {
+    const details = await audibleApiProductDetails(matched.asin, signal).catch(() => null);
+    matched.series = details?.series;
+    matched.description ||= details?.description;
+  }
+  return matched.series ? matched : null;
 }
 
 export async function lookupAvailability(title, author, language, seriesMatches = {}) {
@@ -999,7 +1023,7 @@ export async function discoverAudiobookSeries(book, seeds) {
       const saved = seeds[provider];
       const savedId = provider === "audible" ? saved?.asin : seriesId(saved?.id);
       const candidateId = provider === "audible" ? candidate.series?.asin : candidate.series?.id;
-      const sameSeries = savedId && candidateId
+      const sameSeries = savedId
         ? savedId === candidateId
         : normalizeMatch(candidate.series?.title) === expected;
       return candidate.title && candidate.url && /^\d+(?:[.,]\d+)?$/.test(number)
@@ -1007,14 +1031,11 @@ export async function discoverAudiobookSeries(book, seeds) {
         && (candidate.exactAuthor || (savedId && savedId === candidateId))
         && (!language || !candidateLanguage || language === candidateLanguage) && sameSeries;
     });
-    if (provider === "audible" && /^[A-Z0-9]{10}$/i.test(seeds.audible?.bookAsin ?? "")) {
-      try {
-        const parts = filter(await audibleSeriesMembers(seeds.audible.bookAsin, signal));
-        if (parts.length) return { provider, parts };
-      } catch (error) {
+    const siblings = provider === "audible" && /^[A-Z0-9]{10}$/i.test(seeds.audible?.bookAsin ?? "")
+      ? audibleSeriesMembers(seeds.audible.bookAsin, signal).then(filter).catch(error => {
         console.warn("Audible same-series lookup failed", error.message);
-      }
-    }
+        return [];
+      }) : Promise.resolve([]);
     const queries = [...new Set([series.title, firstSeries.title, series.title.split(/[:：]/u)[0].trim()])]
       .filter(Boolean);
     const searches = queries.map(title => search(title, signal));
@@ -1032,6 +1053,8 @@ export async function discoverAudiobookSeries(book, seeds) {
     for (const response of responses) {
       if (response.status === "rejected") console.warn("Series lookup failed", provider, response.reason?.message);
     }
-    return { provider, parts: matching };
+    const roster = await siblings;
+    const rosterUrls = new Set(roster.map(part => part.url));
+    return { provider, parts: [...roster, ...matching.filter(part => !rosterUrls.has(part.url))] };
   }));
 }

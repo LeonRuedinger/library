@@ -1,3 +1,4 @@
+import { SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
 
 function providerKey(entry) {
@@ -22,6 +23,7 @@ function memberKeys(part, editions = {}) {
 function snapshot(result) {
   return {
     title: result.title,
+    preferredProvider: result.preferredProvider,
     parts: result.parts.map(part => {
       const editions = result.discoveries.get(part) ?? {};
       const { current, cover_ref, ...fields } = part;
@@ -52,7 +54,13 @@ function mergeRoster(previous, incoming) {
       editions: { ...old.editions, ...part.editions },
     };
   }
-  return { ...previous, parts: parts.sort((a, b) => (a.sequence ?? -1) - (b.sequence ?? -1)) };
+  const previousRank = SERIES_PROVIDER_ORDER.indexOf(previous.preferredProvider);
+  const incomingRank = SERIES_PROVIDER_ORDER.indexOf(incoming.preferredProvider);
+  // Older rosters already use the preferred title available when they were saved.
+  const preferIncoming = incomingRank >= 0 &&
+    (previousRank >= 0 ? incomingRank < previousRank : incomingRank === 0);
+  return { ...(preferIncoming ? incoming : previous),
+    parts: parts.sort((a, b) => (a.sequence ?? -1) - (b.sequence ?? -1)) };
 }
 
 async function readRoster(db, lang, keys) {
@@ -85,7 +93,7 @@ async function materializeRoster(db, row) {
     aliases: part.keys,
     availability: part.availability.filter(entry => entry.url).map(entry => ({
       ...entry,
-      snapshot: part.editions[entry.provider] ?? null,
+      snapshot: part.editions[entry.provider]?.url === entry.url ? part.editions[entry.provider] : null,
     })),
   }));
   const payload = JSON.stringify(records);
@@ -109,7 +117,7 @@ async function materializeRoster(db, row) {
       `WITH parts AS (SELECT value AS part FROM json_each(?))
        INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
        SELECT b.id, edition.value ->> '$.provider', edition.value ->> '$.url',
-              edition.value ->> '$.status', edition.value ->> '$.note',
+              edition.value ->> '$.status', COALESCE(edition.value ->> '$.snapshot.note', edition.value ->> '$.note'),
               CASE WHEN edition.value ->> '$.snapshot' IS NOT NULL
                    THEN json_set(edition.value -> '$.snapshot', '$.ts', ?) END
        FROM parts JOIN books b ON b.id = (
@@ -124,8 +132,9 @@ async function materializeRoster(db, row) {
        ON CONFLICT (book_id, provider) DO UPDATE SET
          url = excluded.url, status = excluded.status, note = excluded.note,
          lookup_state_json = COALESCE(excluded.lookup_state_json, book_availability.lookup_state_json)
-       WHERE book_availability.url IS NULL OR book_availability.url = excluded.url
-          OR EXISTS (SELECT 1 FROM books WHERE id = excluded.book_id AND series_only = 1)`
+       WHERE book_availability.status IS NOT 'unavailable'
+         AND (book_availability.url IS NULL OR book_availability.url = excluded.url
+          OR EXISTS (SELECT 1 FROM books WHERE id = excluded.book_id AND series_only = 1))`
     ).bind(payload, now, row.id, row.revision),
     db.prepare(
       `WITH parts AS (SELECT value AS part FROM json_each(?))
@@ -197,9 +206,13 @@ async function hydrateRoster(db, row, book, savedAvailability) {
       part.current = true;
     }
     const entries = new Map(part.availability.map(entry => [entry.provider, entry]));
-    const live = current ? savedAvailability : (availableById.get(match?.id) ?? []);
+    const live = availableById.get(match?.id) ?? [];
+    const detailed = current ? new Map(savedAvailability.map(entry => [entry.provider, entry])) : new Map();
     for (const entry of live) {
-      if (entry.url || entry.status === "unavailable" || !entries.has(entry.provider)) entries.set(entry.provider, entry);
+      if (entry.url || entry.status === "unavailable" || !entries.has(entry.provider)) {
+        const previous = detailed.get(entry.provider);
+        entries.set(entry.provider, previous?.url === entry.url ? { ...previous, ...entry } : entry);
+      }
     }
     part.availability = [...entries.values()];
     discoveries.set(part, editions);
@@ -228,35 +241,39 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
   if (!existing && !discoverMissing && !refresh) return null;
 
   const result = await discover(existing ? JSON.parse(existing.roster_json).parts : []);
-  if (existing === undefined || !save || !result || result.parts.length < 2) {
+  if (existing === undefined || !save || !result || !result.parts.length) {
     return existing ? hydrateRoster(db, existing, book, availability) : result;
   }
 
   const incoming = snapshot(result);
   const incomingKeys = [...new Set(incoming.parts.flatMap(part => part.keys))];
-  const latest = await readRoster(db, lang, incomingKeys) ?? existing;
-  if (latest) {
-    const merged = mergeRoster(JSON.parse(latest.roster_json), incoming);
-    const aliases = [...new Set(merged.parts.flatMap(part => part.keys))];
-    await db.prepare(
-      `UPDATE catalogue_series_rosters SET roster_json = ?, member_keys = ?, revision = revision + 1
-       WHERE id = ? AND revision = ?`
-    ).bind(JSON.stringify(merged), JSON.stringify(aliases), latest.id, latest.revision).run();
-  } else {
-    const providerIds = incomingKeys.filter(key => key.startsWith("provider:"));
-    const identity = JSON.stringify([lang, (providerIds.length ? providerIds : incomingKeys).sort()]);
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
-    const id = Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, "0")).join("");
-    const aliases = JSON.stringify(incomingKeys);
-    await db.prepare(
-      `INSERT INTO catalogue_series_rosters (id, lang, member_keys, roster_json)
-       SELECT ?, ?, ?, ? WHERE NOT EXISTS (
-         SELECT 1 FROM catalogue_series_rosters r WHERE r.lang = ? AND EXISTS (
-           SELECT 1 FROM json_each(r.member_keys) saved JOIN json_each(?) candidate
-             ON saved.value = candidate.value
-         )
-       ) ON CONFLICT (id) DO NOTHING`
-    ).bind(id, lang, aliases, JSON.stringify(incoming), lang, aliases).run();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const latest = await readRoster(db, lang, incomingKeys);
+    if (latest) {
+      const merged = mergeRoster(JSON.parse(latest.roster_json), incoming);
+      const aliases = [...new Set(merged.parts.flatMap(part => part.keys))];
+      const update = await db.prepare(
+        `UPDATE catalogue_series_rosters SET roster_json = ?, member_keys = ?, revision = revision + 1
+         WHERE id = ? AND revision = ?`
+      ).bind(JSON.stringify(merged), JSON.stringify(aliases), latest.id, latest.revision).run();
+      if (update.meta.changes) break;
+    } else {
+      const providerIds = incomingKeys.filter(key => key.startsWith("provider:"));
+      const identity = JSON.stringify([lang, (providerIds.length ? providerIds : incomingKeys).sort()]);
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+      const id = Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, "0")).join("");
+      const aliases = JSON.stringify(incomingKeys);
+      const insert = await db.prepare(
+        `INSERT INTO catalogue_series_rosters (id, lang, member_keys, roster_json)
+         SELECT ?, ?, ?, ? WHERE NOT EXISTS (
+           SELECT 1 FROM catalogue_series_rosters r WHERE r.lang = ? AND EXISTS (
+             SELECT 1 FROM json_each(r.member_keys) saved JOIN json_each(?) candidate
+               ON saved.value = candidate.value
+           )
+         ) ON CONFLICT (id) DO NOTHING`
+      ).bind(id, lang, aliases, JSON.stringify(incoming), lang, aliases).run();
+      if (insert.meta.changes) break;
+    }
   }
   const stored = await readRoster(db, lang, keys);
   if (stored && save) await materializeRoster(db, stored);

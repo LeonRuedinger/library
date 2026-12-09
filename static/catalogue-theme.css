@@ -891,6 +891,18 @@
     margin: 0;
 }
 
+.series-navigation:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.series-navigation a {
+    margin-top: 0;
+    text-decoration: none;
+}
+
 .series-add-book {
     font-size: 1.25rem;
     line-height: 1;

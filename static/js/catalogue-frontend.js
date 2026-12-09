@@ -351,7 +351,10 @@
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "status");
     const grid = element("div", "grid");
-    section.append(header, feedback, grid);
+    const navigation = element("nav", "series-navigation");
+    navigation.setAttribute("aria-label", lang === "de" ? "Reihennavigation" : "Series navigation");
+    navigation.hidden = true;
+    section.append(header, navigation, feedback, grid);
     const addButtons = new Map();
     let adding = false;
 
@@ -411,7 +414,24 @@
         if (!section.isConnected || !result) return;
         const related = result.series?.parts ?? [];
         if (result.series) heading.textContent = result.series.title;
-        const current = related.find(part => part.current);
+        const currentIndex = related.findIndex(part => part.current);
+        const current = related[currentIndex];
+        navigation.replaceChildren();
+        if (current) {
+          for (const [part, label] of [
+            [related[currentIndex - 1], lang === "de" ? "Vorheriger Band" : "Previous volume"],
+            [related[currentIndex + 1], lang === "de" ? "Nächster Band" : "Next volume"],
+          ]) {
+            if (!part?.id) continue;
+            const target = new URL("book.html", root);
+            target.searchParams.set("id", part.id);
+            const link = element("a", "detail-about-lookup", label);
+            link.href = target;
+            link.setAttribute("aria-label", `${label}: ${part.title}`);
+            navigation.append(link);
+          }
+        }
+        navigation.hidden = !navigation.childElementCount;
         if (current?.availability.some(entry => entry.url)) {
           marker.querySelector(".detail-listening")?.replaceWith(listening(current.availability, book.title));
         }
