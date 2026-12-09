@@ -61,7 +61,7 @@ import urllib.parse
 from pathlib import Path
 from string import Template
 
-from strings import MONTHS, STRINGS
+from strings import BOOK_FORM_TEXT, MONTHS, STRINGS
 
 # ------------------------------------------------------------------ settings
 BASE_DIR = Path(__file__).resolve().parent
@@ -104,6 +104,8 @@ def esc(s):
 def render(name, **context):
     """Fill a template from templates/ ($name or ${name} placeholders)."""
     text = (TEMPLATE_DIR / name).read_text(encoding="utf-8")
+    if name in ("partials/book_form.html", "partials/cover_fields.html"):
+        context = {**BOOK_FORM_TEXT["en"], **context}
     return Template(text).safe_substitute(context)
 
 

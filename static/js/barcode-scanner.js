@@ -27,12 +27,12 @@ async function startBarcodeScan() {
   if (barcodeScanActive) return;
 
   if (!window.isSecureContext) {
-    barcodeMessage.textContent = "Camera access requires HTTPS or localhost.";
+    barcodeMessage.textContent = catalogueText("Camera access requires HTTPS or localhost.");
     return;
   }
 
   if (typeof ZXingBrowser === "undefined") {
-    barcodeMessage.textContent = "Barcode scanner library could not be loaded.";
+    barcodeMessage.textContent = catalogueText("Barcode scanner library could not be loaded.");
     return;
   }
 
@@ -40,7 +40,7 @@ async function startBarcodeScan() {
   startBarcodeScanButton.hidden = true;
   stopBarcodeScanButton.hidden = false;
   barcodeVideoContainer.hidden = false;
-  barcodeMessage.textContent = "Starting camera… Point it at the ISBN barcode.";
+  barcodeMessage.textContent = catalogueText("Starting camera… Point it at the ISBN barcode.");
 
   const reader = new ZXingBrowser.BrowserMultiFormatReader();
 
@@ -55,7 +55,7 @@ async function startBarcodeScan() {
 
         if (!isValidISBN13(isbn)) {
           barcodeMessage.textContent =
-            "Barcode detected, but it is not a valid ISBN-13. Keep scanning.";
+            catalogueText("Barcode detected, but it is not a valid ISBN-13. Keep scanning.");
           return;
         }
 
@@ -70,7 +70,7 @@ async function startBarcodeScan() {
         barcodeVideoContainer.hidden = true;
 
         isbnInput.value = isbn;
-        barcodeMessage.textContent = "ISBN detected: " + isbn + ". Looking up book…";
+        barcodeMessage.textContent = catalogueText("ISBN detected: {isbn}. Looking up book…", { isbn });
         await lookupISBN();
       }
     );
@@ -87,8 +87,8 @@ async function startBarcodeScan() {
     stopBarcodeScan();
 
     barcodeMessage.textContent = error.name === "NotAllowedError"
-      ? "Camera access was denied. Please allow camera access in your browser."
-      : "Could not start the camera: " + error.message;
+      ? catalogueText("Camera access was denied. Please allow camera access in your browser.")
+      : catalogueText("Could not start the camera: {error}", { error: error.message });
   }
 }
 
@@ -96,5 +96,5 @@ startBarcodeScanButton.addEventListener("click", startBarcodeScan);
 
 stopBarcodeScanButton.addEventListener("click", () => {
   stopBarcodeScan();
-  barcodeMessage.textContent = "Camera stopped.";
+  barcodeMessage.textContent = catalogueText("Camera stopped.");
 });

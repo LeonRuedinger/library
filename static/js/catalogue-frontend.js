@@ -32,8 +32,12 @@
     archive = new URL(location.href).searchParams.get("archived") === "1";
     shelfTile.hidden = archive;
     for (const tab of shelfTabs) {
-      if ((tab.dataset.shelf === "archive") === archive) tab.setAttribute("aria-current", "page");
-      else tab.removeAttribute("aria-current");
+      if ((tab.dataset.shelf === "archive") === archive) {
+        tab.setAttribute("aria-current", "page");
+        document.querySelector(".catalogue-shelf h1").textContent = tab.textContent;
+      } else {
+        tab.removeAttribute("aria-current");
+      }
     }
   }
 
@@ -81,7 +85,7 @@
     heading.id = "catalogue-action-heading";
     dialog.setAttribute("aria-labelledby", heading.id);
     const actions = element("div", "metadata-edit-actions");
-    const dismiss = element("button", "", action ? "Cancel" : "OK");
+    const dismiss = element("button", "", action ? catalogueText("Cancel") : "OK");
     dismiss.value = "cancel";
     dismiss.autofocus = true;
     actions.append(dismiss);
@@ -90,7 +94,7 @@
       const submit = element("button", destructive ? "dialog-delete" : "", action);
       submit.value = "confirm";
       actions.append(submit);
-      if (destructive) form.append(element("p", "", "This permanently removes the book from the catalogue."));
+      if (destructive) form.append(element("p", "", catalogueText("This permanently removes the book from the catalogue.")));
     }
     form.append(actions);
     dialog.append(form);
@@ -144,7 +148,7 @@
     if (method === "POST" && result.status === 409) return false;
     if (!result.ok) {
       const error = await result.json().catch(() => ({}));
-      throw new Error(error.error || messages.error);
+      throw new Error(error.error ? catalogueText(error.error) : messages.error);
     }
     return result.json();
   }
@@ -220,7 +224,10 @@
       if (href && ["included", "credit"].includes(entry.status)) state = "included";
       if (href && ["purchase", "buy"].includes(entry.status)) state = "purchase";
       const icon = element("span", `provider-icon provider-${key} ${state}`);
-      icon.title = `${name}: ${state}`;
+      const statusText = state === "unavailable" ? strings.none_on.replace("{s}", name)
+        : `${name}: ${state === "included" ? strings.st_included
+          : state === "purchase" ? strings.st_buy : strings.st_plan_unknown}`;
+      icon.title = statusText;
       icon.setAttribute("aria-label", icon.title);
       const image = element("img");
       image.src = new URL(`static/images/${key}.svg`, root);
@@ -252,7 +259,7 @@
 
   function archiveButton(book, iconOnly = false) {
     const archived = Boolean(book.archived);
-    const label = archived ? "Restore" : "Archive";
+    const label = archived ? catalogueText("Restore") : catalogueText("Archive");
     const button = element("button", archived ? "manage-restore" : "manage-archive", iconOnly ? "" : label);
     button.type = "button";
     if (iconOnly) {
@@ -318,7 +325,7 @@
     if (manage) stack.append(archiveButton(book, true));
     if (book.sequence != null) {
       const badge = element("span", "series-part-number", String(book.sequence));
-      badge.setAttribute("aria-label", `Part ${book.sequence}`);
+      badge.setAttribute("aria-label", catalogueText("Part {n}", { n: book.sequence }));
       if (book.id && !book.series_only) markSeriesBookAdded(badge, book.sequence);
       stack.append(badge);
     }
@@ -329,7 +336,7 @@
   function markSeriesBookAdded(badge, sequence) {
     if (!badge) return;
     badge.classList.add("series-part-owned");
-    badge.setAttribute("aria-label", `Part ${sequence} · In your catalogue`);
+    badge.setAttribute("aria-label", catalogueText("Part {n} · In your catalogue", { n: sequence }));
     badge.title = "In your catalogue";
   }
 
@@ -339,10 +346,10 @@
     section.tabIndex = -1;
     const heading = element("h2", "", series.title);
     const header = element("div", "detail-series-header");
-    const addSeries = element("button", "detail-about-lookup", "Add series");
+    const addSeries = element("button", "detail-about-lookup", catalogueText("Add series"));
     addSeries.type = "button";
     addSeries.hidden = true;
-    const refreshSeries = element("button", "detail-about-lookup", "Refresh series");
+    const refreshSeries = element("button", "detail-about-lookup", catalogueText("Refresh series"));
     refreshSeries.type = "button";
     refreshSeries.hidden = true;
     const actions = element("div", "metadata-edit-actions");
@@ -366,15 +373,16 @@
       for (const button of addButtons.values()) button.disabled = true;
       try {
         const message = wholeSeries
-          ? `Add ${parts.length} ${parts.length === 1 ? "book" : "books"} from “${heading.textContent}”?`
-          : `Add “${parts[0].title}”?`;
-        if (!await actionDialog(message, { action: wholeSeries ? "Add series" : "Add book" })) return;
+          ? catalogueText(parts.length === 1 ? "Add 1 book from “{title}”?" : "Add {count} books from “{title}”?",
+            { count: parts.length, title: heading.textContent })
+          : catalogueText("Add “{title}”?", { title: parts[0].title });
+        if (!await actionDialog(message, { action: wholeSeries ? catalogueText("Add series") : catalogueText("Add book") })) return;
 
         let added = 0;
         let failed = 0;
         const token = sessionStorage.getItem(tokenKey);
         for (const part of parts) {
-          feedback.textContent = `Adding “${part.title}”…`;
+          feedback.textContent = catalogueText("Adding “{title}”…", { title: part.title });
           try {
             const result = await request(`/catalogue/${part.id}`, token, "PATCH", { activateSeries: true });
             if (result === null) return;
@@ -388,8 +396,8 @@
           }
         }
         feedback.textContent = [
-          added ? `${added} added` : "",
-          failed ? `${failed} could not be added. Try again.` : "",
+          added ? catalogueText("{count} added", { count: added }) : "",
+          failed ? catalogueText("{count} could not be added. Try again.", { count: failed }) : "",
         ].filter(Boolean).join(" · ");
       } finally {
         adding = false;
@@ -403,7 +411,7 @@
     addSeries.addEventListener("click", () => addParts([...addButtons.keys()], true));
 
     async function loadSeries(refresh = false) {
-      feedback.textContent = "Looking up series books…";
+      feedback.textContent = catalogueText("Looking up series books…");
       refreshSeries.disabled = true;
       addSeries.disabled = true;
       for (const button of addButtons.values()) button.disabled = true;
@@ -438,7 +446,7 @@
         if (current?.cover_urls?.length) {
           document.querySelector(".hero .cover.tile")?.replaceWith(cover(current));
         }
-        feedback.textContent = related.length > 1 ? "" : "No saved series parts yet. Use Refresh series to look them up.";
+        feedback.textContent = related.length > 1 ? "" : catalogueText("No saved series parts yet. Use Refresh series to look them up.");
         addButtons.clear();
         grid.replaceChildren();
         for (const part of related) {
@@ -489,7 +497,8 @@
         card.hidden = !card.dataset.s.includes(query);
         if (!card.hidden) visible++;
       }
-      counter.textContent = counter.dataset.t.replace("{n}", visible);
+      counter.textContent = visible === 1 ? counter.dataset.one ?? counter.dataset.t.replace("{n}", visible)
+        : counter.dataset.t.replace("{n}", visible);
       status.textContent = visible ? "" : messages.empty;
     }
     search.oninput = filter;
@@ -574,19 +583,19 @@
   function editMetadata(book) {
     const dialog = element("dialog", "metadata-editor");
     const form = element("form");
-    const heading = element("h2", "", "Edit book metadata");
+    const heading = element("h2", "", catalogueText("Edit book metadata"));
     heading.id = "metadata-editor-heading";
     dialog.setAttribute("aria-labelledby", heading.id);
-    const lookupStatus = element("p", "metadata-lookup-status", "Checking title and author…");
+    const lookupStatus = element("p", "metadata-lookup-status", catalogueText("Checking title and author…"));
     lookupStatus.setAttribute("role", "status");
     form.append(heading, lookupStatus);
     const inputs = {};
     const fields = [
-      ["title", "Title", 250, true],
-      ["author", "Author", 200, true],
-      ["publisher", "Publisher", 200, false],
-      ["lang", "Language code", 20, true],
-      ["description", "Description", 4000, false],
+      ["title", catalogueText("Title"), 250, true],
+      ["author", catalogueText("Author"), 200, true],
+      ["publisher", catalogueText("Publisher"), 200, false],
+      ["lang", catalogueText("Language code"), 20, true],
+      ["description", catalogueText("Description"), 4000, false],
     ];
     for (const [name, caption, limit, required] of fields) {
       const label = element("label", "", caption);
@@ -605,10 +614,10 @@
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "alert");
     const actions = element("div", "metadata-edit-actions");
-    const cancel = element("button", "", "Cancel");
+    const cancel = element("button", "", catalogueText("Cancel"));
     cancel.type = "button";
     cancel.addEventListener("click", () => dialog.close());
-    const save = element("button", "", "Save changes");
+    const save = element("button", "", catalogueText("Save changes"));
     save.type = "submit";
     actions.append(cancel, save);
     form.append(feedback, actions);
@@ -624,10 +633,10 @@
       const changes = ["title", "author"]
         .filter(field => typeof result[field] === "string" && result[field] !== book[field]);
       lookupStatus.textContent = changes.length
-        ? `Suggestions from ${result.source}`
-        : "No title or author changes suggested.";
+        ? catalogueText("Suggestions from {source}", { source: result.source })
+        : catalogueText("No title or author changes suggested.");
       for (const field of changes) {
-        const use = element("button", "", `Use suggested ${field} — ${result[field]}`);
+        const use = element("button", "", catalogueText("Use suggested {field} — {value}", { field: inputs[field].parentElement.textContent, value: result[field] }));
         use.type = "button";
         use.addEventListener("click", () => {
           inputs[field].value = result[field];
@@ -636,7 +645,7 @@
         inputs[field].parentElement.after(use);
       }
     }).catch(() => {
-      lookupStatus.textContent = "Could not check for suggestions. You can still edit the details.";
+      lookupStatus.textContent = catalogueText("Could not check for suggestions. You can still edit the details.");
     });
 
     form.addEventListener("submit", async event => {
@@ -669,7 +678,7 @@
     heading.textContent = book.title;
     document.title = `${book.title} · ${strings.mini}`;
     hero.prepend(cover(book));
-    const edit = element("button", "metadata-edit-button", "Edit");
+    const edit = element("button", "metadata-edit-button", catalogueText("Edit"));
     edit.type = "button";
     edit.addEventListener("click", () => editMetadata(book));
     hero.append(edit);
@@ -698,10 +707,10 @@
     const description = (book.description || "").split(/\r?\n+/).map(p => p.trim()).filter(Boolean);
     if (book.lookup_state === "pending") marker.append(lookupBadge(book));
     const actions = element("div", "admin-book-actions book-manage-row");
-    const remove = element("button", "manage-delete", "Delete");
+    const remove = element("button", "manage-delete", catalogueText("Delete"));
     remove.type = "button";
     remove.addEventListener("click", async () => {
-      if (!await actionDialog(`Delete “${book.title}”?`, { action: "Delete", destructive: true })) return;
+      if (!await actionDialog(catalogueText("Delete “{title}”?", { title: book.title }), { action: catalogueText("Delete"), destructive: true })) return;
       remove.disabled = true;
       try {
         const token = sessionStorage.getItem(tokenKey);
@@ -714,10 +723,10 @@
       }
     });
     if (book.series_only) {
-      const add = element("button", "manage-restore", "Add to shelf");
+      const add = element("button", "manage-restore", catalogueText("Add to shelf"));
       add.type = "button";
       add.addEventListener("click", async () => {
-        if (!await actionDialog(`Add “${book.title}”?`, { action: "Add book" })) return;
+        if (!await actionDialog(catalogueText("Add “{title}”?", { title: book.title }), { action: catalogueText("Add book") })) return;
         add.disabled = true;
         try {
           if (await request(`/catalogue/${book.id}`, sessionStorage.getItem(tokenKey), "PATCH", { activateSeries: true })) {
@@ -734,7 +743,7 @@
       actions.append(archiveButton(book), remove);
     }
     const shelfState = element("div", "detail-shelf-state");
-    shelfState.append(element("span", "detail-shelf-label", book.series_only ? "Series book" : book.archived ? "On the archived shelf" : "On the active shelf"), actions);
+    shelfState.append(element("span", "detail-shelf-label", book.series_only ? catalogueText("Series book") : book.archived ? catalogueText("On the archived shelf") : catalogueText("On the active shelf")), actions);
     marker.append(shelfState, listening(availability, book.title));
     if (book.checked_at) marker.append(element("p", "foot", strings.checked.replace("{d}", formatDate(book.checked_at))));
     const about = element("section", "detail-description");
@@ -742,12 +751,12 @@
     if (description.length) {
       about.append(...description.map(text => element("p", "desc", text)));
     } else {
-      const text = element("p", "desc", "No description saved yet.");
-      const lookup = element("button", "detail-about-lookup", "Look up description");
+      const text = element("p", "desc", catalogueText("No description saved yet."));
+      const lookup = element("button", "detail-about-lookup", catalogueText("Look up description"));
       lookup.type = "button";
       lookup.addEventListener("click", async () => {
         lookup.disabled = true;
-        text.textContent = "Looking up description…";
+        text.textContent = catalogueText("Looking up description…");
         try {
           const token = sessionStorage.getItem(tokenKey);
           const result = await request(`/catalogue/${book.id}/about`, token, "POST");
@@ -757,7 +766,7 @@
             about.append(...result.description.split(/\r?\n+/).map(value => element("p", "desc", value)));
             return;
           }
-          text.textContent = "No matching description found.";
+          text.textContent = catalogueText("No matching description found.");
         } catch (error) {
           text.textContent = error.message;
         } finally {
@@ -823,12 +832,12 @@
     const books = collectBooks();
     const inputs = [...addForm.querySelectorAll('input[name="cover"]')];
     if (inputs.some((input, index) => input.files.length && !books[index].cover)) {
-      feedback.textContent = "Please wait for the cover preview before submitting.";
+      feedback.textContent = catalogueText("Please wait for the cover preview before submitting.");
       return;
     }
     submit.disabled = true;
     addButton.disabled = true;
-    feedback.textContent = "Adding books…";
+    feedback.textContent = catalogueText("Adding books…");
     const results = [];
     let added = false;
     try {
@@ -836,7 +845,7 @@
         const result = await request("/catalogue", token, "POST", book);
         if (result === null) return;
         added ||= Boolean(result);
-        results.push(`${result ? "Added" : "Already exists"} · ${book.title}`);
+        results.push(`${result ? catalogueText("Added") : catalogueText("Already exists")} · ${book.title}`);
       }
       addForm.reset();
       resetBookEntries();

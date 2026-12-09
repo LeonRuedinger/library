@@ -15,12 +15,14 @@ sys.path.insert(0, str(ROOT))
 from bookpages import (
     ZXING_SCRIPT, IdStore, esc, load_books, page, read_csv_rows, render, script_tags, write_static,
 )
-from strings import STRINGS
+from strings import BOOK_FORM_TEXT, STRINGS
 
 
-def build(out, worker, lang):
+def build(out, worker, lang, bilingual=True):
     strings = STRINGS[lang]
-    site = strings["mini"]
+    site = "Schatzi’s Little Library"
+    german = lang == "de"
+    form_text = BOOK_FORM_TEXT[lang]
     out.mkdir(parents=True, exist_ok=True)
     write_static(out)
     shutil.copyfile(ROOT / "static/catalogue-theme.css", out / "static/catalogue-theme.css")
@@ -38,12 +40,14 @@ def build(out, worker, lang):
         "unifiedShelf": True,
         "tokenKey": f"library_catalogue_token:{worker}",
         "strings": strings,
+        "translations": (json.loads((ROOT / "catalogue/ui-de.json").read_text(encoding="utf-8")) if german else {}),
         "covers": [book["id"] for book in books if book["has_cover"]],
     }
     (out / "static/js/catalogue-config.js").write_text(
         f"window.catalogueConfig = {json.dumps(config, ensure_ascii=True)};\n", encoding="utf-8"
     )
 
+    style_version = sha256((out / "static/catalogue-theme.css").read_bytes()).hexdigest()[:16]
     script_digest = sha256()
     for script in sorted((out / "static/js").glob("*.js")):
         script_digest.update(script.name.encode("utf-8"))
@@ -51,12 +55,33 @@ def build(out, worker, lang):
     script_version = script_digest.hexdigest()[:16]
 
     def write(path, title, body, scripts=("catalogue-frontend",), root="", external=()):
+        language_controls = ""
+        if bilingual:
+            other = "en" if german else "de"
+            other_path = root + ("en/" if german else "../")
+            relative = path.relative_to(out).as_posix()
+            if relative != "index.html":
+                other_path += relative.removesuffix("index.html")
+            display = {"de": "DE", "en": "EN"}
+            native = {"de": "Deutsch", "en": "English"}
+            links = {
+                lang: f'<span aria-current="true" lang="{lang}" title="{native[lang]}">{display[lang]}</span>',
+                other: f'<a data-catalogue-language href="{esc(other_path)}" hreflang="{other}" '
+                       f'lang="{other}" aria-label="{native[other]}">{display[other]}</a>',
+            }
+            label = "Sprache" if german else "Language"
+            language_controls = f'<nav class="catalogue-segmented" aria-label="{label}">{links["de"]}{links["en"]}</nav>'
+        header = render("catalogue/header.html", root=root, language_controls=language_controls,
+                        theme_label="Farbschema" if german else "Color scheme",
+                        light="Hell" if german else "Light", dark="Dunkel" if german else "Dark")
+
         path.parent.mkdir(parents=True, exist_ok=True)
         config_tag = script_tags(("catalogue-config",), root=root, version=script_version)
-        config_tag = f'<link rel="stylesheet" href="{root}static/catalogue-theme.css">\n' + config_tag
+        config_tag = (f'<link rel="stylesheet" href="{root}static/catalogue-theme.css?v={style_version}">\n' +
+                      script_tags(("catalogue-theme",), root=root, version=script_version) + "\n" + config_tag)
         script_markup = script_tags(scripts, root=root, external=external, version=script_version)
         path.write_text(
-            page(title, body, site, lang, root=root, scripts=script_markup,
+            page(title, header + body, site, lang, root=root, scripts=script_markup,
                  catalogue_config=config_tag + "\n"),
             encoding="utf-8",
         )
@@ -64,38 +89,31 @@ def build(out, worker, lang):
     loading = "Katalog wird geladen…" if lang == "de" else "Loading catalogue…"
     status = f'<p id="catalogue-status" role="status">{loading}</p>'
     common = dict(site=esc(site), search=esc(strings["search"]),
-                  count_template=esc(strings["count"]), count="", catalogue_status=status)
+                  count_template=esc(strings["count"]), count_one="1 Buch" if german else "1 book", catalogue_status=status)
     form = render(
-        "partials/book_form.html",
+        "partials/book_form.html", **form_text,
         cover_fields=render(
-            "partials/cover_fields.html", cover_preview=render("partials/entry_lookup.html"),
-            cover_search='<button type="button" class="entry-action entry-cover-search" disabled>'
-                         'Run online cover search</button>'
-                         '<button type="button" class="entry-action entry-run-lookup" disabled>'
-                         'Run audiobook lookup</button>',
+            "partials/cover_fields.html", **form_text, cover_preview=render("partials/entry_lookup.html"),
+            cover_search='<button type="button" class="entry-action entry-cover-search" disabled>' +
+                         ("Cover online suchen" if german else "Run online cover search") + '</button>'
+                         '<button type="button" class="entry-action entry-run-lookup" disabled>' +
+                         ("Hörbuch suchen" if german else "Run audiobook lookup") + '</button>',
         ), turnstile_widget="",
         collapsed_providers='<span class="entry-provider-summary" hidden></span>',
-        form_intro='<p class="book-form-intro">Check audiobook availability here without saving a book.</p>',
+        form_intro='<p class="book-form-intro">' +
+                   ("Hier kannst du die Hörbuchverfügbarkeit prüfen, ohne ein Buch zu speichern." if german
+                    else "Check audiobook availability here without saving a book.") + '</p>',
     )
     shelf_name, archive_name, nav_label = (
         ("Bücherregal", "Archiv", "Bücherregale") if lang == "de"
         else ("Bookshelf", "Archive", "Bookshelves")
     )
-    add_title, add_hint = (
-        ("Bücher hinzufügen", "Oder Hörbuchverfügbarkeit prüfen") if lang == "de"
-        else ("Add books", "Or check availability")
-    )
-    tile = (
-        '<button type="button" class="cardlink add-book-card" id="open-book-form">'
-        '<span class="add-book-icon" aria-hidden="true">+</span>'
-        f'<span class="shelf-add-title">{add_title}</span>'
-        f'<span class="shelf-add-hint">{add_hint}</span></button>'
-    )
+    add_title = "Buch hinzufügen" if german else "Add book"
     shelf = render(
         "catalogue/shelf.html", **common, heading=shelf_name, nav_label=nav_label,
         navigation=f'<a href="./" data-shelf="active" aria-current="page">{shelf_name}</a>'
                    f'<a href="?archived=1" data-shelf="archive">{archive_name}</a>',
-        cards=tile, book_form=form,
+        add_title=add_title, book_form=form,
     )
     shelf_scripts = (
         "config", "book-dialog", "overlay", "book-entries", "audiobook-metadata",
@@ -108,10 +126,10 @@ def build(out, worker, lang):
         return render(
             "catalogue/book.html", site=esc(site), catalogue_status=status,
             book_marker=f'<div id="catalogue-book" data-book-id="{legacy_id}"></div>',
-            back=f'<a class="detail-back" href="{root or "./"}">← Back to library</a>',
+            back=f'<a class="detail-back" href="{root or "./"}">← {"Zum Bücherregal" if german else "Back to library"}</a>',
         )
 
-    detail_scripts = ("audiobook-metadata", "catalogue-frontend")
+    detail_scripts = ("config", "audiobook-metadata", "catalogue-frontend")
     write(out / "book.html", strings["listen"], detail(), detail_scripts)
     for book_id in sorted(ids):
         write(out / book_id / "index.html", strings["listen"], detail("../", book_id), detail_scripts, root="../")
@@ -135,7 +153,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="New or empty output directory")
     parser.add_argument("--worker-url", required=True, help="Development Worker origin")
-    parser.add_argument("--lang", choices=STRINGS, default="en")
+    parser.add_argument("--lang", choices=STRINGS, help="Build just this language at the output root")
     parser.add_argument("--preview-theme", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     worker = urlsplit(args.worker_url)
@@ -145,7 +163,12 @@ def main():
         parser.error("--worker-url must be an HTTPS origin or a local HTTP origin")
     if args.out.exists() and (not args.out.is_dir() or any(args.out.iterdir())):
         parser.error("--out must be a new or empty directory")
-    build(args.out, args.worker_url.rstrip("/"), args.lang)
+    worker_url = args.worker_url.rstrip("/")
+    if args.lang:
+        build(args.out, worker_url, args.lang, bilingual=False)
+    else:
+        build(args.out, worker_url, "de")
+        build(args.out / "en", worker_url, "en")
 
 
 if __name__ == "__main__":

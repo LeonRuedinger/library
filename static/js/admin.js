@@ -17,7 +17,7 @@ async function adminLogin(password) {
   const data = await response.json();
 
   if (!response.ok || typeof data.token !== "string" || !data.token) {
-    throw new Error(data.error || "Login failed.");
+    throw new Error(catalogueText(data.error || "Login failed."));
   }
 
   sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);

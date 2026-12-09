@@ -7,7 +7,7 @@ const addButton = document.getElementById("add-book");
 
 function updateBookNumbers() {
   entries.querySelectorAll(".book-entry").forEach((entry, index) => {
-    entry.querySelector(".entry-number").textContent = `Book ${index + 1}`;
+    entry.querySelector(".entry-number").textContent = catalogueText("Book {n}", { n: index + 1 });
     updateEntrySummary(entry);
   });
 }
@@ -20,7 +20,7 @@ function updateEntrySummary(entry) {
 
   summary.textContent = (title || author)
     ? [title, author].filter(Boolean).join(" — ")
-    : "New book";
+    : catalogueText("New book");
   summary.textContent += ` · ${lang === "de" ? "DE" : "EN"}`;
 }
 
@@ -60,7 +60,7 @@ function setupCoverInput(entry) {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      (window.catalogueNotice ?? window.alert)("Please select an image file.");
+      (window.catalogueNotice ?? window.alert)(catalogueText("Please select an image file."));
       coverInput.value = "";
       return;
     }
@@ -95,7 +95,7 @@ function setupCoverInput(entry) {
       const thumbnail = entry.querySelector(".entry-cover");
       thumbnail.src = compressedCover;
     } catch (error) {
-      (window.catalogueNotice ?? window.alert)("Could not load this image.");
+      (window.catalogueNotice ?? window.alert)(catalogueText("Could not load this image."));
       coverInput.value = "";
     } finally {
       URL.revokeObjectURL(objectUrl);
@@ -184,14 +184,14 @@ function setupEntryLookup(entry) {
     availabilityPreviews.set(entry, book);
     button.disabled = true;
     const feedback = entry.querySelector(".entry-lookup-results");
-    feedback.textContent = "Checking audiobook availability…";
+    feedback.textContent = catalogueText("Checking audiobook availability…");
     const data = await checkAudiobookAvailability(book);
     if (!entry.isConnected || availabilityPreviews.get(entry) !== book) return;
     button.disabled = false;
     if (data) {
       applyEntryLookup(entry, book, data);
     } else {
-      feedback.textContent = "Availability could not be checked. Try again.";
+      feedback.textContent = catalogueText("Availability could not be checked. Try again.");
     }
   });
 }
@@ -224,16 +224,16 @@ function setupOnlineCoverSearch(entry) {
     const { signal } = controller;
     coverSearches.set(entry, controller);
     button.disabled = true;
-    feedback.textContent = "Searching for a cover…";
+    feedback.textContent = catalogueText("Searching for a cover…");
     try {
       const query = new URLSearchParams({ title, author, lang: language });
       const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
       const response = await fetch(`${worker}/cover-search?${query}`, { headers, signal });
       if (response.status === 401) return window.catalogueSessionExpired();
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Cover search failed.");
+      if (!response.ok) throw new Error(catalogueText(result.error || "Cover search failed."));
       await attachCover(result, coverInput, signal);
-      if (!signal.aborted) feedback.textContent = `Cover found on ${result.source}.`;
+      if (!signal.aborted) feedback.textContent = catalogueText("Cover found on {source}.", { source: result.source });
     } catch (error) {
       if (!signal.aborted) feedback.textContent = error.message;
     } finally {
