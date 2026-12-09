@@ -1,4 +1,4 @@
-import { discoverAudiobookSeries, lookupAudibleSeriesEdition, lookupStorytelSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
+import { discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { loadSeriesRoster, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
@@ -473,9 +473,10 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
   }
   if (!Object.keys(seeds).length) return null;
   const audible = saved.find(row => row.provider === "audible");
-  const audibleEdition = findSibling && !audible?.url && audible?.status !== "unavailable"
-    ? await lookupAudibleSeriesEdition(book, null, AbortSignal.timeout(8000)) : null;
-  if (audibleEdition) {
+  const lookupAudibleSeed = findSibling && !knownParts.length && !audible?.url && audible?.status !== "unavailable";
+  const audibleEdition = lookupAudibleSeed
+    ? await lookupSeriesEdition("audible", book, null, AbortSignal.timeout(8000)) : null;
+  if (audibleEdition?.series) {
     seeds.audible = { ...audibleEdition.series, bookAsin: audibleEdition.asin };
   }
   const preferredProvider = SERIES_PROVIDER_ORDER.find(provider => seeds[provider]);
@@ -670,25 +671,33 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
     }
     const roster = [current, ...[...parts.values()].filter(part => part !== current)];
     const signal = AbortSignal.timeout(10000);
-    const resolved = await Promise.all([
-      ["audible", part => lookupAudibleSeriesEdition(part, seeds.audible, signal)],
-      ["storytel", part => lookupStorytelSeriesEdition(part, signal)],
-    ].map(async ([provider, lookup]) => {
-      const knownLinks = new Set(knownParts.filter(part => part.availability.some(entry =>
-        entry.provider === provider && (entry.url || entry.status === "unavailable"))).map(part => part.sequence));
-      const missing = roster.filter(part => !(part.current && provider === "audible") &&
-        !knownLinks.has(part.sequence) && !part.availability.some(entry =>
-          entry.provider === provider && (entry.url || entry.status === "unavailable"))).slice(0, 5);
-      return { provider, missing, editions: await Promise.all(missing.map(lookup)) };
+    const knownByWork = new Map(knownParts.flatMap(part =>
+      [part.title, ...Object.values(part.editions ?? {}).map(edition => edition.title)]
+        .filter(Boolean).map(title => [workKey(title), part])));
+    const checkedAt = new Date().toISOString();
+    if (lookupAudibleSeed) current.seriesChecked = { audible: checkedAt };
+    const resolved = await Promise.all(SERIES_PROVIDER_ORDER.map(async provider => {
+      const covered = part => part?.availability.some(entry =>
+        entry.provider === provider && (entry.url || entry.status === "unavailable"));
+      const missing = roster.map(part => ({ part, checked: knownByWork.get(workKey(part.title)) }))
+        .filter(({ part, checked }) => !covered(part) && !covered(checked) &&
+          !(part.current && provider === "audible" && lookupAudibleSeed))
+        .sort((a, b) => (a.checked?.seriesChecked?.[provider] ?? "")
+          .localeCompare(b.checked?.seriesChecked?.[provider] ?? ""))
+        .slice(0, 5).map(({ part }) => part);
+      const editions = await Promise.all(missing.map(part => lookupSeriesEdition(provider, part, seeds[provider], signal)));
+      return { provider, missing, editions };
     }));
     for (const { provider, missing, editions } of resolved) {
       for (const [index, edition] of editions.entries()) {
+        const part = missing[index];
+        part.seriesChecked = { ...part.seriesChecked, [provider]: checkedAt };
         if (!edition) continue;
         const url = providerLink(provider, { ...edition, status: "found" });
         // One provider edition cannot represent two different volumes.
         if (!url || editions.some((other, i) => i !== index && other?.url === url) ||
             roster.some(part => part.availability.some(entry => entry.provider === provider && entry.url === url))) continue;
-        recordEdition(missing[index], provider, edition, url);
+        recordEdition(part, provider, edition, url);
       }
     }
   }

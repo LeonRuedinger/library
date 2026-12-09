@@ -952,45 +952,35 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
   }
 }
 
-// A subtitle search is useful when providers omit the series prefix from an edition.
-export async function lookupAudibleSeriesEdition(book, expectedSeries, signal) {
-  const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
-  if (!language) return null;
-  const alias = audibleTitleAlias(book.title);
-  const responses = await Promise.allSettled(
-    [...new Set([book.title, alias].filter(Boolean))].map(title => audibleApiProducts(title, signal))
-  );
-  const products = responses.flatMap(response => response.status === "fulfilled" ? response.value : []);
-  const title = normalizeMatch(book.title);
-  const candidates = audibleApiScored(products, book.title, book.author, language, expectedSeries?.asin);
-  const matching = candidates.filter(candidate => {
-    const name = normalizeMatch(candidate.title)
-      .replace(/ (?:ungekürzt|unabridged|vollständige lesung|das hörbuch)$/u, "");
-    return candidate.exactAuthor && candidate.language === language &&
-      (name === title || (alias && (name === alias || name.endsWith(" " + alias))));
-  });
-  const matched = matching.find(candidate => expectedSeries?.asin && candidate.series?.asin === expectedSeries.asin)
-    ?? matching[0];
-  if (!matched) return null;
-  if (!matched.series) {
-    const details = await audibleApiProductDetails(matched.asin, signal).catch(() => null);
-    matched.series = details?.series;
-    matched.description ||= details?.description;
-  }
-  return matched.series ? matched : null;
-}
+const SERIES_SEARCH = {
+  audible: [audibleApiProducts, audibleApiScored],
+  storytel: [storytelApiBooks, storytelApiScored],
+  bookbeat: [bookbeatApiBooks, bookbeatApiScored],
+};
 
-export async function lookupStorytelSeriesEdition(book, signal) {
+export async function lookupSeriesEdition(provider, book, expectedSeries, signal) {
   const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
   if (!language) return null;
-  const titles = [...new Set([normalizeMatch(book.title), audibleTitleAlias(book.title)].filter(Boolean))];
-  for (const title of titles) {
-    const items = await storytelApiBooks(title, signal).catch(() => []);
-    const matches = storytelApiScored(items, title, book.author, language)
-      .filter(candidate => candidate.exactTitle && candidate.exactAuthor && candidate.url &&
-        AUDIOBOOK_LANGUAGES[String(candidate.lang ?? "").toLowerCase()] === language);
-    if (matches.length) return matches.find(candidate => candidate.status === "included") ??
-      matches.find(candidate => candidate.status === "purchase") ?? matches[0];
+  const [search, score] = SERIES_SEARCH[provider];
+  const fullTitle = normalizeMatch(book.title);
+  const subtitle = audibleTitleAlias(book.title);
+  const searchedSeriesId = expectedSeries?.asin ?? expectedSeries?.id;
+  for (const query of new Set([book.title, subtitle].filter(Boolean))) {
+    const results = await search(query, signal).catch(() => []);
+    const candidates = score(results, book.title, book.author, language, expectedSeries?.asin)
+      .filter(candidate => {
+        const name = normalizeMatch(candidate.title)
+          .replace(/ (?:ungekürzt|unabridged|vollständige lesung|das hörbuch)$/u, "");
+        return candidate.url && candidate.exactAuthor &&
+          AUDIOBOOK_LANGUAGES[String(candidate.lang ?? "").toLowerCase()] === language &&
+          (name === fullTitle || name === subtitle);
+      });
+    if (!candidates.length) continue;
+    const inSeries = candidates.filter(candidate => searchedSeriesId &&
+      String(candidate.series?.asin ?? candidate.series?.id) === String(searchedSeriesId));
+    const matches = inSeries.length ? inSeries : candidates;
+    return matches.find(candidate => candidate.status === "included") ??
+      matches.find(candidate => ["credit", "purchase"].includes(candidate.status)) ?? matches[0];
   }
   return null;
 }
@@ -1020,13 +1010,8 @@ export async function discoverAudiobookSeries(book, seeds) {
   const signal = AbortSignal.timeout(12000);
   const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
   const firstSeries = SERIES_PROVIDER_ORDER.map(provider => seeds[provider]).find(Boolean);
-  const discovery = {
-    audible: [audibleApiProducts, audibleApiScored],
-    storytel: [storytelApiBooks, storytelApiScored],
-    bookbeat: [bookbeatApiBooks, bookbeatApiScored],
-  };
   return Promise.all(SERIES_PROVIDER_ORDER.map(async provider => {
-    const [search, score] = discovery[provider];
+    const [search, score] = SERIES_SEARCH[provider];
     const series = seeds[provider] ?? firstSeries;
     const expected = normalizeMatch(series.title);
     const filter = items => score(items, book.title, book.author, language, provider === "audible" ? seeds.audible?.asin : undefined).filter(candidate => {

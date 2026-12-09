@@ -64,8 +64,13 @@ function combineParts(a, b) {
       .find(candidate => candidate && candidate.url === entry.url);
     if (edition) editions[provider] = edition;
   }
+  const seriesChecked = { ...preferred.seriesChecked };
+  for (const [provider, checkedAt] of Object.entries(alternate.seriesChecked ?? {})) {
+    if (!seriesChecked[provider] || checkedAt > seriesChecked[provider]) seriesChecked[provider] = checkedAt;
+  }
   return {
     ...preferred,
+    seriesChecked,
     sequence: preferred.sequence ?? alternate.sequence,
     keys: [...new Set([...preferred.keys, ...alternate.keys])],
     cover_urls: [...new Set([...preferred.cover_urls, ...alternate.cover_urls])],
@@ -283,7 +288,7 @@ async function hydrateRoster(db, row, book, savedAvailability) {
   const discoveries = new Map();
   const currentMember = matchMember(roster.parts, activeKeys);
   const parts = roster.parts.map(member => {
-    const { editions, keys, id, ...part } = member;
+    const { editions, keys, id, seriesChecked, ...part } = member;
     const current = member === currentMember;
     const match = matches.get(member) ?? (current ? book : null);
     if (match) {
