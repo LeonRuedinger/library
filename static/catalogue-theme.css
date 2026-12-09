@@ -66,6 +66,7 @@
     display: block;
     width: clamp(185px, 36vw, 322px);
     height: auto;
+    border-radius: 8px;
 }
 
 .catalogue-segmented {
