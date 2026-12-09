@@ -81,9 +81,12 @@ async function lookupISBN() {
   try {
     const info = await fetchBookMetadataByISBN(isbn);
 
+    const language = /^(?:de(?:[-_][a-z]+)?|deu|ger)$/i.test(info.language) ? "de" : "en";
+    const { audiobookTitle } = window.catalogueConfig ? await import("./audiobook-title.mjs") : {};
     currentBookMetadata = {
       ...info,
-      language: info.language === "de" ? "de" : "en"
+      title: audiobookTitle ? audiobookTitle(info.title, info.author, language) : info.title,
+      language
     };
 
     if (info.incomplete) {

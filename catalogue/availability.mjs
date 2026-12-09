@@ -1,3 +1,5 @@
+import { audiobookTitle } from "../static/js/audiobook-title.mjs";
+
 const MATCH_THRESHOLD = 0.80;
 
 const AUDIBLE_API = "https://api.audible.de/1.0/catalog/products";
@@ -399,7 +401,8 @@ const AUDIOBOOK_JUNK = [
 
 function audiobookScore(expectedTitle, expectedAuthor, expectedLanguage,
                         candidateTitle, candidateLanguage, candidateText) {
-  const titleScore = titleSimilarity(expectedTitle, candidateTitle);
+  const titleScore = titleSimilarity(expectedTitle,
+    audiobookTitle(candidateTitle, candidateText, candidateLanguage));
   const authorScore = authorMatch(
     expectedAuthor,
     candidateTitle + "\n" + candidateText
@@ -791,7 +794,7 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
       expectedLanguage
     );
 
-    let best = matches[0];
+    let best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
     let matchedAlias = false;
     const alias = audibleTitleAlias(title);
     if ((!best || best.score < MATCH_THRESHOLD) && alias && expectedLanguage) {
@@ -866,7 +869,7 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
       expectedLanguage
     );
 
-    const best = matches[0];
+    const best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
 
     if (!best || best.score < MATCH_THRESHOLD) {
       return {
@@ -909,7 +912,7 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
       expectedLanguage
     );
 
-    const best = matches[0];
+    const best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
 
     if (!best || best.score < MATCH_THRESHOLD) {
       return {
@@ -987,11 +990,12 @@ export async function lookupAudibleSeriesEdition(book, expectedSeries, signal) {
 export async function lookupAvailability(title, author, language, seriesMatches = {}) {
   const expectedLanguage = Object.hasOwn(AUDIOBOOK_LANGUAGES, language)
     ? AUDIOBOOK_LANGUAGES[language] : null;
+  const lookupTitle = audiobookTitle(title, author, expectedLanguage);
   const signal = AbortSignal.timeout(22000);
   const [audible, storytel, bookbeat] = await Promise.all([
-    seriesMatches.audible ?? lookupAudible(title, author, expectedLanguage, signal),
-    seriesMatches.storytel ?? lookupStorytel(title, author, expectedLanguage, signal),
-    seriesMatches.bookbeat ?? lookupBookbeat(title, author, expectedLanguage, signal),
+    seriesMatches.audible ?? lookupAudible(lookupTitle, author, expectedLanguage, signal),
+    seriesMatches.storytel ?? lookupStorytel(lookupTitle, author, expectedLanguage, signal),
+    seriesMatches.bookbeat ?? lookupBookbeat(lookupTitle, author, expectedLanguage, signal),
   ]);
   return { audible, storytel, bookbeat };
 }
