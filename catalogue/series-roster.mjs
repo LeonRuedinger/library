@@ -1,5 +1,6 @@
 import { SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { bookKey } from "./book-key.mjs";
+import { audiobookTitle } from "../static/js/audiobook-title.mjs";
 
 function providerKey(entry) {
   if (!entry.url || !entry.provider || !URL.canParse(entry.url)) return null;
@@ -11,13 +12,80 @@ function providerKey(entry) {
   return `provider:${entry.provider}:${id || url.hostname + path}`;
 }
 
+export function seriesWorkKey(title, author, lang) {
+  const name = audiobookTitle(title, author, lang.toLowerCase());
+  // Some providers put the series title and a printed volume label before the work title.
+  const subtitle = name.match(/[.:–—]\s*(?:(?:erster|zweiter|dritter|vierter|fünfter|sechster)\s+(?:teil|band|buch)|(?:teil|band|buch)\s+\d+)\s*[:.\-–—]\s*(.+)$/iu)?.[1];
+  return bookKey(subtitle ?? name, author.replace(/[.\s]/gu, ""));
+}
+
 function memberKeys(part, editions = {}) {
+  const titles = [part.title, ...Object.values(editions).map(edition => edition.title)].filter(Boolean);
   return [...new Set([
     part.id && `book:${part.id}`,
-    ...[part.title, ...Object.values(editions).map(edition => edition.title)].filter(Boolean)
-      .map(title => `title:${bookKey(title, part.author)}`),
+    ...titles.map(title => `title:${bookKey(title, part.author)}`),
+    ...titles.map(title => `work:${seriesWorkKey(title, part.author, part.lang)}`),
     ...part.availability.map(providerKey),
   ].filter(Boolean))];
+}
+
+function sharesWork(a, b) {
+  const overlap = a.keys.filter(key => b.keys.includes(key));
+  if (overlap.some(key => key.startsWith("book:") || key.startsWith("provider:"))) return true;
+  if (!overlap.length) return false;
+  return !SERIES_PROVIDER_ORDER.some(provider => {
+    const first = a.editions[provider]?.series;
+    const second = b.editions[provider]?.series;
+    const id = first?.id ?? first?.asin;
+    return id != null && id === (second?.id ?? second?.asin) &&
+      first.sequence != null && second.sequence != null &&
+      String(first.sequence).replace(",", ".") !== String(second.sequence).replace(",", ".");
+  });
+}
+
+function providerRank(part) {
+  const rank = SERIES_PROVIDER_ORDER.findIndex(provider => part.availability.some(entry =>
+    entry.provider === provider && entry.url));
+  return rank === -1 ? SERIES_PROVIDER_ORDER.length : rank;
+}
+
+function combineParts(a, b) {
+  const [preferred, alternate] = providerRank(b) < providerRank(a) ? [b, a] : [a, b];
+  const availability = new Map(preferred.availability.map(entry => [entry.provider, entry]));
+  for (const entry of alternate.availability) {
+    const saved = availability.get(entry.provider);
+    if (!saved || (!saved.url && saved.status !== "unavailable" && entry.url)) {
+      availability.set(entry.provider, entry);
+    }
+  }
+  const editions = {};
+  for (const [provider, entry] of availability) {
+    const edition = [preferred.editions[provider], alternate.editions[provider]]
+      .find(candidate => candidate && candidate.url === entry.url);
+    if (edition) editions[provider] = edition;
+  }
+  return {
+    ...preferred,
+    sequence: preferred.sequence ?? alternate.sequence,
+    keys: [...new Set([...preferred.keys, ...alternate.keys])],
+    cover_urls: [...new Set([...preferred.cover_urls, ...alternate.cover_urls])],
+    availability: [...availability.values()],
+    editions,
+  };
+}
+
+function reconcileRoster(roster) {
+  const parts = [];
+  for (const saved of roster.parts) {
+    let member = { ...saved, keys: [...new Set([...saved.keys, ...memberKeys(saved, saved.editions)])] };
+    for (let index = parts.length - 1; index >= 0; index--) {
+      if (!sharesWork(parts[index], member)) continue;
+      member = combineParts(parts[index], member);
+      parts.splice(index, 1);
+    }
+    parts.push(member);
+  }
+  return { ...roster, parts: parts.sort((a, b) => (a.sequence ?? -1) - (b.sequence ?? -1)) };
 }
 
 function snapshot(result) {
@@ -35,44 +103,37 @@ function snapshot(result) {
 function mergeRoster(previous, incoming) {
   const parts = [...previous.parts];
   for (const part of incoming.parts) {
-    const index = parts.findIndex(old => old.keys.some(key => part.keys.includes(key)));
-    if (index === -1) {
-      if (!parts.some(old => old.sequence != null && old.sequence === part.sequence)) parts.push(part);
-      continue;
+    const index = parts.findIndex(old => sharesWork(old, part));
+    if (index >= 0) {
+      parts[index] = combineParts(parts[index], part);
+    } else if (!parts.some(old => old.sequence != null && old.sequence === part.sequence)) {
+      parts.push(part);
     }
-    const old = parts[index];
-    const providers = new Map(old.availability.map(entry => [entry.provider, entry]));
-    for (const entry of part.availability) {
-      if (entry.url || !providers.has(entry.provider)) providers.set(entry.provider, entry);
-    }
-    parts[index] = {
-      ...old,
-      sequence: old.sequence ?? part.sequence,
-      keys: [...new Set([...old.keys, ...part.keys])],
-      cover_urls: [...new Set([...part.cover_urls, ...old.cover_urls])],
-      availability: [...providers.values()],
-      editions: { ...old.editions, ...part.editions },
-    };
   }
   const previousRank = SERIES_PROVIDER_ORDER.indexOf(previous.preferredProvider);
   const incomingRank = SERIES_PROVIDER_ORDER.indexOf(incoming.preferredProvider);
   // Older rosters already use the preferred title available when they were saved.
   const preferIncoming = incomingRank >= 0 &&
     (previousRank >= 0 ? incomingRank < previousRank : incomingRank === 0);
-  return { ...(preferIncoming ? incoming : previous),
-    parts: parts.sort((a, b) => (a.sequence ?? -1) - (b.sequence ?? -1)) };
+  return reconcileRoster({ ...(preferIncoming ? incoming : previous), parts });
 }
 
 async function readRoster(db, lang, keys) {
   try {
     return await db.prepare(
-      `SELECT id, roster_json, revision, materialized_revision
+      `SELECT id, lang, roster_json, revision, materialized_revision
        FROM catalogue_series_rosters r
        WHERE r.lang = ? AND EXISTS (
          SELECT 1 FROM json_each(r.member_keys) saved JOIN json_each(?) candidate
-           ON saved.value = candidate.value
+           ON saved.value = candidate.value OR (
+             saved.value LIKE 'title:%' AND candidate.value LIKE 'title:%'
+             AND replace(replace(saved.value, '.', ''), ' ', '') =
+                 replace(replace(candidate.value, '.', ''), ' ', '')
+           )
        )
-       ORDER BY id LIMIT 1`
+       ORDER BY CASE json_extract(roster_json, '$.preferredProvider')
+                  WHEN 'bookbeat' THEN 0 WHEN 'audible' THEN 1 WHEN 'storytel' THEN 2 ELSE 3 END,
+                id LIMIT 1`
     ).bind(lang, JSON.stringify(keys)).first();
   } catch (error) {
     if (/no such table: catalogue_series_rosters/i.test(error.message)) return undefined;
@@ -80,9 +141,51 @@ async function readRoster(db, lang, keys) {
   }
 }
 
+async function resolveRosterBooks(db, roster, lang) {
+  const aliases = [...new Set(roster.parts.flatMap(part => part.keys))];
+  const { results } = await db.prepare(
+    `WITH aliases AS (SELECT value FROM json_each(?))
+     SELECT id, normalized_key, title, author, cover_ref, series_only
+     FROM books WHERE lang = ? COLLATE NOCASE AND (
+       'book:' || id IN (SELECT value FROM aliases WHERE value LIKE 'book:%')
+       OR replace(replace(normalized_key, '.', ''), ' ', '') IN (
+         SELECT replace(replace(substr(value, instr(value, ':') + 1), '.', ''), ' ', '')
+         FROM aliases WHERE value LIKE 'title:%' OR value LIKE 'work:%'
+       )
+     )
+     ORDER BY series_only, id`
+  ).bind(JSON.stringify(aliases), lang).all();
+
+  const byAlias = new Map();
+  for (const book of results) {
+    for (const alias of [`book:${book.id}`, `title:${book.normalized_key}`,
+      `work:${seriesWorkKey(book.title, book.author, lang)}`]) {
+      if (!byAlias.has(alias)) byAlias.set(alias, book);
+    }
+  }
+  return new Map(roster.parts.map(part => {
+    const matches = part.keys.map(alias => byAlias.get(alias)).filter(Boolean);
+    return [part, matches.find(book => !book.series_only) ?? matches[0]];
+  }));
+}
+
+async function saveReconciledRoster(db, row) {
+  const roster = reconcileRoster(JSON.parse(row.roster_json));
+  const rosterJson = JSON.stringify(roster);
+  if (rosterJson === row.roster_json) return row;
+  const keys = [...new Set(roster.parts.flatMap(part => part.keys))];
+  const updated = await db.prepare(
+    `UPDATE catalogue_series_rosters SET roster_json = ?, member_keys = ?, revision = revision + 1
+     WHERE id = ? AND revision = ?
+     RETURNING id, lang, roster_json, revision, materialized_revision`
+  ).bind(rosterJson, JSON.stringify(keys), row.id, row.revision).first();
+  return updated ?? row;
+}
+
 async function materializeRoster(db, row) {
   if (row.materialized_revision === row.revision) return;
-  const roster = JSON.parse(row.roster_json);
+  const roster = reconcileRoster(JSON.parse(row.roster_json));
+  const matches = await resolveRosterBooks(db, roster, row.lang);
   const records = roster.parts.map(part => ({
     key: bookKey(part.title, part.author),
     title: part.title,
@@ -90,7 +193,7 @@ async function materializeRoster(db, row) {
     lang: part.lang,
     cover: part.cover_urls[0] ?? null,
     description: Object.values(part.editions).find(edition => edition.description)?.description ?? null,
-    aliases: part.keys,
+    aliases: matches.get(part) ? [`book:${matches.get(part).id}`, ...part.keys] : part.keys,
     availability: part.availability.filter(entry => entry.url).map(entry => ({
       ...entry,
       snapshot: part.editions[entry.provider]?.url === entry.url ? part.editions[entry.provider] : null,
@@ -123,7 +226,8 @@ async function materializeRoster(db, row) {
        FROM parts JOIN books b ON b.id = (
          SELECT match.id FROM books match JOIN json_each(part -> '$.aliases') alias
          WHERE alias.value = 'book:' || match.id OR alias.value = 'title:' || match.normalized_key
-         ORDER BY (match.normalized_key = part ->> '$.key') DESC, match.series_only, match.id
+         ORDER BY match.series_only, (alias.key = 0) DESC,
+                  (match.normalized_key = part ->> '$.key') DESC, match.id
          LIMIT 1
        )
        JOIN json_each(part -> '$.availability') edition
@@ -161,24 +265,11 @@ function matchMember(parts, keys) {
 }
 
 async function hydrateRoster(db, row, book, savedAvailability) {
-  const roster = JSON.parse(row.roster_json);
+  const roster = reconcileRoster(JSON.parse(row.roster_json));
   const activeKeys = memberKeys({ ...book, availability: savedAvailability });
-  const keys = [...new Set(roster.parts.flatMap(part => part.keys))];
-  const local = new Map();
-  if (keys.length) {
-    const { results } = await db.prepare(
-      `WITH members AS (SELECT value FROM json_each(?))
-       SELECT id, normalized_key, cover_ref, series_only FROM books
-       WHERE normalized_key IN (SELECT substr(value, 7) FROM members WHERE value LIKE 'title:%')
-          OR id IN (SELECT substr(value, 6) FROM members WHERE value LIKE 'book:%')`
-    ).bind(JSON.stringify(keys)).all();
-    for (const match of results) {
-      local.set(`title:${match.normalized_key}`, match);
-      local.set(`book:${match.id}`, match);
-    }
-  }
+  const matches = await resolveRosterBooks(db, roster, row.lang);
   const availableById = new Map();
-  const ids = [...new Set([...local.values()].map(match => match.id))];
+  const ids = [...new Set([...matches.values()].filter(Boolean).map(match => match.id))];
   if (ids.length) {
     const { results } = await db.prepare(
       `SELECT book_id, provider, url, status, note FROM book_availability
@@ -194,20 +285,19 @@ async function hydrateRoster(db, row, book, savedAvailability) {
   const parts = roster.parts.map(member => {
     const { editions, keys, id, ...part } = member;
     const current = member === currentMember;
-    const match = current ? book : keys.map(key => local.get(key)).find(Boolean);
+    const match = matches.get(member) ?? (current ? book : null);
     if (match) {
       part.id = match.id;
       part.cover_ref = match.cover_ref;
       part.series_only = Boolean(match.series_only);
+      part.title = match.title;
+      part.author = match.author;
     }
-    if (current) {
-      part.title = book.title;
-      part.author = book.author;
-      part.current = true;
-    }
+    if (current) part.current = true;
     const entries = new Map(part.availability.map(entry => [entry.provider, entry]));
     const live = availableById.get(match?.id) ?? [];
-    const detailed = current ? new Map(savedAvailability.map(entry => [entry.provider, entry])) : new Map();
+    const detailed = current && match?.id === book.id
+      ? new Map(savedAvailability.map(entry => [entry.provider, entry])) : new Map();
     for (const entry of live) {
       if (entry.url || entry.status === "unavailable" || !entries.has(entry.provider)) {
         const previous = detailed.get(entry.provider);
@@ -225,7 +315,7 @@ export async function seriesMembership(db, book, availability) {
   const keys = memberKeys({ ...book, availability });
   const row = await readRoster(db, book.lang.toLowerCase(), keys);
   if (!row) return null;
-  const roster = JSON.parse(row.roster_json);
+  const roster = reconcileRoster(JSON.parse(row.roster_json));
   const part = matchMember(roster.parts, keys);
   return part ? { id: row.id, title: roster.title, sequence: part.sequence } : null;
 }
@@ -235,22 +325,23 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
   const keys = memberKeys({ ...book, availability });
   const existing = await readRoster(db, lang, keys);
   if (existing && !refresh) {
-    if (save) await materializeRoster(db, existing);
-    return hydrateRoster(db, existing, book, availability);
+    const row = save ? await saveReconciledRoster(db, existing) : existing;
+    if (save) await materializeRoster(db, row);
+    return hydrateRoster(db, row, book, availability);
   }
   if (!existing && !discoverMissing && !refresh) return null;
 
-  const result = await discover(existing ? JSON.parse(existing.roster_json).parts : []);
+  const result = await discover(existing ? reconcileRoster(JSON.parse(existing.roster_json)).parts : []);
   if (existing === undefined || !save || !result || !result.parts.length) {
     return existing ? hydrateRoster(db, existing, book, availability) : result;
   }
 
-  const incoming = snapshot(result);
+  const incoming = reconcileRoster(snapshot(result));
   const incomingKeys = [...new Set(incoming.parts.flatMap(part => part.keys))];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const latest = await readRoster(db, lang, incomingKeys);
+    const latest = await readRoster(db, lang, [...keys, ...incomingKeys]);
     if (latest) {
-      const merged = mergeRoster(JSON.parse(latest.roster_json), incoming);
+      const merged = mergeRoster(reconcileRoster(JSON.parse(latest.roster_json)), incoming);
       const aliases = [...new Set(merged.parts.flatMap(part => part.keys))];
       const update = await db.prepare(
         `UPDATE catalogue_series_rosters SET roster_json = ?, member_keys = ?, revision = revision + 1

@@ -33,6 +33,27 @@ function localD1(sqlite) {
   };
 }
 
+function catalogueClient(sqlite) {
+  const secret = "local-test-secret";
+  const payload = Buffer.from(JSON.stringify({ purpose: "library-admin",
+    exp: Math.floor(Date.now() / 1000) + 60 })).toString("base64url");
+  const token = payload + "." + createHmac("sha256", secret).update(payload).digest("base64url");
+  const env = { ADMIN_TOKEN_SECRET: secret, CATALOGUE_DB: localD1(sqlite) };
+  async function request(path, method = "GET", body, authenticated = true) {
+    return worker.fetch(new Request("https://worker.test" + path, { method,
+      headers: authenticated ? { Authorization: "Bearer " + token } : {},
+      body: body && JSON.stringify(body),
+    }), env);
+  }
+  async function json(path, method, body) {
+    const response = await request(path, method, body);
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+
+  return { request, json };
+}
+
 test("shares a partial provider roster and persists recovered editions across volumes", async t => {
   const author = "J.R.R. Tolkien";
   const title = "Herr der Ringe";
@@ -85,22 +106,7 @@ test("shares a partial provider roster and persists recovered editions across vo
       series: { title, sequence: 1, id: "42" },
     }));
 
-  const secret = "local-test-secret";
-  const payload = Buffer.from(JSON.stringify({ purpose: "library-admin",
-    exp: Math.floor(Date.now() / 1000) + 60 })).toString("base64url");
-  const token = payload + "." + createHmac("sha256", secret).update(payload).digest("base64url");
-  const env = { ADMIN_TOKEN_SECRET: secret, CATALOGUE_DB: localD1(sqlite) };
-  async function request(path, method = "GET", body, authenticated = true) {
-    return worker.fetch(new Request("https://worker.test" + path, { method,
-      headers: authenticated ? { Authorization: "Bearer " + token } : {},
-      body: body && JSON.stringify(body),
-    }), env);
-  }
-  async function json(path, method, body) {
-    const response = await request(path, method, body);
-    assert.equal(response.status, 200);
-    return response.json();
-  }
+  const { request, json } = catalogueClient(sqlite);
 
   assert.equal((await request("/catalogue/volume-one/series", "GET", undefined, false)).status, 401);
   const { series } = await json("/catalogue/volume-one/series?refresh=1", "POST");
@@ -131,4 +137,109 @@ test("shares a partial provider roster and persists recovered editions across vo
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM catalogue_series_rosters").get().count, 1);
   await json(`/catalogue/${fifth.id}`, "PATCH", { activateSeries: true });
   assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, "volume-one"]);
+});
+
+test("repairs saved overlapping rosters and resolves the Hobbit to its shelved ID and cover", async t => {
+  const author = "J.R.R. Tolkien";
+  const shelfAuthor = "J. R. R. Tolkien";
+  const titles = ["Der Hobbit", "Die Gefährten", "Die zwei Türme", "Die Wiederkehr des Königs"];
+  const longTitles = [titles[0], ...["Erster", "Zweiter", "Dritter"].map((number, i) =>
+    `Der Herr der Ringe. ${number} Teil: ${titles[i + 1]}`)];
+  const seriesTitle = "Geschichten aus Mittelerde: Lesungen";
+  const seriesName = "Der Herr der Ringe";
+  const audibleSeriesId = "B000SERIES";
+  const ids = ["hobbit-copy", "fellowship", "two-towers", "return-king"];
+  const audible = titles.map((title, index) => ({
+    title, asin: `B000PART0${index + 1}`, authors: [{ name: author }], language: "german",
+    series: [{ title: seriesName, asin: audibleSeriesId, sequence: String(index + 0.5) }],
+  }));
+  const bookbeat = longTitles.map((title, index) => ({
+    id: 100 + index, title, author, language: "de", audiobookisbn: String(index + 1),
+    audiobooksinglesale: null, shareurl: `https://www.bookbeat.com/de/book/${100 + index}`,
+    series: { name: seriesTitle, id: 42, partnumber: index + 1 },
+  }));
+  const wrongSeries = { ...audible[1], asin: "B000WRONG1", title: "Ein anderes Mittelerde-Buch",
+    series: [{ title: seriesName, asin: "B000WRONGS", sequence: "1.5" }] };
+
+  t.mock.method(globalThis, "fetch", async input => {
+    const url = new URL(input);
+    if (url.hostname === "search-api.bookbeat.com") return Response.json({ _embedded: { books: bookbeat } });
+    if (url.hostname === "api.storytel.net") return Response.json({ items: [] });
+    assert.equal(url.hostname, "api.audible.de");
+    if (url.pathname.endsWith("/sims")) return Response.json({ similar_products: [...audible, wrongSeries] });
+    return Response.json({ products: [...audible, wrongSeries] });
+  });
+
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const insertBook = db.prepare(`INSERT INTO books
+    (id, normalized_key, title, author, publisher, lang, cover_ref, series_only, sort_order, lookup_state)
+    VALUES (?, ?, ?, ?, '', 'de', ?, ?, 1, 'checked')`);
+  const insertAvailability = db.prepare(`INSERT INTO book_availability (book_id, provider, url, status, lookup_state_json)
+    VALUES (?, ?, ?, 'included', ?)`);
+  const longIds = ["hobbit-shelf", "fellowship-bookbeat", "towers-bookbeat", "king-bookbeat"];
+  const parts = [];
+  function addVolume(id, title, writer, sequence, provider, url, series, cover, seriesOnly) {
+    insertBook.run(id, bookKey(title, writer), title, writer, cover, seriesOnly);
+    const edition = { status: "found", title, url, series, availability: "included" };
+    insertAvailability.run(id, provider, url, JSON.stringify(edition));
+    parts.push({ id, title, author: writer, lang: "de", sequence, cover_urls: [],
+      availability: [{ provider, url, status: "included" }], editions: { [provider]: edition },
+      keys: [`book:${id}`, `title:${bookKey(title, writer)}`],
+    });
+  }
+
+  for (const [index, product] of audible.entries()) {
+    addVolume(ids[index], product.title, author, index + 0.5, "audible",
+      `https://www.audible.de/pd/${product.asin}`, product.series[0],
+      index === 0 ? "https://m.media-amazon.com/images/old-hobbit.jpg" : null, 1);
+  }
+  for (const [index, product] of bookbeat.entries()) {
+    addVolume(longIds[index], product.title, index === 0 ? shelfAuthor : author, index + 1,
+      "bookbeat", product.shareurl, { title: seriesTitle, id: "42", sequence: index + 1 },
+      index === 0 ? "d1:jpeg" : null, Number(index > 0));
+  }
+  // The old roster pointed to the hidden Hobbit even though the shelf held a separate row.
+  const saved = parts.filter(part => part.id !== "hobbit-shelf");
+  saved[0].sequence = 1;
+  saved[0].availability.push(parts[4].availability[0]);
+  saved[0].editions.bookbeat = parts[4].editions.bookbeat;
+  db.prepare(`INSERT INTO catalogue_series_rosters (id, lang, member_keys, roster_json, materialized_revision)
+    VALUES ('middle-earth', 'de', ?, ?, 1)`).run(
+    JSON.stringify(saved.flatMap(part => part.keys)),
+    JSON.stringify({ title: seriesTitle, preferredProvider: "bookbeat", parts: saved }),
+  );
+
+  const { json } = catalogueClient(db);
+  for (const id of ["hobbit-shelf", "fellowship", "fellowship-bookbeat", "hobbit-copy"]) {
+    const { series } = await json(`/catalogue/${id}/series`);
+    assert.equal(series.id, "middle-earth");
+    assert.equal(series.title, seriesTitle);
+    assert.deepEqual(series.parts.map(part => part.sequence), [1, 2, 3, 4]);
+    assert.deepEqual(series.parts.map(part => part.id), longIds);
+    assert.equal(series.parts[0].cover_ref, "d1:jpeg");
+    assert.equal(series.parts[0].series_only, false);
+    assert.deepEqual(series.parts.map(part => part.availability.map(entry => entry.provider).sort()),
+      Array.from({ length: 4 }, () => ["audible", "bookbeat"]));
+  }
+
+  const repaired = db.prepare("SELECT roster_json, revision, materialized_revision FROM catalogue_series_rosters WHERE id = 'middle-earth'").get();
+  assert.equal(JSON.parse(repaired.roster_json).parts.length, 4);
+  assert.equal(repaired.materialized_revision, repaired.revision);
+  assert.equal(repaired.revision, 2);
+
+  const refreshed = (await json("/catalogue/fellowship-bookbeat/series?refresh=1", "POST")).series;
+  assert.deepEqual(refreshed.parts.map(part => part.id), longIds);
+  assert.deepEqual(refreshed.parts.map(part => part.sequence), [1, 2, 3, 4]);
+  assert.deepEqual(refreshed.parts.map(part => part.availability.find(entry => entry.provider === "audible")?.url),
+    audible.map(edition => `https://www.audible.de/pd/${edition.asin}`));
+  const stored = JSON.parse(db.prepare("SELECT roster_json FROM catalogue_series_rosters WHERE id = 'middle-earth'").get().roster_json);
+  assert.equal(stored.parts.length, 4);
+  const { book, availability } = await json("/catalogue/hobbit-shelf");
+  assert.equal(book.cover_ref, "d1:jpeg");
+  assert.equal(book.series.sequence, 1);
+  assert.ok(availability.some(edition => edition.provider === "audible"));
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), ["hobbit-shelf"]);
+  assert.ok(db.prepare("SELECT id FROM books WHERE id = 'hobbit-copy'").get());
 });

@@ -1,5 +1,5 @@
 import { discoverAudiobookSeries, lookupAudibleSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
-import { loadSeriesRoster, seriesMembership } from "./series-roster.mjs";
+import { loadSeriesRoster, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
@@ -457,7 +457,8 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
   ).bind(book.id).all();
   const seeds = {};
   const currentCovers = [];
-  const currentTitles = new Set([metadataName(book.title)]);
+  const workKey = title => seriesWorkKey(title, book.author, book.lang);
+  const currentTitles = new Set([workKey(book.title)]);
   for (const row of saved) {
     const result = snapshot(row.lookup_state_json);
     if (row.url && providerLink(row.provider, result) === row.url && result.series?.title) {
@@ -465,7 +466,7 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
       if (row.provider === "audible") {
         seeds.audible.bookAsin = new URL(row.url).pathname.match(/\/([A-Z0-9]{10})$/i)?.[1];
       }
-      if (result.title) currentTitles.add(metadataName(result.title));
+      if (result.title) currentTitles.add(workKey(result.title));
       const cover = providerCoverUrl(result.cover, [row.provider]);
       if (cover) currentCovers.push(cover);
     }
@@ -495,10 +496,11 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
   const current = { ...book, sequence: currentPosition, cover_urls: currentCovers,
     availability: saved.map(detailAvailability), current: true };
   function recordEdition(part, provider, candidate, url) {
+    const previous = part.availability.find(entry => entry.provider === provider);
+    if (previous?.status === "unavailable" || (previous?.url && previous.url !== url)) return;
     const cover = providerCoverUrl(candidate.cover, [provider]);
     if (cover && !part.cover_urls.includes(cover)) part.cover_urls.push(cover);
-    const previous = part.availability.find(entry => entry.provider === provider);
-    if (previous?.url || previous?.status === "unavailable") return;
+    if (previous?.url) return;
     const entry = { provider, url, status: PROVIDER_STATUSES.has(candidate.status) ? candidate.status : null,
       note: candidate.note ?? null };
     if (previous) Object.assign(previous, entry);
@@ -532,18 +534,17 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
       if (offset && String(candidateId ?? "") !== String(providerId)) continue;
       const sourcePosition = position(candidate.series.sequence);
       if (sourcePosition === null || sourcePosition + offset < 0) continue;
-      const sequence = sourcePosition + offset;
+      const candidateTitle = workKey(candidate.title);
+      const matching = [...parts.values()].find(part => workKey(part.title) === candidateTitle ||
+        Object.values(discoveries.get(part) ?? {}).some(edition => workKey(edition.title) === candidateTitle));
+      const sequence = matching?.sequence ?? sourcePosition + offset;
       // A separately numbered provider series can fill a gap inside the known roster.
-      if (offset && sequence > knownEnd) continue;
+      if (!matching && offset && sequence > knownEnd) continue;
       const known = offset ? knownByPosition.get(sequence) : null;
-      const existing = parts.get(sequence) ?? (known && {
+      const existing = matching ?? parts.get(sequence) ?? (known && {
         title: known.title, author: known.author, lang: known.lang, sequence, cover_urls: [], availability: [],
       });
-      const candidateTitle = metadataName(candidate.title);
-      const isCurrent = currentTitles.has(candidateTitle)
-        ? current.sequence === null || current.sequence === sequence
-        : existing?.current && aligned;
-      if (isCurrent) {
+      if (currentTitles.has(candidateTitle)) {
         if (current.sequence === null) {
           current.sequence = sequence;
           parts.set(sequence, current);
@@ -551,9 +552,7 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
         recordEdition(current, provider, candidate, url);
         continue;
       }
-      if (existing?.current || currentTitles.has(candidateTitle) ||
-          (existing && !aligned && metadataName(existing.title) !== candidateTitle) ||
-          (!existing && parts.size >= 50)) continue;
+      if ((existing && !matching && (!aligned || offset)) || (!existing && parts.size >= 50)) continue;
       const part = existing ?? {
         title: candidate.title, author: book.author, lang: book.lang, sequence,
         cover_urls: [], availability: [],
@@ -609,7 +608,7 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
       if (response.status !== "fulfilled" || !response.value) continue;
       const roster = response.value;
       const anchor = roster.parts.find(part => part.id === book.id ||
-        currentTitles.has(metadataName(part.title)));
+        currentTitles.has(workKey(part.title)));
       const sharedSeries = SERIES_PROVIDER_ORDER.some(provider => {
         const own = seeds[provider];
         const sibling = roster.seeds[provider];
@@ -635,7 +634,7 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
           continue;
         }
         const sameBook = isCurrent || (target.id && target.id === part.id) ||
-          metadataName(target.title) === metadataName(part.title) ||
+          workKey(target.title) === workKey(part.title) ||
           target.availability.some(entry => entry.url && part.availability.some(other =>
             other.provider === entry.provider && other.url === entry.url));
         if (!sameBook) continue;
@@ -1026,14 +1025,6 @@ export default {
           knownParts => catalogueSeries(db, book, true, knownParts),
           { save: true, refresh, discoverMissing: false });
         if (!result) return json({ series: null });
-        if (request.method === "POST" && !book.cover_ref) {
-          const current = result.parts.find(part => part.current);
-          const image = current?.cover_urls.find(Boolean);
-          if (image) {
-            await db.prepare("UPDATE books SET cover_ref = ? WHERE id = ? AND cover_ref IS NULL")
-              .bind(image, id).run();
-          }
-        }
         const parts = await Promise.all(result.parts.map(async part => {
           const results = result.discoveries.get(part);
           if (part.current || !results || !Object.keys(results).length) return part;
