@@ -40,10 +40,13 @@ function catalogueClient(sqlite) {
   const token = payload + "." + createHmac("sha256", secret).update(payload).digest("base64url");
   const env = { ADMIN_TOKEN_SECRET: secret, CATALOGUE_DB: localD1(sqlite) };
   async function request(path, method = "GET", body, authenticated = true) {
-    return worker.fetch(new Request("https://worker.test" + path, { method,
+    const background = [];
+    const response = await worker.fetch(new Request("https://worker.test" + path, { method,
       headers: authenticated ? { Authorization: "Bearer " + token } : {},
       body: body && JSON.stringify(body),
-    }), env);
+    }), env, { waitUntil: task => background.push(task) });
+    await Promise.all(background);
+    return response;
   }
   async function json(path, method, body) {
     const response = await request(path, method, body);
@@ -289,14 +292,15 @@ test("repairs saved overlapping rosters and resolves the Hobbit to its shelved I
   assert.ok(db.prepare("SELECT id FROM books WHERE id = 'hobbit-copy'").get());
 });
 
-test("later series volumes get a turn when earlier provider searches never find a match", async t => {
+test("opening a newly added series continues pending checks without a manual refresh", async t => {
   const author = "J.R.R. Tolkien";
   const title = "Geschichten aus Mittelerde";
   const titles = ["Der Hobbit", "Die Gefährten", "Die zwei Türme", "Die Wiederkehr des Königs",
-    "Die Abenteuer des Tom Bombadil", "Das Silmarillion", "Nachrichten aus Mittelerde"];
-  const audibleUrls = ["https://www.audible.de/pd/B000PART06", "https://www.audible.de/pd/B000PART07"];
+    "Die Abenteuer des Tom Bombadil", "Das Silmarillion", "Nachrichten aus Mittelerde", "Die Kinder Húrins"];
+  const audibleUrls = ["https://www.audible.de/pd/B000PART06", "https://www.audible.de/pd/B000PART07",
+    "https://www.audible.de/pd/B000PART08"];
   const storytelUrls = ["https://www.storytel.com/de/books/silmarillion-206",
-    "https://www.storytel.com/de/books/nachrichten-207"];
+    "https://www.storytel.com/de/books/nachrichten-207", "https://www.storytel.com/de/books/kinder-hurins-208"];
   const bookbeat = titles.map((name, index) => ({
     id: 100 + index, title: name, author, language: "de", audiobookisbn: String(index + 1),
     audiobooksinglesale: null, shareurl: `https://www.bookbeat.com/de/book/${100 + index}`,
@@ -305,18 +309,11 @@ test("later series volumes get a turn when earlier provider searches never find 
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
-  db.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, sort_order, lookup_state)
-    VALUES ('hobbit-shelf', ?, ?, ?, '', 'de', 1, 'checked')`).run(bookKey(titles[0], author), titles[0], author);
-  db.prepare(`INSERT INTO book_availability (book_id, provider, url, status, lookup_state_json)
-    VALUES ('hobbit-shelf', 'bookbeat', ?, 'included', ?)`).run(bookbeat[0].shareurl, JSON.stringify({
-      status: "found", url: bookbeat[0].shareurl, title: titles[0],
-      series: { title, sequence: 1, id: "42" },
-    }));
-
   const searches = new Map([["api.audible.de", []], ["api.storytel.net", []]]);
   t.mock.method(globalThis, "fetch", async input => {
     const url = new URL(input);
     if (url.hostname === "search-api.bookbeat.com") return Response.json({ _embedded: { books: bookbeat } });
+    if (url.hostname === "edge.bookbeat.com") return Response.json({});
     const query = url.searchParams.get("title") ?? url.searchParams.get("query");
     if (titles.includes(query)) searches.get(url.hostname).push(query);
     const index = titles.indexOf(query) - 5;
@@ -328,24 +325,32 @@ test("later series volumes get a turn when earlier provider searches never find 
       ];
       return Response.json({ products });
     }
-    assert.equal(url.hostname, "api.storytel.net");
+    if (url.hostname !== "api.storytel.net") return new Response(null, { status: 404 });
     return Response.json({ items: index < 0 ? [] : [{
       title: query, shareUrl: storytelUrls[index], language: "de", authors,
       formats: [{ type: "abook", availabilityInfo: [{ type: "subscription" }] }],
     }] });
   });
 
-  const { json } = catalogueClient(db);
-  const refresh = () => json("/catalogue/hobbit-shelf/series?refresh=1", "POST");
-  const { series: initial } = await refresh();
-  assert.equal(initial.parts.length, 7);
-  for (const checked of searches.values()) assert.ok(!checked.includes(titles[6]));
-  const { series: updated } = await refresh();
+  const { json, request } = catalogueClient(db);
+  const titleFields = { title: titles[0], author, lang: "de" };
+  const lookup = await json("/availability", "POST", { ...titleFields, language: "de" });
+  const add = () => json("/catalogue", "POST", { ...titleFields, receipt: lookup.receipt });
+  const { book: original } = await add();
+  assert.equal((await request(`/catalogue/${original.id}`, "DELETE")).status, 204);
+  const { book } = await add();
+  const path = `/catalogue/${book.id}/series`;
+  const { series: initial } = await json(path);
+  assert.equal(initial.parts.length, 8);
+  assert.equal(initial.pending, true);
+  for (const checked of searches.values()) assert.ok(!checked.includes(titles[7]));
+  const { series: updated } = await json(path + "?continue=1", "POST");
+  assert.equal(updated.pending, false);
   assert.deepEqual(updated.parts.map(part => part.id), initial.parts.map(part => part.id));
   for (const [index, part] of updated.parts.slice(5).entries()) {
     const { availability } = await json(`/catalogue/${part.id}`);
     assert.equal(availability.find(entry => entry.provider === "audible")?.url, audibleUrls[index]);
     assert.equal(availability.find(entry => entry.provider === "storytel")?.url, storytelUrls[index]);
   }
-  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), ["hobbit-shelf"]);
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [book.id]);
 });

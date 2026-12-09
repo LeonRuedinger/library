@@ -43,6 +43,12 @@ function sharesWork(a, b) {
   });
 }
 
+function hasUncheckedSeriesEditions(parts) {
+  return parts.some(part => SERIES_PROVIDER_ORDER.some(provider =>
+    !part.seriesChecked?.[provider] &&
+    !part.availability.some(entry => entry.provider === provider && (entry.url || entry.status === "unavailable"))));
+}
+
 function providerRank(part) {
   const rank = SERIES_PROVIDER_ORDER.findIndex(provider => part.availability.some(entry =>
     entry.provider === provider && entry.url));
@@ -313,7 +319,10 @@ async function hydrateRoster(db, row, book, savedAvailability) {
     discoveries.set(part, editions);
     return part;
   });
-  return { id: row.id, title: roster.title, parts, discoveries };
+  const pending = hasUncheckedSeriesEditions(parts.map((part, index) => ({
+    ...part, seriesChecked: roster.parts[index].seriesChecked,
+  })));
+  return { id: row.id, title: roster.title, parts, discoveries, pending };
 }
 
 // Keep membership checks and deletion in the same D1 batch as the explicit delete.
@@ -391,18 +400,19 @@ export async function seriesMembership(db, book, availability) {
   return part ? { id: row.id, title: roster.title, sequence: part.sequence } : null;
 }
 
-export async function loadSeriesRoster(db, book, availability, discover, { save, refresh, discoverMissing = true }) {
+export async function loadSeriesRoster(db, book, availability, discover, { save, refresh, continueUnchecked = false, discoverMissing = true }) {
   const lang = book.lang.toLowerCase();
   const keys = memberKeys({ ...book, availability });
   const existing = await readRoster(db, lang, keys);
-  if (existing && !refresh) {
+  const known = existing ? reconcileRoster(JSON.parse(existing.roster_json)) : null;
+  if (existing && !refresh && (!continueUnchecked || !hasUncheckedSeriesEditions(known.parts))) {
     const row = save ? await saveReconciledRoster(db, existing) : existing;
     if (save) await materializeRoster(db, row);
     return hydrateRoster(db, row, book, availability);
   }
-  if (!existing && !discoverMissing && !refresh) return null;
+  if (!existing && (continueUnchecked || (!discoverMissing && !refresh))) return null;
 
-  const result = await discover(existing ? reconcileRoster(JSON.parse(existing.roster_json)).parts : []);
+  const result = await discover(known?.parts ?? [], known);
   if (existing === undefined || !save || !result || !result.parts.length) {
     return existing ? hydrateRoster(db, existing, book, availability) : result;
   }

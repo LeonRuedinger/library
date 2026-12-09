@@ -419,26 +419,28 @@
       try {
         const token = sessionStorage.getItem(tokenKey);
         const path = `/catalogue/${book.id}/series`;
-        const result = await request(refresh ? path + "?refresh=1" : path, token, refresh ? "POST" : "GET");
+        let result = await request(refresh ? path + "?refresh=1" : path, token, refresh ? "POST" : "GET");
+        // A provider checks up to five volumes per request; the roster holds up to fifty.
+        for (let batch = 0; batch < 10 && section.isConnected && result?.series?.pending; batch++) {
+          const next = await request(path + "?continue=1", token, "POST").catch(() => null);
+          if (!next?.series || next.series.id !== result.series.id) break;
+          result = next;
+        }
         if (!section.isConnected || !result) return;
         const related = result.series?.parts ?? [];
         if (result.series) heading.textContent = result.series.title;
         const currentIndex = related.findIndex(part => part.current);
         const current = related[currentIndex];
         navigation.replaceChildren();
-        if (current) {
-          for (const [part, label] of [
-            [related[currentIndex - 1], lang === "de" ? "Vorheriger Band" : "Previous volume"],
-            [related[currentIndex + 1], lang === "de" ? "Nächster Band" : "Next volume"],
-          ]) {
-            if (!part?.id) continue;
-            const target = new URL("book.html", root);
-            target.searchParams.set("id", part.id);
-            const link = element("a", "detail-about-lookup", label);
-            link.href = target;
-            link.setAttribute("aria-label", `${label}: ${part.title}`);
-            navigation.append(link);
-          }
+        const previous = current && related[currentIndex - 1];
+        if (previous?.id) {
+          const target = new URL("book.html", root);
+          target.searchParams.set("id", previous.id);
+          const label = lang === "de" ? "Vorheriger Band" : "Previous volume";
+          const link = element("a", "detail-about-lookup", label);
+          link.href = target;
+          link.setAttribute("aria-label", `${label}: ${previous.title}`);
+          navigation.append(link);
         }
         navigation.hidden = !navigation.childElementCount;
         if (current?.availability.some(entry => entry.url)) {
