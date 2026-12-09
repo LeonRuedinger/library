@@ -95,7 +95,9 @@
       const submit = element("button", destructive ? "dialog-delete" : "", action);
       submit.value = "confirm";
       actions.append(submit);
-      if (destructive) form.append(element("p", "", catalogueText("This permanently removes the book from the catalogue.")));
+      if (destructive) form.append(element("p", "", catalogueText(
+        "This permanently removes the book from the catalogue. If it is the last book you kept from its series, unused series entries are also removed."
+      )));
     }
     form.append(actions);
     dialog.append(form);

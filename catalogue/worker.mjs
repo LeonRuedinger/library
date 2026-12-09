@@ -1,5 +1,5 @@
 import { discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
-import { loadSeriesRoster, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
+import { deleteCatalogueBook, findRosterBook, loadSeriesRoster, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
 
@@ -1132,6 +1132,13 @@ export default {
           return json({ error: error.message }, 400);
         }
         const db = env.CATALOGUE_DB;
+        const key = bookKey(title, author);
+        const exact = await db.prepare("SELECT id, series_only FROM books WHERE normalized_key = ?").bind(key).first();
+        const existing = exact ?? await findRosterBook(db, fields);
+        if (existing) {
+          const promoted = existing.series_only && await activateSeriesBook(db, existing.id);
+          return promoted ? json({ book: promoted }, 201) : json({ error: "Book already exists." }, 409);
+        }
         const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
         const seriesPart = await readSignedPayload(body.seriesReceipt, env.ADMIN_TOKEN_SECRET, "series-part");
         const matches = receipt => receipt && receipt.metadata.title === title && receipt.metadata.author === author &&
@@ -1155,7 +1162,7 @@ export default {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
-        ).bind(id, bookKey(title, author), title, author, publisher, lang, description,
+        ).bind(id, key, title, author, publisher, lang, description,
           jpeg ? UPLOADED_COVER : discoveredCover || null, new Date().toISOString());
         const statements = [insert];
         if (jpeg) {
@@ -1170,7 +1177,7 @@ export default {
         const batch = await db.batch(statements);
         if (!batch[0].results.length) {
           const hidden = await db.prepare("SELECT id FROM books WHERE normalized_key = ? AND series_only = 1")
-            .bind(bookKey(title, author)).first();
+            .bind(key).first();
           const promoted = hidden && await activateSeriesBook(db, hidden.id);
           if (promoted) return json({ book: promoted }, 201);
           return json({ error: "Book already exists." }, 409);
@@ -1238,9 +1245,7 @@ export default {
           return json({ book });
         }
         if (request.method === "DELETE") {
-          const deleted = await env.CATALOGUE_DB.prepare(
-            "DELETE FROM books WHERE id = ? RETURNING id"
-          ).bind(id).first();
+          const deleted = await deleteCatalogueBook(env.CATALOGUE_DB, id);
           if (!deleted) return json({ error: "Book not found." }, 404);
           return new Response(null, { status: 204, headers });
         }

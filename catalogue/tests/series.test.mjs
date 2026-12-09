@@ -47,7 +47,7 @@ function catalogueClient(sqlite) {
   }
   async function json(path, method, body) {
     const response = await request(path, method, body);
-    assert.equal(response.status, 200);
+    assert.equal(response.status, path === "/catalogue" && method === "POST" ? 201 : 200);
     return response.json();
   }
 
@@ -157,8 +157,31 @@ test("shares a partial provider roster and persists recovered editions across vo
   assert.equal(refreshed.title, title);
   assert.deepEqual(refreshed.parts.map(part => part.id), series.parts.map(part => part.id));
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM catalogue_series_rosters").get().count, 1);
-  await json(`/catalogue/${fifth.id}`, "PATCH", { activateSeries: true });
-  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, "volume-one"]);
+  const manual = (title, author = "J.R.R. Tolkien") => ({ title, author, publisher: "", lang: "de" });
+  const second = series.parts[1];
+  assert.equal((await json("/catalogue", "POST", manual(subtitles[1], "J. R. R. Tolkien"))).book.id, second.id);
+  assert.equal((await request("/catalogue", "POST", manual(bookTitle(1)))).status, 409);
+  assert.equal((await json("/catalogue", "POST", manual(fifth.title))).book.id, fifth.id);
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, second.id, "volume-one"]);
+
+  const shared = series.parts[2];
+  sqlite.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, sort_order, lookup_state)
+    VALUES ('other-anchor', 'other|author', 'Other', 'Author', '', 'de', 0, 'checked')`).run();
+  sqlite.prepare(`INSERT INTO catalogue_series_rosters (id, lang, member_keys, roster_json)
+    VALUES ('other-roster', 'de', ?, '{"parts":[]}')`).run(JSON.stringify([
+    "book:other-anchor", `book:${shared.id}`,
+  ]));
+
+  await json(`/catalogue/${second.id}`, "PATCH", { archived: true });
+  assert.equal((await request("/catalogue/volume-one", "DELETE")).status, 204);
+  assert.equal((await request(`/catalogue/${fifth.id}`, "DELETE")).status, 204);
+  assert.equal((await request(`/catalogue/${series.parts[3].id}`)).status, 200);
+  assert.equal((await request(`/catalogue/${second.id}`, "DELETE")).status, 204);
+  assert.equal((await request(`/catalogue/${series.parts[3].id}`)).status, 404);
+  assert.equal((await request(`/catalogue/${shared.id}`)).status, 200);
+  assert.deepEqual(sqlite.prepare("SELECT id FROM catalogue_series_rosters").all().map(row => row.id), ["other-roster"]);
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), ["other-anchor"]);
+
 });
 
 test("repairs saved overlapping rosters and resolves the Hobbit to its shelved ID and cover", async t => {

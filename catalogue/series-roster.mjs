@@ -316,6 +316,72 @@ async function hydrateRoster(db, row, book, savedAvailability) {
   return { id: row.id, title: roster.title, parts, discoveries };
 }
 
+// Keep membership checks and deletion in the same D1 batch as the explicit delete.
+const EMPTY_ROSTERS = `
+  WITH members AS (
+    SELECT r.id AS roster_id, b.id AS book_id, b.series_only
+    FROM catalogue_series_rosters r
+    JOIN books b ON b.lang = r.lang COLLATE NOCASE
+    WHERE EXISTS (
+      SELECT 1 FROM json_each(r.member_keys) alias
+      WHERE alias.value IN ('book:' || b.id, 'title:' || b.normalized_key)
+        OR (substr(alias.value, 1, instr(alias.value, ':')) IN ('title:', 'work:')
+            AND substr(alias.value, instr(alias.value, ':') + 1,
+                       instr(alias.value, '|') - instr(alias.value, ':')) =
+                substr(b.normalized_key, 1, instr(b.normalized_key, '|'))
+            AND replace(replace(substr(alias.value, instr(alias.value, '|') + 1), '.', ''), ' ', '') =
+                replace(replace(substr(b.normalized_key, instr(b.normalized_key, '|') + 1), '.', ''), ' ', ''))
+    ) OR EXISTS (
+      SELECT 1 FROM json_each(r.roster_json, '$.parts') part
+      JOIN json_each(part.value, '$.availability') edition
+      JOIN book_availability a ON a.book_id = b.id AND a.provider = edition.value ->> '$.provider'
+                               AND a.url = edition.value ->> '$.url'
+    )
+  ),
+  empty_rosters AS (
+    SELECT m.roster_id FROM members m WHERE m.book_id = ? AND m.series_only = 0
+    AND NOT EXISTS (
+      SELECT 1 FROM members other WHERE other.roster_id = m.roster_id
+        AND other.series_only = 0 AND other.book_id != m.book_id
+    )
+  )
+`;
+
+export async function deleteCatalogueBook(db, id) {
+  const remove = db.prepare("DELETE FROM books WHERE id = ? RETURNING id").bind(id);
+  try {
+    const [, , deleted] = await db.batch([
+      db.prepare(`${EMPTY_ROSTERS}
+        DELETE FROM books WHERE series_only = 1 AND id IN (
+          SELECT book_id FROM members WHERE roster_id IN empty_rosters
+        ) AND id NOT IN (
+          SELECT book_id FROM members WHERE roster_id NOT IN empty_rosters
+        )`).bind(id),
+      db.prepare(`${EMPTY_ROSTERS}
+        DELETE FROM catalogue_series_rosters WHERE id IN empty_rosters`).bind(id),
+      remove,
+    ]);
+    return deleted.results[0] ?? null;
+  } catch (error) {
+    if (/no such table: catalogue_series_rosters/i.test(error.message)) return remove.first();
+    throw error;
+  }
+}
+
+export async function findRosterBook(db, book) {
+  const lang = book.lang.toLowerCase();
+  const keys = memberKeys({ ...book, availability: [] });
+  const row = await readRoster(db, lang, keys);
+  if (!row) return null;
+  const roster = reconcileRoster(JSON.parse(row.roster_json));
+  for (const key of keys) {
+    const matches = roster.parts.filter(part => part.keys.includes(key));
+    if (matches.length > 1) return null;
+    if (matches.length === 1) return (await resolveRosterBooks(db, roster, lang)).get(matches[0]) ?? null;
+  }
+  return null;
+}
+
 export async function seriesMembership(db, book, availability) {
   const keys = memberKeys({ ...book, availability });
   const row = await readRoster(db, book.lang.toLowerCase(), keys);
@@ -350,8 +416,8 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
       const aliases = [...new Set(merged.parts.flatMap(part => part.keys))];
       const update = await db.prepare(
         `UPDATE catalogue_series_rosters SET roster_json = ?, member_keys = ?, revision = revision + 1
-         WHERE id = ? AND revision = ?`
-      ).bind(JSON.stringify(merged), JSON.stringify(aliases), latest.id, latest.revision).run();
+         WHERE id = ? AND revision = ? AND EXISTS (SELECT 1 FROM books WHERE id = ?)`
+      ).bind(JSON.stringify(merged), JSON.stringify(aliases), latest.id, latest.revision, book.id).run();
       if (update.meta.changes) break;
     } else {
       const providerIds = incomingKeys.filter(key => key.startsWith("provider:"));
@@ -361,13 +427,13 @@ export async function loadSeriesRoster(db, book, availability, discover, { save,
       const aliases = JSON.stringify(incomingKeys);
       const insert = await db.prepare(
         `INSERT INTO catalogue_series_rosters (id, lang, member_keys, roster_json)
-         SELECT ?, ?, ?, ? WHERE NOT EXISTS (
+         SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM books WHERE id = ?) AND NOT EXISTS (
            SELECT 1 FROM catalogue_series_rosters r WHERE r.lang = ? AND EXISTS (
              SELECT 1 FROM json_each(r.member_keys) saved JOIN json_each(?) candidate
                ON saved.value = candidate.value
            )
          ) ON CONFLICT (id) DO NOTHING`
-      ).bind(id, lang, aliases, JSON.stringify(incoming), lang, aliases).run();
+      ).bind(id, lang, aliases, JSON.stringify(incoming), book.id, lang, aliases).run();
       if (insert.meta.changes) break;
     }
   }

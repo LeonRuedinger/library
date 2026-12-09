@@ -1,6 +1,6 @@
 {
   "Cancel": "Abbrechen",
-  "This permanently removes the book from the catalogue.": "Das Buch wird dauerhaft aus dem Katalog entfernt.",
+  "This permanently removes the book from the catalogue. If it is the last book you kept from its series, unused series entries are also removed.": "Das Buch wird dauerhaft aus dem Katalog entfernt. Ist es dein letztes Buch aus dieser Reihe, werden auch ungenutzte Reiheneinträge gelöscht.",
   "Restore": "Auf den SUB",
   "Archive": "Als gelesen markieren",
   "Archive this book?": "Dieses Buch als gelesen markieren?",
