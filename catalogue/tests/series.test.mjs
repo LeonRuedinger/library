@@ -425,7 +425,7 @@ test("Storytel verifies the credited author for Graveyard Shift and clears a con
   assert.equal((await lookup()).storytel.status, "not_found");
 });
 
-test("the book editor can remove a specific provider link without losing a newer replacement", async t => {
+test("the book editor can clear, add and replace provider links without losing a newer replacement", async t => {
   const title = "Graveyard Shift";
   const author = "M. L. Rio";
   const path = "/catalogue/graveyard-shift";
@@ -433,7 +433,7 @@ test("the book editor can remove a specific provider link without losing a newer
   const correctUrl = "https://www.storytel.com/de/books/graveyard-shift-222";
   const audibleUrl = "https://www.audible.de/pd/B0CZBGQ448";
   const metadata = { title, author, publisher: "", lang: "en", description: "" };
-  const removeLinks = [{ provider: "storytel", url: wrongUrl }];
+  const providerLinks = [{ provider: "storytel", previousUrl: wrongUrl, url: null }];
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
@@ -445,16 +445,16 @@ test("the book editor can remove a specific provider link without losing a newer
   addLink.run("audible", audibleUrl);
   const { json, request } = catalogueClient(db);
 
-  assert.equal((await request(path, "PATCH", { metadata, removeLinks }, false)).status, 401);
+  assert.equal((await request(path, "PATCH", { metadata, providerLinks }, false)).status, 401);
   assert.equal((await request(path, "PATCH", {
-    metadata, removeLinks: [{ provider: "invalid", url: wrongUrl }],
+    metadata, providerLinks: [{ provider: "storytel", previousUrl: wrongUrl, url: audibleUrl }],
   })).status, 400);
-  const saved = await json(path, "PATCH", { metadata, removeLinks });
+  const saved = await json(path, "PATCH", { metadata, providerLinks });
   assert.equal(saved.book.id, "graveyard-shift");
   const read = async provider => (await json(path)).availability.find(entry => entry.provider === provider);
   assert.equal((await read("audible")).url, audibleUrl);
   assert.deepEqual(await read("storytel"), {
-    provider: "storytel", url: null, status: "unavailable", note: null, manuallyRemoved: true,
+    provider: "storytel", url: null, status: "unavailable", note: null,
   });
 
   let offer = wrongUrl + "?source=search";
@@ -473,6 +473,15 @@ test("the book editor can remove a specific provider link without losing a newer
   offer = correctUrl;
   assert.equal((await request(path + "/availability", "POST")).status, 202);
   assert.equal((await read("storytel")).url, correctUrl);
-  await json(path, "PATCH", { metadata, removeLinks });
+  await json(path, "PATCH", { metadata, providerLinks });
   assert.equal((await read("storytel")).url, correctUrl);
+  const bookbeatUrl = "https://www.bookbeat.com/de/book/graveyard-shift-123456";
+  await json(path, "PATCH", { metadata, providerLinks: [
+    { provider: "bookbeat", previousUrl: null, url: bookbeatUrl },
+    { provider: "storytel", previousUrl: correctUrl, url: correctUrl + "-alternate" },
+  ] });
+  assert.equal((await read("bookbeat")).url, bookbeatUrl);
+  assert.equal((await read("storytel")).url, correctUrl + "-alternate");
+  assert.equal((await read("storytel")).status, null);
+  assert.equal((await read("audible")).url, audibleUrl);
 });

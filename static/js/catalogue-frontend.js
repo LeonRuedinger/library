@@ -553,15 +553,14 @@
       icon.src = new URL(`static/images/${key}.svg`, root);
       icon.alt = "";
       const label = element("span", "lbl");
-      const labelKey = missing && !entry?.manuallyRemoved ? "none_on" : href ? "listen_on" : "search_on";
+      const labelKey = missing ? "none_on" : href ? "listen_on" : "search_on";
       label.append(element("strong", "", strings[labelKey].replace("{s}", name)));
 
       const plan = entry?.status;
       const included = href && ["included", "credit"].includes(plan);
       const purchase = href && ["buy", "purchase"].includes(plan);
       const state = included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
-      const planText = entry?.manuallyRemoved ? catalogueText("Saved link removed")
-        : included ? (lang === "de" ? "Enthalten" : "Included")
+      const planText = included ? (lang === "de" ? "Enthalten" : "Included")
         : purchase ? strings.st_buy : missing ? strings.search_on.replace("{s}", name)
         : href ? strings.st_plan_unknown
         : entry?.lookupFailed ? strings.st_check_failed : strings.st_unchecked;
@@ -624,19 +623,23 @@
     coverPreview.hidden = true;
     coverLabel.append(coverInput);
     form.append(coverLabel, coverPreview);
-    const linkChoices = [];
+    const linkFields = [];
     const savedLinks = element("fieldset", "metadata-provider-links");
     savedLinks.append(element("legend", "", catalogueText("Audiobook links")));
-    for (const { provider, url } of availability) {
-      if (!Object.hasOwn(providers, provider) || !httpsLink(url)) continue;
-      const label = element("label", "", catalogueText("Remove {provider} link", { provider: providers[provider] }));
-      const checkbox = element("input");
-      checkbox.type = "checkbox";
-      label.prepend(checkbox);
+    for (const [provider, name] of Object.entries(providers)) {
+      const previousUrl = availability.find(entry => entry.provider === provider)?.url ?? null;
+      const label = element("label", "", name);
+      const input = element("input");
+      input.type = "url";
+      input.dir = "ltr";
+      input.maxLength = 4000;
+      input.spellcheck = false;
+      input.value = previousUrl ?? "";
+      label.append(input);
       savedLinks.append(label);
-      linkChoices.push({ checkbox, provider, url });
+      linkFields.push({ input, provider, previousUrl });
     }
-    if (linkChoices.length) form.append(savedLinks);
+    form.append(savedLinks);
     let newCover;
     const feedback = element("p", "", "");
     feedback.setAttribute("role", "alert");
@@ -699,15 +702,16 @@
       event.preventDefault();
       if (save.disabled || (coverInput.files.length && !newCover)) return;
       const metadata = Object.fromEntries(new FormData(form));
-      const removeLinks = linkChoices.filter(({ checkbox }) => checkbox.checked)
-        .map(({ provider, url }) => ({ provider, url }));
+      const providerLinks = linkFields.map(({ input, provider, previousUrl }) =>
+        ({ provider, previousUrl, url: input.value.trim() || null }))
+        .filter(({ previousUrl, url }) => previousUrl !== url);
       save.disabled = true;
       cancel.disabled = true;
       coverInput.disabled = true;
       savedLinks.disabled = true;
       feedback.textContent = "";
       try {
-        if (await request(path, token, "PATCH", { metadata, cover: newCover, removeLinks })) {
+        if (await request(path, token, "PATCH", { metadata, cover: newCover, providerLinks })) {
           dialog.close();
           await load();
         }

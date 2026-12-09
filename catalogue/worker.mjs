@@ -157,7 +157,6 @@ function savedCover(provider, url, snapshotValue) {
 function detailAvailability({ lookup_state_json, ...provider }) {
   const result = snapshot(lookup_state_json);
   if (!provider.url) {
-    if (result.status === "manual_removed") return { ...provider, manuallyRemoved: true };
     if (result.status === "review") return { ...provider, status: "none" };
     if (result.status === "unknown") return { ...provider, lookupFailed: true };
     return provider;
@@ -1260,11 +1259,24 @@ export default {
             const { title, author, publisher, lang, description } = fields;
             const key = bookKey(title, author);
             const db = env.CATALOGUE_DB;
-            const removals = body.removeLinks === undefined ? [] : body.removeLinks;
-            if (!Array.isArray(removals) || removals.length > Object.keys(PROVIDER_HOSTS).length ||
-                removals.some(link => !Object.hasOwn(PROVIDER_HOSTS, link?.provider) ||
-                  typeof link?.url !== "string" || !link.url || link.url.length > 4000)) {
+            const removals = body.removeLinks ?? [];
+            const linkEdits = body.providerLinks ?? [];
+            if (!Array.isArray(removals) || !Array.isArray(linkEdits) ||
+                removals.length + linkEdits.length > Object.keys(PROVIDER_HOSTS).length) {
               return json({ error: "Invalid audiobook link selection." }, 400);
+            }
+            const links = new Map();
+            for (const edit of [...linkEdits, ...removals.map(link =>
+              ({ provider: link?.provider, previousUrl: link?.url, url: null }))]) {
+              const { provider, previousUrl, url: submitted } = edit ?? {};
+              if (!Object.hasOwn(PROVIDER_HOSTS, provider) || links.has(provider) ||
+                  [previousUrl, submitted].some(url => url !== null && (typeof url !== "string" || url.length > 4000))) {
+                return json({ error: "Invalid audiobook link selection." }, 400);
+              }
+              const value = submitted?.trim();
+              const url = value ? providerLink(provider, { status: "found", url: value }) : null;
+              if (value && !url) return json({ error: "Enter a valid HTTPS link for the selected provider." }, 400);
+              links.set(provider, { previousUrl, url });
             }
             let jpeg;
             try {
@@ -1278,13 +1290,24 @@ export default {
                                 cover_ref = COALESCE(?, cover_ref)
                WHERE ${eligible} RETURNING ${BOOK_FIELDS}`
             ).bind(title, author, publisher, lang, description || null, key, jpeg ? UPLOADED_COVER : null, id, key, id);
-            const changes = removals.map(({ provider, url }) => db.prepare(
-              `UPDATE book_availability SET url = NULL, status = 'unavailable', note = NULL,
-                                            lookup_state_json = ?
-               WHERE book_id = ? AND provider = ? AND url = ?
-                 AND EXISTS (SELECT 1 FROM books WHERE ${eligible})`
-            ).bind(JSON.stringify({ status: "manual_removed", removedUrl: url.split("?")[0],
-              ts: new Date().toISOString() }), id, provider, url, id, key, id));
+            const editedAt = new Date().toISOString();
+            const changes = [...links].filter(([, { previousUrl, url }]) => previousUrl !== url)
+              .map(([provider, { previousUrl, url }]) => {
+                const state = url ? { status: "manual_link" }
+                  : { status: "manual_removed", removedUrl: previousUrl.split("?")[0] };
+                return db.prepare(
+                  `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
+                   SELECT id, ?, ?, ?, NULL, ? FROM books WHERE ${eligible}
+                     AND (? IS NULL OR EXISTS (
+                       SELECT 1 FROM book_availability WHERE book_id = books.id AND provider = ? AND url = ?
+                     ))
+                   ON CONFLICT (book_id, provider) DO UPDATE SET
+                     url = excluded.url, status = excluded.status, note = NULL,
+                     lookup_state_json = excluded.lookup_state_json
+                   WHERE book_availability.url IS ?`
+                ).bind(provider, url, url ? null : "unavailable", JSON.stringify({ ...state, ts: editedAt }),
+                  id, key, id, previousUrl, provider, previousUrl, previousUrl);
+              });
             if (jpeg) changes.push(db.prepare(
               `INSERT INTO book_covers (book_id, jpeg)
                SELECT id, ? FROM books WHERE ${eligible}

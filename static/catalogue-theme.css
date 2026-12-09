@@ -992,14 +992,6 @@
     border-radius: 6px;
 }
 
-.metadata-provider-links label {
-    display: flex;
-    align-items: center;
-    padding-block: 4px;
-}
-
-.metadata-provider-links input[type="checkbox"] {
-    width: auto;
-    margin: 0;
-    accent-color: var(--blue);
+.metadata-provider-links label + label {
+    margin-top: 8px;
 }
