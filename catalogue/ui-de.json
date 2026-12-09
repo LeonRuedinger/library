@@ -11,6 +11,7 @@
   "Restore": "Auf den SUB",
   "Archive": "Als gelesen markieren",
   "Move book": "Buch verschieben",
+  "Move to Currently reading": "Zu „Lese gerade“ verschieben",
   "Move “{title}”": "„{title}“ verschieben",
   "Add “{title}” to a shelf": "„{title}“ einem Regal hinzufügen",
   "Current shelf: {shelf}": "Aktuelles Regal: {shelf}",

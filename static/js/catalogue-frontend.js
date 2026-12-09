@@ -25,6 +25,7 @@
         pending: "Audiobook lookup is pending.", incomplete: "Some providers could not be checked.", empty: "No books found." };
 
   let loadVersion = 0;
+  const pendingShelfMoves = new Set();
 
   const shelfQueries = { active: "", reading: "?reading=1", archive: "?archived=1" };
 
@@ -320,41 +321,72 @@
     });
   }
 
-  function shelfButton(book, iconOnly = false) {
+  async function moveBook(book, destination, button) {
+    if (pendingShelfMoves.has(book.id)) return;
+    const buttons = button.closest(".catalogue-card")?.querySelectorAll(
+      ":is(.cover-archive-button, .cover-shelf-button):enabled"
+    ) ?? [button];
+    pendingShelfMoves.add(book.id);
+    for (const control of buttons) control.disabled = true;
+    try {
+      const payload = { ...shelfUpdate(destination), ...(book.series_only ? { activateSeries: true } : {}) };
+      const updated = await request(`/catalogue/${book.id}`, sessionStorage.getItem(tokenKey), "PATCH", payload);
+      if (!updated) return;
+      await load();
+      notify(catalogueText("Moved “{title}” to {shelf}.", { title: book.title, shelf: shelves[destination] }));
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      pendingShelfMoves.delete(book.id);
+      for (const control of buttons) control.disabled = false;
+    }
+  }
+
+  function shelfButton(book) {
     const label = catalogueText(book.series_only ? "Add to shelf" : "Move book");
-    const button = element("button", iconOnly ? "cover-shelf-button" : "manage-move", iconOnly ? "" : label);
+    const button = element("button", "manage-move", label);
     button.type = "button";
     button.setAttribute("aria-haspopup", "dialog");
-    if (iconOnly) {
-      button.title = `${label} · ${book.title}`;
-      button.setAttribute("aria-label", button.title);
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("aria-hidden", "true");
-      const path = document.createElementNS(svg.namespaceURI, "path");
-      path.setAttribute("d", "M8 5a1 1 0 0 0-1.5.87v12.26A1 1 0 0 0 8 19l10.5-6.13a1 1 0 0 0 0-1.74Z");
-      path.setAttribute("fill", "currentColor");
-      svg.append(path);
-      button.append(svg);
-      if (book.reading) button.classList.add("is-reading");
-    }
     button.addEventListener("click", async () => {
       const destination = await chooseShelf(book);
-      if (!destination) return;
-      button.disabled = true;
-      try {
-        const payload = { ...shelfUpdate(destination), ...(book.series_only ? { activateSeries: true } : {}) };
-        const updated = await request(`/catalogue/${book.id}`, sessionStorage.getItem(tokenKey), "PATCH", payload);
-        if (!updated) return;
-        await load();
-        notify(catalogueText("Moved “{title}” to {shelf}.", { title: book.title, shelf: shelves[destination] }));
-      } catch (error) {
-        status.textContent = error.message;
-      } finally {
-        button.disabled = false;
-      }
+      if (destination) await moveBook(book, destination, button);
     });
     return button;
+  }
+
+  function cardShelfAction(book, className, label, icon) {
+    const button = element("button", className);
+    button.type = "button";
+    button.title = `${label} · ${book.title}`;
+    button.setAttribute("aria-label", button.title);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", icon);
+    svg.append(path);
+    button.append(svg);
+    return button;
+  }
+
+  function cardShelfButtons(book) {
+    const restore = Boolean(book.archived);
+    const label = catalogueText(restore ? "Restore" : "Archive");
+    const archive = cardShelfAction(book, "cover-archive-button", label, restore
+      ? "M3 4v16m18-16v16M3 12h18M3 20h18M6 6h3v6m2-7h3v7m2-5 2-1 2 6M6 15h4v5m3-6h4v6"
+      : "M3 9h18v11H3zM3 9l3-5h12l3 5m-9-5v5m-3 5h6");
+    archive.setAttribute("aria-haspopup", "dialog");
+    archive.addEventListener("click", async () => {
+      const question = catalogueText(restore ? "Restore this book?" : "Archive this book?");
+      if (await actionDialog(question, { action: label })) await moveBook(book, restore ? "active" : "archive", archive);
+    });
+    const reading = cardShelfAction(book, "cover-shelf-button",
+      book.reading ? shelves.reading : catalogueText("Move to Currently reading"),
+      "M8 5a1 1 0 0 0-1.5.87v12.26A1 1 0 0 0 8 19l10.5-6.13a1 1 0 0 0 0-1.74Z");
+    reading.classList.toggle("is-reading", Boolean(book.reading));
+    reading.disabled = Boolean(book.reading) || !Object.hasOwn(book, "reading");
+    reading.addEventListener("click", () => moveBook(book, "reading", reading));
+    return [archive, reading];
   }
 
   function bookUrl(id) {
@@ -383,7 +415,7 @@
     const overlay = element("div", "cover-provider-overlay");
     overlay.append(providerIcons(book.availability, book.title, book.sequence != null));
     stack.append(link, overlay);
-    if (manage) stack.append(shelfButton(book, true));
+    if (manage) stack.append(...cardShelfButtons(book));
     if (book.sequence != null) {
       const badge = element("span", "series-part-number", String(book.sequence));
       badge.setAttribute("aria-label", catalogueText("Part {n}", { n: book.sequence }));
@@ -454,7 +486,7 @@
             const button = addButtons.get(part);
             const card = button.closest(".catalogue-card");
             markSeriesBookAdded(card.querySelector(".series-part-number"), part.sequence);
-            card.append(shelfButton(result.book, true));
+            card.append(...cardShelfButtons(result.book));
             button.remove();
             addButtons.delete(part);
             added++;

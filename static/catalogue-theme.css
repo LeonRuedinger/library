@@ -747,14 +747,29 @@
     border-color: var(--blue);
 }
 
-:is(.cover-archive-button, .cover-shelf-button):hover {
+:is(.cover-archive-button, .cover-shelf-button):not(:disabled):hover {
     border-color: var(--sky);
     color: var(--sky);
 }
 
-.cover-shelf-button svg {
+:is(.cover-archive-button, .cover-shelf-button):disabled {
+    cursor: default;
+}
+
+:is(.cover-archive-button, .cover-shelf-button) svg {
     width: 20px;
     height: 20px;
+}
+
+.cover-archive-button svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linejoin: round;
+}
+
+.cover-shelf-button svg {
+    fill: currentColor;
 }
 
 .catalogue-detail .detail-shelf-state {
@@ -971,8 +986,7 @@
 }
 
 .catalogue-card:has(.cover-shelf-button) .series-part-number {
-    right: auto;
-    left: 6px;
+    top: 54px;
 }
 
 .detail-series-header {
