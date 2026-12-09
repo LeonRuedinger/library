@@ -77,12 +77,25 @@ test("shares a partial provider roster and persists recovered editions across vo
     shareurl: `https://www.bookbeat.com/de/book/${100 + index}`,
     series: { name: title, id: 42, partnumber: index + 1 },
   }));
+  const storytelEditions = [1, 2].map(index => ({
+    title: bookTitle(index), language: "de", authors: [{ name: "J. R. R. Tolkien" }],
+    shareUrl: `https://www.storytel.com/de/books/volume-${200 + index}`,
+    formats: [{ type: "abook", availabilityInfo: [{ type: "purchase" }, { type: "subscription" }] }],
+  }));
   t.mock.method(globalThis, "fetch", async input => {
     const url = new URL(input);
     if (url.hostname === "search-api.bookbeat.com") {
       return Response.json({ _embedded: { books: bookbeat } });
     }
-    if (url.hostname === "api.storytel.net") return Response.json({ items: [] });
+    if (url.hostname === "api.storytel.net") {
+      const match = storytelEditions.find(edition =>
+        edition.title.toLowerCase().replace(":", "") === url.searchParams.get("query")?.toLowerCase());
+      if (!match) return Response.json({ items: [] });
+      return Response.json({ items: [
+        { ...match, shareUrl: "https://www.storytel.com/de/books/wrong-edition-900", language: "en" },
+        match,
+      ] });
+    }
     assert.equal(url.hostname, "api.audible.de");
     if (url.pathname.endsWith("/sims")) return Response.json({ similar_products: [audible[1]] });
     if (url.searchParams.has("asins")) return Response.json({ products: [audible[1]] });
@@ -115,11 +128,20 @@ test("shares a partial provider roster and persists recovered editions across vo
   assert.deepEqual(series.parts.map(part => part.availability.find(entry => entry.provider === "audible")?.url),
     audible.map(edition => `https://www.audible.de/pd/${edition.asin}`));
 
+  assert.deepEqual(series.parts.filter(part => part.availability.some(entry => entry.provider === "storytel"))
+    .map(part => part.availability.find(entry => entry.provider === "storytel").url),
+  storytelEditions.map(edition => edition.shareUrl));
+
   for (const part of series.parts) {
     const { book, availability } = await json(`/catalogue/${part.id}`);
     assert.deepEqual(book.series, { id: series.id, title, sequence: part.sequence });
     assert.equal(Boolean(book.series_only), part.sequence !== 1);
     assert.equal(availability.find(entry => entry.provider === "audible").series.title, audibleSeries.title);
+    if ([2, 3].includes(part.sequence)) {
+      const storytel = availability.find(entry => entry.provider === "storytel");
+      assert.equal(storytel.url, storytelEditions[part.sequence - 2].shareUrl);
+      assert.equal(storytel.status, "included");
+    }
 
     const other = (await json(`/catalogue/${part.id}/series`)).series;
     assert.equal(other.id, series.id);

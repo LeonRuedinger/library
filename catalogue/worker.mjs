@@ -1,4 +1,4 @@
-import { discoverAudiobookSeries, lookupAudibleSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
+import { discoverAudiobookSeries, lookupAudibleSeriesEdition, lookupStorytelSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { loadSeriesRoster, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
@@ -668,18 +668,28 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = []) {
         parts.set(known.sequence, { ...part, cover_urls: [...part.cover_urls], availability: [] });
       }
     }
-    const roster = [...parts.values()];
-    const missing = roster.filter(part => !part.current && !part.availability.some(entry =>
-      entry.provider === "audible" && (entry.url || entry.status === "unavailable"))).slice(0, 5);
+    const roster = [current, ...[...parts.values()].filter(part => part !== current)];
     const signal = AbortSignal.timeout(10000);
-    const editions = await Promise.all(missing.map(part => lookupAudibleSeriesEdition(part, seeds.audible, signal)));
-    for (const [index, edition] of editions.entries()) {
-      if (!edition) continue;
-      const url = providerLink("audible", { ...edition, status: "found" });
-      // One provider edition cannot represent two different volumes.
-      if (!url || editions.some((other, i) => i !== index && other?.url === url) ||
-          roster.some(part => part.availability.some(entry => entry.provider === "audible" && entry.url === url))) continue;
-      recordEdition(missing[index], "audible", edition, url);
+    const resolved = await Promise.all([
+      ["audible", part => lookupAudibleSeriesEdition(part, seeds.audible, signal)],
+      ["storytel", part => lookupStorytelSeriesEdition(part, signal)],
+    ].map(async ([provider, lookup]) => {
+      const knownLinks = new Set(knownParts.filter(part => part.availability.some(entry =>
+        entry.provider === provider && (entry.url || entry.status === "unavailable"))).map(part => part.sequence));
+      const missing = roster.filter(part => !(part.current && provider === "audible") &&
+        !knownLinks.has(part.sequence) && !part.availability.some(entry =>
+          entry.provider === provider && (entry.url || entry.status === "unavailable"))).slice(0, 5);
+      return { provider, missing, editions: await Promise.all(missing.map(lookup)) };
+    }));
+    for (const { provider, missing, editions } of resolved) {
+      for (const [index, edition] of editions.entries()) {
+        if (!edition) continue;
+        const url = providerLink(provider, { ...edition, status: "found" });
+        // One provider edition cannot represent two different volumes.
+        if (!url || editions.some((other, i) => i !== index && other?.url === url) ||
+            roster.some(part => part.availability.some(entry => entry.provider === provider && entry.url === url))) continue;
+        recordEdition(missing[index], provider, edition, url);
+      }
     }
   }
   const roster = [...parts.values()].sort((a, b) => a.sequence - b.sequence);

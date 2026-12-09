@@ -734,16 +734,9 @@ function storytelApiScored(items, title, author, expectedLanguage) {
     );
 
     for (const format of formats) {
-      const availability = (format.availabilityInfo || [])
-        .find(info => info.isReleased !== false);
-
-      let status = "unknown";
-
-      if (availability?.type === "subscription") {
-        status = "included";
-      } else if (availability?.type === "purchase") {
-        status = "purchase";
-      }
+      const released = (format.availabilityInfo || []).filter(info => info.isReleased !== false);
+      const status = released.some(info => info.type === "subscription") ? "included"
+        : released.some(info => info.type === "purchase") ? "purchase" : "unknown";
 
       results.push({
         title: candidateTitle,
@@ -985,6 +978,21 @@ export async function lookupAudibleSeriesEdition(book, expectedSeries, signal) {
     matched.description ||= details?.description;
   }
   return matched.series ? matched : null;
+}
+
+export async function lookupStorytelSeriesEdition(book, signal) {
+  const language = AUDIOBOOK_LANGUAGES[book.lang.toLowerCase()];
+  if (!language) return null;
+  const titles = [...new Set([normalizeMatch(book.title), audibleTitleAlias(book.title)].filter(Boolean))];
+  for (const title of titles) {
+    const items = await storytelApiBooks(title, signal).catch(() => []);
+    const matches = storytelApiScored(items, title, book.author, language)
+      .filter(candidate => candidate.exactTitle && candidate.exactAuthor && candidate.url &&
+        AUDIOBOOK_LANGUAGES[String(candidate.lang ?? "").toLowerCase()] === language);
+    if (matches.length) return matches.find(candidate => candidate.status === "included") ??
+      matches.find(candidate => candidate.status === "purchase") ?? matches[0];
+  }
+  return null;
 }
 
 export async function lookupAvailability(title, author, language, seriesMatches = {}) {
