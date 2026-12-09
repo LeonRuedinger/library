@@ -121,8 +121,8 @@
 }
 
 .shelf-toolbar {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 16px;
     margin: 30px 0 25px;
@@ -148,21 +148,13 @@
     font-weight: 700;
 }
 
-.shelf-controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 8px 12px;
-    min-width: 0;
-    margin-bottom: 9px;
-}
-
 .shelf-sort {
     display: flex;
     align-items: center;
     gap: 7px;
+    justify-self: end;
     max-width: 100%;
+    margin-bottom: 9px;
     color: var(--muted);
     font-size: .85rem;
 }
@@ -191,9 +183,8 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    width: min(100%, 330px);
     min-width: 0;
-    margin-bottom: 0;
+    margin-bottom: 9px;
     padding: 5px 9px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -385,15 +376,6 @@
     :is(.catalogue-shelf, .detail-series) .cover-provider-overlay .provider-icon img {
         width: 28px;
         height: 28px;
-    }
-
-    .shelf-toolbar {
-        flex-wrap: wrap;
-        gap: 7px;
-    }
-
-    .shelf-search {
-        width: 100%;
     }
 
     .book-form-dialog {
@@ -991,23 +973,36 @@
     }
 
     .shelf-toolbar {
-        flex-wrap: wrap;
-        gap: 8px;
         margin-top: 22px;
-    }
-
-    .shelf-controls {
-        width: 100%;
-        justify-content: flex-start;
-    }
-
-    .shelf-search {
-        width: 100%;
     }
 
     .catalogue-shelf .grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 22px 15px;
+    }
+}
+
+@media (max-width: 620px) {
+    .shelf-toolbar {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
+        gap: 6px 8px;
+    }
+
+    .shelf-nav {
+        grid-column: 1 / -1;
+    }
+
+    .shelf-sort select {
+        flex: 1;
+    }
+
+    .shelf-sort > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 }
 
