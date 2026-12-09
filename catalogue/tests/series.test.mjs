@@ -162,10 +162,11 @@ test("shares a partial provider roster and persists recovered editions across vo
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM catalogue_series_rosters").get().count, 1);
   const manual = (title, author = "J.R.R. Tolkien") => ({ title, author, publisher: "", lang: "de" });
   const second = series.parts[1];
-  assert.equal((await json("/catalogue", "POST", manual(subtitles[1], "J. R. R. Tolkien"))).book.id, second.id);
+  assert.equal((await json("/catalogue", "POST", { ...manual(subtitles[1], "J. R. R. Tolkien"), archived: true })).book.id, second.id);
   assert.equal((await request("/catalogue", "POST", manual(bookTitle(1)))).status, 409);
   assert.equal((await json("/catalogue", "POST", manual(fifth.title))).book.id, fifth.id);
-  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, second.id, "volume-one"]);
+  assert.deepEqual((await json("/catalogue")).books.map(book => book.id), [fifth.id, "volume-one"]);
+  assert.deepEqual((await json("/catalogue?archived=1")).books.map(book => book.id), [second.id]);
 
   const shared = series.parts[2];
   sqlite.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, sort_order, lookup_state)
@@ -175,7 +176,6 @@ test("shares a partial provider roster and persists recovered editions across vo
     "book:other-anchor", `book:${shared.id}`,
   ]));
 
-  await json(`/catalogue/${second.id}`, "PATCH", { archived: true });
   assert.equal((await request("/catalogue/volume-one", "DELETE")).status, 204);
   assert.equal((await request(`/catalogue/${fifth.id}`, "DELETE")).status, 204);
   assert.equal((await request(`/catalogue/${series.parts[3].id}`)).status, 200);
@@ -335,8 +335,11 @@ test("opening a newly added series continues pending checks without a manual ref
   const { json, request } = catalogueClient(db);
   const titleFields = { title: titles[0], author, lang: "de" };
   const lookup = await json("/availability", "POST", { ...titleFields, language: "de" });
-  const add = () => json("/catalogue", "POST", { ...titleFields, receipt: lookup.receipt });
-  const { book: original } = await add();
+  const add = (archived = false) => json("/catalogue", "POST", { ...titleFields, receipt: lookup.receipt, archived });
+  const { book: original } = await add(true);
+  assert.equal(original.archived, 1);
+  assert.deepEqual((await json("/catalogue")).books, []);
+  assert.deepEqual((await json("/catalogue?archived=1")).books.map(book => book.id), [original.id]);
   assert.equal((await request(`/catalogue/${original.id}`, "DELETE")).status, 204);
   const { book } = await add();
   const path = `/catalogue/${book.id}/series`;

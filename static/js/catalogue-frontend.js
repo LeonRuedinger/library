@@ -14,7 +14,6 @@
   const marker = document.getElementById("catalogue-book");
   const legacyArchive = Boolean(document.getElementById("library-link"));
   const shelfTabs = document.querySelectorAll("[data-shelf]");
-  const shelfTile = document.getElementById("open-book-form");
   let archive = legacyArchive;
   const lang = document.documentElement.lang;
   const messages = lang === "de"
@@ -31,7 +30,6 @@
 
   function selectShelf() {
     archive = new URL(location.href).searchParams.get("archived") === "1";
-    shelfTile.hidden = archive;
     for (const tab of shelfTabs) {
       if ((tab.dataset.shelf === "archive") === archive) {
         tab.setAttribute("aria-current", "page");
@@ -490,13 +488,47 @@
     const grid = document.querySelector(".grid");
     const search = document.getElementById("q");
     const counter = document.getElementById("n");
-    const cards = books.map(book => bookCard(book, true));
+    const sort = document.getElementById("shelf-sort");
+    const sortKey = "library-catalogue-sort";
+    const collator = new Intl.Collator(lang, { numeric: true, sensitivity: "base" });
+    const cards = books.map(book => ({
+      book,
+      card: bookCard(book, true),
+      hasAudio: book.availability.some(entry => httpsLink(entry.url)),
+    }));
+    const byTitle = (a, b) => collator.compare(a.book.title, b.book.title);
+    const orders = {
+      title: byTitle,
+      author: (a, b) => collator.compare(a.book.author, b.book.author) || byTitle(a, b),
+      audio: (a, b) => Number(b.hasAudio) - Number(a.hasAudio) || byTitle(a, b),
+    };
+    function reorder() {
+      const mode = sort?.value;
+      const ordered = Object.hasOwn(orders, mode) ? [...cards].sort(orders[mode]) : cards;
+      grid.append(...ordered.map(entry => entry.card));
+    }
     grid.querySelectorAll(".book-card-wrapper").forEach(card => card.remove());
-    grid.append(...cards);
+    if (sort) {
+      try {
+        const saved = localStorage.getItem(sortKey);
+        if (saved === "recent" || Object.hasOwn(orders, saved)) sort.value = saved;
+      } catch {
+        // Sorting is still available when storage is disabled.
+      }
+      sort.onchange = () => {
+        reorder();
+        try {
+          localStorage.setItem(sortKey, sort.value);
+        } catch {
+          // The current selection still applies to this page.
+        }
+      };
+    }
+    reorder();
     function filter() {
       const query = search.value.trim().toLowerCase();
       let visible = 0;
-      for (const card of cards) {
+      for (const { card } of cards) {
         card.hidden = !card.dataset.s.includes(query);
         if (!card.hidden) visible++;
       }
@@ -888,6 +920,7 @@
     const submit = document.getElementById("submit-book");
     const feedback = document.getElementById("submission-status");
     const books = collectBooks();
+    const archived = archive;
     const inputs = [...addForm.querySelectorAll('input[name="cover"]')];
     if (inputs.some((input, index) => input.files.length && !books[index].cover)) {
       feedback.textContent = catalogueText("Please wait for the cover preview before submitting.");
@@ -900,7 +933,7 @@
     let added = false;
     try {
       for (const book of books) {
-        const result = await request("/catalogue", token, "POST", book);
+        const result = await request("/catalogue", token, "POST", { ...book, archived });
         if (result === null) return;
         added ||= Boolean(result);
         results.push(`${result ? catalogueText("Added") : catalogueText("Already exists")} · ${book.title}`);

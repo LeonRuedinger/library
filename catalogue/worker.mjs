@@ -453,11 +453,11 @@ async function saveDiscoveredSeries(db, book, results) {
   }
 }
 
-async function activateSeriesBook(db, id) {
+async function activateSeriesBook(db, id, archived = false) {
   return db.prepare(
-    `UPDATE books SET series_only = 0, sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
+    `UPDATE books SET series_only = 0, archived = ?, sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
      WHERE id = ? AND series_only = 1 RETURNING ${BOOK_FIELDS}`
-  ).bind(id).first();
+  ).bind(Number(archived), id).first();
 }
 
 function snapshot(value) {
@@ -1157,6 +1157,10 @@ export default {
           }
           fields[field] = value.trim();
         }
+        const archived = body?.archived === undefined ? false : body.archived;
+        if (typeof archived !== "boolean") {
+          return json({ error: "archived must be true or false." }, 400);
+        }
         const { title, author, publisher, lang } = fields;
         const id = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
         let jpeg;
@@ -1170,7 +1174,7 @@ export default {
         const exact = await db.prepare("SELECT id, series_only FROM books WHERE normalized_key = ?").bind(key).first();
         const existing = exact ?? await findRosterBook(db, fields);
         if (existing) {
-          const promoted = existing.series_only && await activateSeriesBook(db, existing.id);
+          const promoted = existing.series_only && await activateSeriesBook(db, existing.id, archived);
           return promoted ? json({ book: promoted }, 201) : json({ error: "Book already exists." }, 409);
         }
         const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
@@ -1191,13 +1195,13 @@ export default {
         const description = results ? matchedProviderDescription(results) || descriptionText(body.description) : null;
         const insert = db.prepare(
           `INSERT INTO books (
-             id, normalized_key, title, author, publisher, lang, description, cover_ref, sort_order, created_at, lookup_state
+             id, normalized_key, title, author, publisher, lang, description, cover_ref, archived, sort_order, created_at, lookup_state
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, key, title, author, publisher, lang, description,
-          jpeg ? UPLOADED_COVER : discoveredCover || null, new Date().toISOString());
+          jpeg ? UPLOADED_COVER : discoveredCover || null, Number(archived), new Date().toISOString());
         const statements = [insert];
         if (jpeg) {
           statements.push(db.prepare(
@@ -1212,7 +1216,7 @@ export default {
         if (!batch[0].results.length) {
           const hidden = await db.prepare("SELECT id FROM books WHERE normalized_key = ? AND series_only = 1")
             .bind(key).first();
-          const promoted = hidden && await activateSeriesBook(db, hidden.id);
+          const promoted = hidden && await activateSeriesBook(db, hidden.id, archived);
           if (promoted) return json({ book: promoted }, 201);
           return json({ error: "Book already exists." }, 409);
         }

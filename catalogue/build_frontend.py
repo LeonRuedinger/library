@@ -122,7 +122,12 @@ def build(out, worker, lang, bilingual=True):
             "catalogue/shelf.html", **common, heading=archive_name if archived else shelf_name, nav_label=nav_label,
             navigation=f'<a href="./" data-shelf="active"{active_state}>{shelf_name}</a>'
                        f'<a href="?archived=1" data-shelf="archive"{archive_state}>{archive_name}</a>',
-            add_title=add_title, add_hidden=" hidden" if archived else "", book_form=form,
+            sort_label="Sortieren" if german else "Sort by",
+            sort_recent="Zuletzt hinzugefügt" if german else "Recently added",
+            sort_title="Titel A–Z" if german else "Title A–Z",
+            sort_author="Autor A–Z" if german else "Author A–Z",
+            sort_audio="Mit Hörbuchlink zuerst" if german else "Audiobook links first",
+            add_title=add_title, book_form=form,
         )
 
     shelf_scripts = (
