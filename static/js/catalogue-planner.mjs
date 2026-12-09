@@ -361,18 +361,23 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     return field(parent, caption, input);
   }
 
-  function monthInput(value) {
-    const input = element("input");
-    input.type = "month";
-    Object.assign(input, { min: "2000-01", max: "2099-12", pattern: "20[0-9]{2}-(0[1-9]|1[0-2])", value });
-    return input;
+  const today = new Date();
+  const upcomingMonths = Array.from({ length: 13 }, (_, offset) => calendarMonth(today, offset));
+  const monthLabel = monthFormatter(lang);
+
+  function monthSelect(saved, defaultMonth = "") {
+    const months = new Set(upcomingMonths);
+    if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(saved)) months.add(saved);
+    const select = element("select");
+    if (!defaultMonth) select.add(new Option(t("Not prepaid"), ""));
+    for (const month of [...months].sort()) select.add(new Option(monthLabel(month), month));
+    select.value = months.has(saved) ? saved : defaultMonth;
+    return select;
   }
 
   const schedule = element("section", "", "optimizer-panel");
   schedule.append(element("h2", t("Planning settings")));
-  const today = new Date();
-  const start = monthInput(preferences.start ?? calendarMonth(today, 1));
-  start.required = true;
+  const start = monthSelect(preferences.start, upcomingMonths[1]);
   const basics = element("div", "", "optimizer-settings-grid");
   field(basics, t("First month"), start);
   const weekly = number(basics, t("Listening hours per week"), preferences.hoursPerWeek ?? 5, 168, 0.5);
@@ -401,19 +406,11 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
   const existing = element("fieldset", "", "optimizer-settings-grid optimizer-prepaid");
   existing.append(element("legend", t("Already paid subscriptions")));
   existing.append(element("p", t("Select the last month your subscription is already paid for."), "optimizer-credit-note"));
-  const upcomingMonths = Array.from({ length: 13 }, (_, offset) => calendarMonth(today, offset));
-  const monthLabel = monthFormatter(lang);
   const paidThroughFields = {};
   for (const provider of PROVIDERS) {
     const saved = preferences.paidThrough?.[provider] ??
       (preferences.prepaidProvider === provider ? preferences.prepaidThrough : "");
-    const months = new Set(upcomingMonths);
-    if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(saved)) months.add(saved);
-    const select = element("select");
-    select.add(new Option(t("Not prepaid"), ""));
-    for (const month of [...months].sort()) select.add(new Option(monthLabel(month), month));
-    select.value = months.has(saved) ? saved : "";
-    paidThroughFields[provider] = field(existing, NAMES[provider], select);
+    paidThroughFields[provider] = field(existing, NAMES[provider], monthSelect(saved));
   }
   details.append(existing);
   schedule.append(details);
