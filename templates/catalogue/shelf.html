@@ -1,11 +1,6 @@
 <main class="shelf-shell catalogue-shelf">
-  <div class="shelf-title-row">
-    <div>
-      <h1>$heading</h1>
-      <p class="count" id="n" data-t="$count_template" data-one="$count_one" aria-live="polite"></p>
-    </div>
-    <button type="button" class="catalogue-primary" id="open-book-form"><span aria-hidden="true">＋</span> $add_title</button>
-  </div>
+  <h1>$heading</h1>
+  <p class="count" id="n" data-t="$count_template" data-one="$count_one" aria-live="polite"></p>
   <div class="shelf-toolbar">
     <nav class="shelf-nav" aria-label="$nav_label">$navigation</nav>
     <label class="shelf-search">
@@ -16,5 +11,10 @@
   </div>
   $book_form
   $catalogue_status
-  <div class="grid"></div>
+  <div class="grid">
+    <button type="button" class="cardlink add-book-card" id="open-book-form"$add_hidden>
+      <span class="add-book-icon" aria-hidden="true">+</span>
+      <span class="shelf-add-title">$add_title</span>
+    </button>
+  </div>
 </main>

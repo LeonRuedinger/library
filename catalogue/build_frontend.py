@@ -110,22 +110,27 @@ def build(out, worker, lang, bilingual=True):
                     else "Check audiobook availability here without saving a book.") + '</p>',
     )
     shelf_name, archive_name, nav_label = (
-        ("Bücherregal", "Archiv", "Bücherregale") if lang == "de"
+        ("Bücherregal", "Gelesene Bücher", "Bücherregale") if lang == "de"
         else ("Bookshelf", "Archive", "Bookshelves")
     )
-    add_title = "Buch hinzufügen" if german else "Add book"
-    shelf = render(
-        "catalogue/shelf.html", **common, heading=shelf_name, nav_label=nav_label,
-        navigation=f'<a href="./" data-shelf="active" aria-current="page">{shelf_name}</a>'
-                   f'<a href="?archived=1" data-shelf="archive">{archive_name}</a>',
-        add_title=add_title, book_form=form,
-    )
+    add_title = "Buch hinzufügen/Verfügbarkeit prüfen" if german else "Add book / Check availability"
+
+    def shelf(archived=False):
+        active_state = ' aria-current="page"' if not archived else ""
+        archive_state = ' aria-current="page"' if archived else ""
+        return render(
+            "catalogue/shelf.html", **common, heading=archive_name if archived else shelf_name, nav_label=nav_label,
+            navigation=f'<a href="./" data-shelf="active"{active_state}>{shelf_name}</a>'
+                       f'<a href="?archived=1" data-shelf="archive"{archive_state}>{archive_name}</a>',
+            add_title=add_title, add_hidden=" hidden" if archived else "", book_form=form,
+        )
+
     shelf_scripts = (
         "config", "book-dialog", "overlay", "book-entries", "audiobook-metadata",
         "isbn-lookup", "barcode-scanner", "catalogue-frontend",
     )
-    write(out / "index.html", strings["all"], shelf, shelf_scripts, external=(ZXING_SCRIPT,))
-    write(out / "archived.html", archive_name, shelf, shelf_scripts, external=(ZXING_SCRIPT,))
+    write(out / "index.html", strings["all"], shelf(), shelf_scripts, external=(ZXING_SCRIPT,))
+    write(out / "archived.html", archive_name, shelf(archived=True), shelf_scripts, external=(ZXING_SCRIPT,))
 
     def detail(root="", legacy_id=""):
         return render(

@@ -257,12 +257,13 @@
 
   function archiveButton(book, iconOnly = false) {
     const archived = Boolean(book.archived);
-    const label = archived ? catalogueText("Restore") : catalogueText("Archive");
+    const label = catalogueText(archived ? "Restore" : "Archive");
+    const confirmation = catalogueText(archived ? "Restore this book?" : "Archive this book?");
     const button = element("button", archived ? "manage-restore" : "manage-archive", iconOnly ? "" : label);
     button.type = "button";
     if (iconOnly) {
       button.classList.add("cover-archive-button");
-      button.title = `${label} ${book.title}`;
+      button.title = `${book.title}: ${label}`;
       button.setAttribute("aria-label", button.title);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", "0 0 24 24");
@@ -278,7 +279,7 @@
       button.append(svg);
     }
     button.addEventListener("click", async () => {
-      if (!await actionDialog(`${label} “${book.title}”?`, { action: label })) return;
+      if (!await actionDialog(confirmation, { action: label })) return;
       button.disabled = true;
       try {
         const token = sessionStorage.getItem(tokenKey);

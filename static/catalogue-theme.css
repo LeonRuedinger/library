@@ -99,20 +99,13 @@
 }
 
 .catalogue-segmented :focus-visible,
-.catalogue-primary:focus-visible {
+.catalogue-detail .book-manage-row button:focus-visible {
     outline: 3px solid var(--sky);
     outline-offset: 3px;
 }
 
 .catalogue-shelf {
     padding: 55px 0 56px;
-}
-
-.shelf-title-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: end;
-    gap: 16px;
 }
 
 .catalogue-shelf h1 {
@@ -125,22 +118,6 @@
     min-height: 1.45em;
     margin: 10px 0 0;
     color: var(--muted);
-}
-
-.catalogue-primary {
-    padding: 11px 16px;
-    border: 0;
-    border-radius: 9px;
-    background: var(--btn);
-    color: var(--btn-text);
-    cursor: pointer;
-    font: inherit;
-    font-weight: 680;
-    white-space: nowrap;
-}
-
-.catalogue-primary:hover {
-    background: var(--btn-hover);
 }
 
 .shelf-toolbar {
@@ -207,6 +184,25 @@
 .catalogue-shelf .grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 26px 22px;
+}
+
+.catalogue-shelf .add-book-icon {
+    border: 1px dashed var(--blue);
+    border-radius: 7px 12px 12px 7px;
+    background: var(--chip);
+    color: var(--chip-text);
+    font-size: clamp(2.8rem, 8vw, 4.5rem);
+    line-height: 1;
+}
+
+.catalogue-shelf .add-book-card:hover .add-book-icon {
+    background: var(--surface);
+}
+
+.shelf-add-title {
+    display: block;
+    font: normal 1.16rem/1.25 Georgia, serif;
+    overflow-wrap: anywhere;
 }
 
 :is(.catalogue-shelf, .detail-series) .cardlink .cover {
@@ -720,9 +716,15 @@
 
 .catalogue-detail .detail-shelf-state .book-manage-row {
     width: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
     margin: 0;
     padding: 0;
     border: 0;
+}
+
+.catalogue-detail .detail-shelf-state .book-manage-row button {
+    flex: 0 1 auto;
 }
 
 .catalogue-detail .detail-shelf-state button,
@@ -736,6 +738,15 @@
     font-size: .81rem;
     font-weight: 650;
     cursor: pointer;
+}
+
+.catalogue-detail .detail-shelf-state button,
+.catalogue-action-dialog button {
+    min-height: 44px;
+    max-width: 100%;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .detail-about-lookup {
@@ -814,7 +825,9 @@
 
 .metadata-edit-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    min-width: 0;
     gap: 8px;
 }
 
@@ -943,11 +956,6 @@
 
     .catalogue-shelf {
         padding-top: 34px;
-    }
-
-    .shelf-title-row {
-        align-items: start;
-        flex-direction: column;
     }
 
     .shelf-toolbar {
