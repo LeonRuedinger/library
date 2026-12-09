@@ -1,5 +1,8 @@
 <main class="shelf-shell catalogue-shelf">
-  <h1>$heading</h1>
+  <div class="shelf-heading">
+    <h1>$heading</h1>
+    <button id="random-book" type="button" disabled$random_hidden>$random_label</button>
+  </div>
   <p class="count" id="n" data-t="$count_template" data-one="$count_one" aria-live="polite"></p>
   <div class="shelf-toolbar">
     <nav class="shelf-nav" aria-label="$nav_label">$navigation</nav>

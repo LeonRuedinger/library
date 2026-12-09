@@ -120,6 +120,36 @@
     color: var(--muted);
 }
 
+.shelf-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+#random-book {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--chip-text);
+    padding: 8px 12px;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+#random-book:hover:not(:disabled),
+#random-book:focus-visible {
+    border-color: var(--sky);
+}
+
+#random-book:disabled {
+    color: var(--muted);
+    opacity: .65;
+    cursor: default;
+}
+
 .shelf-toolbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

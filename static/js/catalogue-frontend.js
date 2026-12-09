@@ -14,6 +14,7 @@
   const marker = document.getElementById("catalogue-book");
   const legacyArchive = Boolean(document.getElementById("library-link"));
   const shelfTabs = document.querySelectorAll("[data-shelf]");
+  const randomBook = document.getElementById("random-book");
   let archive = legacyArchive;
   const lang = document.documentElement.lang;
   const messages = lang === "de"
@@ -30,6 +31,7 @@
 
   function selectShelf() {
     archive = new URL(location.href).searchParams.get("archived") === "1";
+    if (randomBook) randomBook.hidden = archive;
     for (const tab of shelfTabs) {
       if ((tab.dataset.shelf === "archive") === archive) {
         tab.setAttribute("aria-current", "page");
@@ -299,12 +301,16 @@
     return button;
   }
 
+  function bookUrl(id) {
+    const target = new URL("book.html", root);
+    target.searchParams.set("id", id);
+    return target;
+  }
+
   function bookCard(book, manage = false) {
     const wrapper = element("div", "book-card-wrapper");
     wrapper.dataset.s = `${book.title} ${book.author}`.toLowerCase();
-    const target = new URL("book.html", root);
-    if (book.id) target.searchParams.set("id", book.id);
-    const href = book.id ? target : book.availability.map(entry => httpsLink(entry.url)).find(Boolean);
+    const href = book.id ? bookUrl(book.id) : book.availability.map(entry => httpsLink(entry.url)).find(Boolean);
     const link = element(href ? "a" : "div", "cardlink");
     if (href) link.href = href;
     if (book.current) {
@@ -496,6 +502,14 @@
       card: bookCard(book, true),
       hasAudio: book.availability.some(entry => httpsLink(entry.url)),
     }));
+    if (randomBook) {
+      const eligible = archive ? [] : cards.filter(({ hasAudio }) => hasAudio);
+      randomBook.disabled = !eligible.length;
+      randomBook.onclick = eligible.length ? () => {
+        const { book } = eligible[Math.floor(Math.random() * eligible.length)];
+        location.assign(bookUrl(book.id));
+      } : null;
+    }
     const byTitle = (a, b) => collator.compare(a.book.title, b.book.title);
     const orders = {
       title: byTitle,
@@ -871,6 +885,7 @@
   }
 
   async function load() {
+    if (randomBook) randomBook.disabled = true;
     const version = ++loadVersion;
     const token = sessionStorage.getItem(tokenKey);
     if (!token) {

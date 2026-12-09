@@ -127,6 +127,8 @@ def build(out, worker, lang, bilingual=True):
             sort_title="Titel A–Z" if german else "Title A–Z",
             sort_author="Autor A–Z" if german else "Author A–Z",
             sort_audio="Mit Hörbuchlink zuerst" if german else "Audiobook links first",
+            random_label="Zufälliges Hörbuch" if german else "Pick a random audiobook",
+            random_hidden=" hidden" if archived else "",
             add_title=add_title, book_form=form,
         )
 
