@@ -521,10 +521,6 @@
     border-color: var(--sky);
 }
 
-.catalogue-detail .book-manage-row .manage-delete {
-    color: var(--sky);
-}
-
 .catalogue-detail h2 {
     margin: 16px 0 8px;
     color: var(--text);
@@ -897,9 +893,11 @@
     color: var(--muted);
 }
 
+.catalogue-detail .book-manage-row button.manage-delete,
 .catalogue-action-dialog .dialog-delete {
     border-color: #b96172;
     background: #723748;
+    color: #fff;
 }
 
 
