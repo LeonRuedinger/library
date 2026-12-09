@@ -1,6 +1,7 @@
-import { audiobookMinutes, optimizeSubscriptions, PROVIDERS } from "./catalogue-optimizer.mjs";
+import { audiobookMinutes, AUDIBLE_MONTHLY_CREDITS, optimizeSubscriptions, PROVIDERS } from "./catalogue-optimizer.mjs";
 
 const NAMES = { audible: "Audible", bookbeat: "BookBeat", storytel: "Storytel" };
+const PREFERENCES_KEY = "library-subscription-planner";
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -11,9 +12,17 @@ function element(tag, text, className) {
 
 function readPreferences() {
   try {
-    return JSON.parse(localStorage.getItem("library-subscription-planner")) ?? {};
+    return JSON.parse(localStorage.getItem(PREFERENCES_KEY)) ?? {};
   } catch {
     return {};
+  }
+}
+
+function savePreferences(settings) {
+  try {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(settings));
+  } catch {
+    // The planner works for this page when browser storage is disabled.
   }
 }
 
@@ -22,12 +31,154 @@ function nextCalendarMonth() {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1)).toISOString().slice(0, 7);
 }
 
-export function renderOptimizer(container, books, lang, t, bookUrl) {
+function bookPicker(books, lang, t, cover, ranked, toggle) {
+  const open = element("button", t("Choose books"), "optimizer-picker-open");
+  open.type = "button";
+  open.setAttribute("aria-haspopup", "dialog");
+  open.disabled = !books.length;
+  const dialog = element("dialog", "", "optimizer-picker-dialog");
+  const heading = element("h2", t("Choose books from your SUB"));
+  heading.id = "optimizer-picker-heading";
+  heading.tabIndex = -1;
+  heading.autofocus = true;
+  dialog.setAttribute("aria-labelledby", heading.id);
+  dialog.addEventListener("close", () => open.focus());
+  const search = element("input");
+  search.type = "search";
+  search.placeholder = t("Search by title or author");
+  search.setAttribute("aria-label", search.placeholder);
+  search.addEventListener("keydown", event => {
+    if (event.key === "Enter") event.preventDefault();
+  });
+  const header = element("div", "", "optimizer-picker-header");
+  header.append(heading, search);
+  const grid = element("div", "", "optimizer-picker-grid");
+  const empty = element("p", t("No matching books."));
+  const browse = element("div", "", "optimizer-picker-browse");
+  browse.append(grid, empty);
+  const footer = element("div", "", "optimizer-picker-footer");
+  const count = element("span");
+  count.setAttribute("aria-live", "polite");
+  const done = element("button", t("Done"));
+  done.type = "button";
+  done.onclick = () => dialog.close();
+  footer.append(count, done);
+  dialog.append(header, browse, footer);
+
+  const cards = new Map();
+  const searchText = value => value.toLocaleLowerCase(lang).normalize("NFD").replace(/\p{M}/gu, "");
+  search.addEventListener("input", () => {
+    const query = searchText(search.value.trim());
+    let matches = 0;
+    for (const { button, text } of cards.values()) {
+      button.hidden = !text.includes(query);
+      if (!button.hidden) matches++;
+    }
+    empty.hidden = matches > 0;
+    browse.scrollTop = 0;
+  });
+
+  function showSelection(id) {
+    if (id) cards.get(id)?.button.setAttribute("aria-pressed", String(ranked.includes(id)));
+    count.textContent = t("{count} selected", { count: ranked.length });
+  }
+
+  open.onclick = () => {
+    if (!cards.size) {
+      const collator = new Intl.Collator(lang, { numeric: true, sensitivity: "base" });
+      const sorted = [...books].sort((a, b) => collator.compare(a.title, b.title));
+      for (const book of sorted) {
+        const card = element("button", "", "optimizer-picker-card");
+        card.type = "button";
+        const image = element("span", "", "optimizer-picker-cover");
+        image.append(cover(book));
+        const check = element("span", "✓", "optimizer-picker-check");
+        check.setAttribute("aria-hidden", "true");
+        image.append(check);
+        card.append(image, element("span", book.title, "optimizer-picker-title"));
+        if (book.author) card.setAttribute("aria-label", `${book.title} · ${book.author}`);
+        card.onclick = () => toggle(book.id);
+        grid.append(card);
+        cards.set(book.id, { button: card, text: searchText(`${book.title} ${book.author ?? ""}`) });
+        showSelection(book.id);
+      }
+    }
+    search.value = "";
+    search.dispatchEvent(new Event("input"));
+    dialog.showModal();
+  };
+  return { open, dialog, showSelection };
+}
+
+function enablePriorityDrag(list, move) {
+  let drag;
+  let indicator;
+  let frame;
+
+  function updateTarget() {
+    indicator?.classList.remove("drop-before", "drop-after");
+    const others = [...list.children].filter(row => row !== drag.row);
+    const next = others.findIndex(row => {
+      const bounds = row.getBoundingClientRect();
+      return drag.y < bounds.top + bounds.height / 2;
+    });
+    drag.target = next < 0 ? others.length : next;
+    indicator = drag.target === drag.from ? null : others[drag.target] ?? others.at(-1);
+    indicator?.classList.add(next < 0 ? "drop-after" : "drop-before");
+  }
+
+  function scrollAtEdge() {
+    const height = document.documentElement.clientHeight;
+    const edge = 56;
+    const delta = drag.y < edge ? drag.y - edge : Math.max(0, drag.y - height + edge);
+    if (delta) {
+      window.scrollBy(0, Math.sign(delta) * Math.min(20, Math.ceil(Math.abs(delta) / 4)));
+      updateTarget();
+    }
+    frame = requestAnimationFrame(scrollAtEdge);
+  }
+
+  list.addEventListener("pointerdown", event => {
+    const handle = event.target.closest(".optimizer-drag-handle");
+    if (!handle || !event.isPrimary || event.button !== 0 || drag || list.children.length < 2) return;
+    const row = handle.closest("li");
+    const from = [...list.children].indexOf(row);
+    event.preventDefault();
+    list.setPointerCapture(event.pointerId);
+    drag = { row, from, y: event.clientY, target: from, pointer: event.pointerId };
+    row.classList.add("is-dragging");
+    frame = requestAnimationFrame(scrollAtEdge);
+  });
+
+  list.addEventListener("pointermove", event => {
+    if (event.pointerId !== drag?.pointer) return;
+    drag.y = event.clientY;
+    updateTarget();
+  });
+
+  function finish(event) {
+    if (event.pointerId !== drag?.pointer) return;
+    const { row, from, target } = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    indicator?.classList.remove("drop-before", "drop-after");
+    indicator = null;
+    row.classList.remove("is-dragging");
+    if (event.type === "pointerup" && from !== target) move(from, target);
+  }
+
+  list.addEventListener("pointerup", finish);
+  list.addEventListener("pointercancel", finish);
+  list.addEventListener("lostpointercapture", finish);
+}
+
+export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
   const preferences = readPreferences();
   const byId = new Map(books.map(book => [book.id, book]));
   const savedPicks = Array.isArray(preferences.ranked) ? preferences.ranked : [];
   const ranked = [...new Set(savedPicks.filter(id => byId.has(id)))];
-  const overrides = Object.fromEntries(ranked.map(id => [id, preferences.overrides?.[id] ?? ""]));
+  const overrides = Object.fromEntries(books.filter(book => preferences.overrides?.[book.id] != null)
+    .map(book => [book.id, preferences.overrides[book.id]]));
   const form = element("form", "", "optimizer-form");
   const results = element("div", "", "optimizer-results");
   results.setAttribute("aria-live", "polite");
@@ -64,30 +215,23 @@ export function renderOptimizer(container, books, lang, t, bookUrl) {
   schedule.append(basics);
 
   const details = element("details", "", "optimizer-plans");
-  details.append(element("summary", t("Plans and shared Audible")));
-  details.append(element("p", t("A blank plan limit uses your personal listening budget. Unknown prices are left out of cost comparisons. Edit the Audible credit amounts to match your account.")));
+  details.append(element("summary", t("Subscription settings")));
+  details.append(element("p", t("A blank plan limit uses your personal listening budget. Unknown prices are left out of cost comparisons.")));
   const planFields = {};
   for (const provider of PROVIDERS) {
     const group = element("fieldset", "", "optimizer-settings-grid");
     group.append(element("legend", NAMES[provider]));
+    if (provider === "audible") {
+      group.append(element("p", t("{count} credits per Audible month. Plus titles use no credits.", {
+        count: AUDIBLE_MONTHLY_CREDITS,
+      }), "optimizer-credit-note"));
+    }
     const price = number(group, t("Monthly price (€)"), preferences.plans?.[provider]?.price, 999, 0.01);
     const hourLimit = provider === "audible" ? null
       : number(group, t("Monthly listening limit (hours)"), preferences.plans?.[provider]?.hourLimit, 744, 0.5);
     planFields[provider] = { price, hourLimit };
     details.append(group);
   }
-
-  const shared = element("fieldset", "", "optimizer-settings-grid");
-  shared.append(element("legend", t("Shared Audible allowance")));
-  const credits = number(shared, t("New credits per month"), preferences.monthlyCredits ?? 2, 99);
-  const starting = number(shared, t("Credits already available"), preferences.startingCredits ?? 0, 99);
-  const partner = number(shared, t("Her picks per Audible month"), preferences.partnerPicks ?? 2, 99);
-  const plus = number(shared, t("Her picks from Audible Plus"), preferences.partnerPlus ?? 0, 99);
-  const keep = element("input");
-  keep.type = "checkbox";
-  keep.checked = Boolean(preferences.keepAudible);
-  field(shared, t("Keep Audible every month"), keep).parentElement.classList.add("optimizer-shared");
-  details.append(shared);
 
   const existing = element("fieldset", "", "optimizer-settings-grid");
   existing.append(element("legend", t("Already paid subscription")));
@@ -108,68 +252,114 @@ export function renderOptimizer(container, books, lang, t, bookUrl) {
 
   const selection = element("section", "", "optimizer-panel");
   selection.append(element("h2", t("Reading priorities")));
-  const controls = element("div", "", "optimizer-picker");
-  const chooser = element("select");
-  chooser.setAttribute("aria-label", t("Choose a book from the SUB"));
-  const add = element("button", t("Add to plan"));
-  add.type = "button";
-  controls.append(chooser, add);
+  const intro = element("p", t("Drag the handles to set your priorities. Your first choice goes at the top."), "optimizer-priority-hint");
+  intro.id = "optimizer-priority-hint";
   const list = element("ol", "", "optimizer-priorities");
-  selection.append(controls, list);
-  function showPicks() {
-    const empty = element("option", t("Choose a book from the SUB"));
-    empty.value = "";
-    chooser.replaceChildren(empty);
-    const candidates = books.filter(book => !ranked.includes(book.id));
-    const compareTitle = new Intl.Collator(lang, { numeric: true, sensitivity: "base" });
-    for (const book of candidates.sort((a, b) => compareTitle.compare(a.title, b.title))) {
-      const option = element("option", [book.title, book.author].filter(Boolean).join(" · "));
-      option.value = book.id;
-      chooser.append(option);
-    }
-    chooser.disabled = !candidates.length;
-    add.disabled = true;
-    list.replaceChildren();
-    for (const [index, id] of ranked.entries()) {
-      const book = byId.get(id);
-      const item = element("li");
-      const heading = element("div", "", "optimizer-priority-heading");
-      const link = element("a", book.title);
-      link.href = bookUrl(id);
-      heading.append(link);
-      const actions = element("div", "", "optimizer-priority-actions");
-      for (const [label, symbol, offset] of [["Move up", "↑", -1], ["Move down", "↓", 1], ["Remove", "×", 0]]) {
-        const button = element("button", symbol);
-        button.type = "button";
-        button.setAttribute("aria-label", t(label) + " · " + book.title);
-        button.disabled = offset !== 0 && (index + offset < 0 || index + offset >= ranked.length);
-        button.onclick = () => {
-          ranked.splice(index, 1);
-          if (offset) ranked.splice(index + offset, 0, id);
-          showPicks();
-          const focusRow = list.children[Math.min(index + offset, list.children.length - 1)];
-          (focusRow?.querySelector("button:not(:disabled)") ?? chooser).focus();
-        };
-        actions.append(button);
-      }
-      heading.append(actions);
-      item.append(heading);
-      const known = audiobookMinutes(book);
-      const runtime = number(item, t("Runtime override (hours)"), overrides[id], 1000, "any");
-      runtime.placeholder = known ? String(Number((known / 60).toFixed(2))) : t("Unknown");
-      runtime.oninput = () => { overrides[id] = runtime.value; };
-      list.append(item);
-    }
+  list.setAttribute("role", "list");
+  list.setAttribute("aria-describedby", intro.id);
+  const picker = bookPicker(books, lang, t, cover, ranked, togglePick);
+  selection.append(picker.open, intro, list, picker.dialog);
+  if (!books.length) selection.append(element("p", t("Your unread shelf is empty.")));
+
+  function savePicks() {
+    savePreferences({ ...readPreferences(), ranked, overrides });
   }
 
-  chooser.onchange = () => { add.disabled = !chooser.value; };
-  add.onclick = () => {
-    if (!chooser.value) return;
-    ranked.push(chooser.value);
-    showPicks();
-    chooser.focus();
-  };
-  showPicks();
+  function updatePositions() {
+    intro.hidden = ranked.length < 2;
+    [...list.children].forEach((row, index) => {
+      row.querySelector(".optimizer-priority-rank").textContent = index + 1;
+      row.querySelector('[data-move="-1"]').disabled = index === 0;
+      row.querySelector('[data-move="1"]').disabled = index === ranked.length - 1;
+    });
+  }
+
+  function movePick(from, to) {
+    const row = list.children[from];
+    list.insertBefore(row, list.children[to + Number(from < to)] ?? null);
+    const [id] = ranked.splice(from, 1);
+    ranked.splice(to, 0, id);
+    updatePositions();
+    savePicks();
+  }
+
+  function togglePick(id) {
+    const index = ranked.indexOf(id);
+    if (index < 0) {
+      ranked.push(id);
+      list.append(priorityRow(byId.get(id)));
+    } else {
+      ranked.splice(index, 1);
+      list.children[index].remove();
+    }
+    picker.showSelection(id);
+    updatePositions();
+    savePicks();
+  }
+
+  function priorityRow(book) {
+    const { id } = book;
+    const item = element("li", "", "optimizer-priority");
+    const grip = element("span", "", "optimizer-drag-handle");
+    const rank = element("span", "", "optimizer-priority-rank");
+    grip.setAttribute("aria-hidden", "true");
+    grip.append(rank);
+    const image = element("div", "", "optimizer-priority-cover");
+    image.append(cover(book));
+    const body = element("div", "", "optimizer-priority-body");
+    const info = element("div", "", "optimizer-priority-info");
+    const link = element("a", book.title);
+    link.href = bookUrl(id);
+    const playTime = element("span", "", "optimizer-play-time");
+    const editor = element("details", "", "optimizer-runtime");
+    editor.append(element("summary", t("Edit runtime")));
+    const known = audiobookMinutes(book);
+    const runtime = number(editor, t("Runtime override (hours)"), overrides[id], 1000, "any");
+    runtime.placeholder = known ? String(Number((known / 60).toFixed(2))) : t("Unknown");
+    function showRuntime() {
+      const minutes = audiobookMinutes(book, null, overrides[id]);
+      const hours = Math.floor(minutes / 60);
+      playTime.textContent = minutes ? [hours ? `${hours} h` : "",
+        minutes % 60 ? `${minutes % 60} min` : ""].filter(Boolean).join(" ") : t("Runtime needed");
+    }
+    runtime.oninput = () => {
+      if (!runtime.validity.valid) return;
+      overrides[id] = runtime.value;
+      showRuntime();
+      savePicks();
+    };
+    showRuntime();
+    info.append(link, playTime, editor);
+
+    const actions = element("div", "", "optimizer-priority-actions");
+    for (const [label, symbol, offset] of [["Move up", "↑", -1], ["Move down", "↓", 1], ["Remove", "×", 0]]) {
+      const button = element("button", symbol);
+      button.type = "button";
+      button.setAttribute("aria-label", `${t(label)} · ${book.title}`);
+      button.title = t(label);
+      if (offset) button.dataset.move = offset;
+      button.onclick = () => {
+        const index = ranked.indexOf(id);
+        if (offset) {
+          movePick(index, index + offset);
+          const next = button.disabled ? actions.querySelector("button:not(:disabled)") : button;
+          next?.focus();
+        } else {
+          togglePick(id);
+          const next = list.children[index] ?? list.lastElementChild;
+          (next?.querySelector("button:not(:disabled)") ?? picker.open).focus();
+        }
+      };
+      actions.append(button);
+    }
+    body.append(info, actions);
+    item.append(grip, image, body);
+    return item;
+  }
+
+  list.append(...ranked.map(id => priorityRow(byId.get(id))));
+  updatePositions();
+  enablePriorityDrag(list, movePick);
   const calculate = element("button", t("Calculate plan"), "optimizer-calculate");
   calculate.type = "submit";
   form.append(schedule, selection, calculate);
@@ -184,19 +374,14 @@ export function renderOptimizer(container, books, lang, t, bookUrl) {
   form.onsubmit = event => {
     event.preventDefault();
     const settings = {
-      start: start.value, hoursPerWeek: Number(weekly.value), partnerPicks: Number(partner.value),
-      partnerPlus: Number(plus.value), monthlyCredits: Number(credits.value), startingCredits: Number(starting.value),
-      keepAudible: keep.checked, prepaidProvider: prepaid.value, prepaidThrough: through.value,
+      start: start.value, hoursPerWeek: Number(weekly.value),
+      prepaidProvider: prepaid.value, prepaidThrough: through.value,
       plans: Object.fromEntries(Object.entries(planFields).map(([provider, fields]) => [
         provider, { price: optionalNumber(fields.price), hourLimit: optionalNumber(fields.hourLimit) },
       ])),
       ranked, overrides,
     };
-    try {
-      localStorage.setItem("library-subscription-planner", JSON.stringify(settings));
-    } catch {
-      // The planner works for this page when browser storage is disabled.
-    }
+    savePreferences(settings);
     const plan = optimizeSubscriptions(ranked.map(id => byId.get(id)), settings);
     const months = element("div", "", "optimizer-months");
     const monthFormat = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" });
@@ -207,14 +392,9 @@ export function renderOptimizer(container, books, lang, t, bookUrl) {
       node.append(element("strong", NAMES[month.provider] ?? t("No subscription")));
       if (month.provider) node.append(element("p", month.prepaid ? t("Already paid")
         : month.cost == null ? t("Price not entered") : price(month.cost)));
-      if (settings.partnerPicks > 0) {
-        node.append(element("p", t("Her Audible picks covered: {count} of {total}", {
-          count: month.partnerPlus + month.partnerCredits, total: settings.partnerPicks,
-        })));
-      }
       if (month.provider === "audible") {
-        node.append(element("p", t("{reserved} credits reserved for her · {remaining} credits left after this month", {
-          reserved: month.partnerCredits, remaining: month.credits,
+        node.append(element("p", t("Audible credits used: {count} of {total}", {
+          count: month.creditsUsed, total: AUDIBLE_MONTHLY_CREDITS,
         })));
       }
       if (month.books.length) {
@@ -249,7 +429,7 @@ export function renderOptimizer(container, books, lang, t, bookUrl) {
       }
       results.append(remaining);
     }
-    results.append(element("p", t("The plan uses whole books and one provider per calendar month. Audible credits carry forward only across consecutive Audible months.")));
+    results.append(element("p", t("The plan uses whole books and one provider per calendar month.")));
   };
   if (preferences.start && form.checkValidity()) form.requestSubmit();
 }

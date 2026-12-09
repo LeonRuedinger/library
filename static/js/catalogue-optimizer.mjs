@@ -1,4 +1,5 @@
 export const PROVIDERS = ["audible", "bookbeat", "storytel"];
+export const AUDIBLE_MONTHLY_CREDITS = 2;
 const RUNTIME_ORDER = ["bookbeat", "audible", "storytel"];
 
 export function audiobookMinutes(book, provider, override) {
@@ -14,7 +15,7 @@ function monthAt(start, offset) {
   return new Date(Date.UTC(year, month - 1 + offset, 1));
 }
 
-function planMonth(picks, options, provider, offset, alreadyPlanned, audibleBalance, previousProvider) {
+function planMonth(picks, options, provider, offset, alreadyPlanned) {
   const date = monthAt(options.start, offset);
   const month = date.toISOString().slice(0, 7);
   const days = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
@@ -23,15 +24,11 @@ function planMonth(picks, options, provider, offset, alreadyPlanned, audibleBala
   let remaining = limit == null ? personalMinutes : Math.min(personalMinutes, Math.floor(limit * 60));
 
   const audible = provider === "audible";
-  const starting = offset === 0 ? options.startingCredits : previousProvider === "audible" ? audibleBalance : 0;
-  let credits = audible ? starting + options.monthlyCredits : 0;
-  const plus = audible ? Math.min(options.partnerPlus, options.partnerPicks) : 0;
-  const reserve = audible ? Math.min(credits, options.partnerPicks - plus) : 0;
-  credits -= reserve;
+  let credits = audible ? AUDIBLE_MONTHLY_CREDITS : 0;
 
   const scheduled = new Set(alreadyPlanned);
   const books = [];
-  let score = (plus + reserve) * (picks.length + 1) / 2;
+  let score = 0;
   const available = picks.flatMap((book, index) => {
     const edition = book.availability.find(entry => entry.provider === provider && entry.url);
     const credit = audible && edition?.status === "credit";
@@ -55,7 +52,7 @@ function planMonth(picks, options, provider, offset, alreadyPlanned, audibleBala
   }
   const prepaid = provider === options.prepaidProvider && month <= options.prepaidThrough;
   return { month, provider, books, minutes: books.reduce((total, book) => total + book.minutes, 0),
-    score, scheduled, partnerPlus: plus, partnerCredits: reserve, credits, prepaid,
+    score, scheduled, creditsUsed: audible ? AUDIBLE_MONTHLY_CREDITS - credits : 0, prepaid,
     cost: prepaid || !provider ? 0 : options.plans[provider].price };
 }
 
@@ -69,7 +66,7 @@ function better(candidate, best) {
 
 export function optimizeSubscriptions(picks, options) {
   let best;
-  function compare(months, scheduled, balance, previousProvider) {
+  function compare(months, scheduled) {
     if (months.length === 3) {
       const candidate = {
         months,
@@ -84,12 +81,12 @@ export function optimizeSubscriptions(picks, options) {
     }
     const month = monthAt(options.start, months.length).toISOString().slice(0, 7);
     const prepaid = options.prepaidProvider && month <= options.prepaidThrough;
-    const choices = prepaid ? [options.prepaidProvider] : options.keepAudible ? ["audible"] : [null, ...PROVIDERS];
+    const choices = prepaid ? [options.prepaidProvider] : [null, ...PROVIDERS];
     for (const provider of choices) {
-      const result = planMonth(picks, options, provider, months.length, scheduled, balance, previousProvider);
-      compare([...months, result], result.scheduled, result.credits, provider);
+      const result = planMonth(picks, options, provider, months.length, scheduled);
+      compare([...months, result], result.scheduled);
     }
   }
-  compare([], new Set(), 0, null);
+  compare([], new Set());
   return best;
 }

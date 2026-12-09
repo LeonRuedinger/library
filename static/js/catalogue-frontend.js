@@ -903,8 +903,19 @@
       if (optimizer) {
         const data = await request("/catalogue?optimizer=1", token);
         if (!data || version !== loadVersion) return;
+        let books = data.books;
+        // Older optimizer responses omit cover fields. Read them from the shelf until the Worker is updated.
+        if (books.some(book => !("cover_ref" in book))) {
+          const shelf = await request("/catalogue", token).catch(() => null);
+          const shelfBooks = new Map((shelf?.books ?? []).map(book => [book.id, book]));
+          books = books.map(book => {
+            const source = shelfBooks.get(book.id);
+            return source ? { ...book, cover_ref: source.cover_ref, cover_urls: source.cover_urls } : book;
+          });
+        }
         const { renderOptimizer } = await import("./catalogue-planner.mjs");
-        renderOptimizer(optimizer, data.books, lang, catalogueText, bookUrl);
+        if (version !== loadVersion) return;
+        renderOptimizer(optimizer, books, lang, catalogueText, bookUrl, cover);
         status.textContent = "";
         return;
       }

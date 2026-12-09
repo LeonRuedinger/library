@@ -511,7 +511,7 @@ test("the book editor can clear, add and replace provider links without losing a
   assert.equal((await read("audible")).url, audibleUrl);
 });
 
-test("the optimizer receives verified runtimes and series order for unread shelf books", async t => {
+test("the optimizer receives covers, verified runtimes and series order for unread shelf books", async t => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
@@ -520,11 +520,15 @@ test("the optimizer receives verified runtimes and series order for unread shelf
   insert.run("optimizer-book", "test|author", "Test", 0, 0);
   insert.run("optimizer-archived", "archive|author", "Archive", 1, 0);
   insert.run("optimizer-hidden", "hidden|author", "Hidden", 0, 1);
+  db.prepare("UPDATE books SET cover_ref = 'd1:jpeg' WHERE id = 'optimizer-book'").run();
   const audibleUrl = "https://www.audible.de/pd/B0TEST0001";
+  const cover = "https://m.media-amazon.com/images/I/123456789.jpg";
   const bookbeatUrl = "https://www.bookbeat.com/de/book/test-123";
   const availability = db.prepare(`INSERT INTO book_availability (book_id, provider, url, status, lookup_state_json)
     VALUES ('optimizer-book', ?, ?, ?, ?)`);
-  availability.run("audible", audibleUrl, "credit", JSON.stringify({ status: "found", url: audibleUrl, durationMinutes: 375 }));
+  availability.run("audible", audibleUrl, "credit", JSON.stringify({
+    status: "found", url: audibleUrl, durationMinutes: 375, cover,
+  }));
   availability.run("bookbeat", bookbeatUrl, "included", JSON.stringify({
     status: "found", url: bookbeatUrl + "4", durationMinutes: 600,
   }));
@@ -542,6 +546,8 @@ test("the optimizer receives verified runtimes and series order for unread shelf
   const { books } = await json("/catalogue?optimizer=1");
   assert.deepEqual(books.map(book => book.id), ["optimizer-book"]);
   assert.deepEqual(books[0].series, { id: "optimizer-series", sequence: 2 });
+  assert.equal(books[0].cover_ref, "d1:jpeg");
+  assert.deepEqual(books[0].cover_urls, [cover]);
   assert.equal(books[0].availability.find(entry => entry.provider === "audible").durationMinutes, 375);
   assert.equal(books[0].availability.find(entry => entry.provider === "bookbeat").durationMinutes, undefined);
 });

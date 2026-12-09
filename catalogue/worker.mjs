@@ -1392,8 +1392,9 @@ export default {
         }
       }
       if (optimizer) {
-        const picks = books.map(({ id, title, author, lang }) => ({
-          id, title, author, lang, availability: availabilityByBook.get(id) ?? [],
+        const picks = books.map(({ id, title, author, lang, cover_ref }) => ({
+          id, title, author, lang, cover_ref, cover_urls: coversByBook.get(id) ?? [],
+          availability: availabilityByBook.get(id) ?? [],
         }));
         const memberships = await optimizerSeriesMemberships(env.CATALOGUE_DB, picks);
         return json({ books: picks.map(book => ({ ...book, series: memberships.get(book.id) ?? null })) });
