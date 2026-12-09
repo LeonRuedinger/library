@@ -385,3 +385,42 @@ test("editing a book replaces its cover atomically with the metadata", async t =
   const { books } = await json("/catalogue");
   assert.equal(books.find(book => book.id === "book-one").cover_ref, "d1:jpeg");
 });
+
+test("Storytel verifies the credited author for Graveyard Shift and clears a confirmed wrong link", async t => {
+  const title = "Graveyard Shift";
+  const author = "M. L. Rio";
+  const wrongUrl = "https://www.storytel.com/de/books/graveyard-shift-111";
+  const rightUrl = "https://www.storytel.com/de/books/graveyard-shift-222";
+  const wrong = { title, language: "en", shareUrl: wrongUrl, authors: [{ name: "Unrelated Author" }],
+    narrators: [{ name: "Narrator Di Rio" }],
+    formats: [{ type: "abook", availabilityInfo: [{ type: "subscription" }] }] };
+  let editions = [wrong];
+  t.mock.method(globalThis, "fetch", async input => {
+    const { hostname } = new URL(input);
+    if (hostname === "api.storytel.net") return Response.json({ items: editions });
+    if (hostname === "api.audible.de") return Response.json({ products: [] });
+    if (hostname === "search-api.bookbeat.com") return Response.json({ _embedded: { books: [] } });
+    return new Response(null, { status: 404 });
+  });
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  db.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, sort_order, lookup_state)
+    VALUES ('graveyard-shift', ?, ?, ?, '', 'en', 1, 'checked')`).run(bookKey(title, author), title, author);
+  db.prepare(`INSERT INTO book_availability (book_id, provider, url, status)
+    VALUES ('graveyard-shift', 'storytel', ?, 'included')`).run(wrongUrl + "?utm_source=test");
+
+  const { json, request } = catalogueClient(db);
+  const lookup = () => json("/availability", "POST", { title, author, language: "en" });
+  assert.equal((await lookup()).storytel.status, "not_found");
+  assert.equal((await request("/catalogue/graveyard-shift/availability", "POST")).status, 202);
+  const { availability } = await json("/catalogue/graveyard-shift");
+  assert.equal(availability.find(entry => entry.provider === "storytel").url, null);
+
+  for (const name of ["M.L. Rio", "ML Rio", "M L Río", "Maria Louise Rio"]) {
+    editions = [wrong, { ...wrong, shareUrl: rightUrl, authors: [{ name }] }];
+    assert.equal((await lookup()).storytel.url, rightUrl);
+  }
+  editions = [{ ...wrong, authors: [{ name: "A. B. Rio" }] }];
+  assert.equal((await lookup()).storytel.status, "not_found");
+});

@@ -400,10 +400,10 @@ const AUDIOBOOK_JUNK = [
 ];
 
 function audiobookScore(expectedTitle, expectedAuthor, expectedLanguage,
-                        candidateTitle, candidateLanguage, candidateText) {
+                        candidateTitle, candidateLanguage, candidateText, creditedAuthorScore) {
   const titleScore = titleSimilarity(expectedTitle,
     audiobookTitle(candidateTitle, candidateText, candidateLanguage));
-  const authorScore = authorMatch(
+  const authorScore = creditedAuthorScore ?? authorMatch(
     expectedAuthor,
     candidateTitle + "\n" + candidateText
   );
@@ -460,6 +460,32 @@ function isExactAuthor(author, candidates) {
   const actual = [...new Set(authorNames(candidates).map(normalizeAuthor).filter(Boolean))].sort();
   return expected.length > 0 && expected.length === actual.length &&
     expected.every((name, index) => name === actual[index]);
+}
+
+function closeName(a, b) {
+  return a === b || (Math.min(a.length, b.length) >= 5 && editSimilarity(a, b) >= 0.8);
+}
+
+function matchesCreditedAuthors(author, credits) {
+  function similarName(left, right) {
+    const expected = audiobookNorm(left).split(" ");
+    const actual = audiobookNorm(right).split(" ");
+    const surname = expected.pop();
+    const creditedSurname = actual.pop();
+    if (!surname || !creditedSurname || !closeName(surname, creditedSurname)) return false;
+    if (!expected.length || !actual.length) return surname === creditedSurname && !expected.length;
+    const compactInitials = (given, other) => given.length === 1 && given[0].length === other.length &&
+      given[0] === other.map(word => word[0]).join("");
+    return compactInitials(expected, actual) || compactInitials(actual, expected) ||
+      (expected.length === actual.length && expected.every((name, index) => {
+        const credited = actual[index];
+        return closeName(name, credited) ||
+          ((name.length === 1 || credited.length === 1) && name[0] === credited[0]);
+      }));
+  }
+  const expected = authorNames(author);
+  const credited = authorNames(credits);
+  return expected.length > 0 && expected.every(name => credited.some(credit => similarName(name, credit)));
 }
 
 function rankMatches(a, b) {
@@ -719,18 +745,14 @@ function storytelApiScored(items, title, author, expectedLanguage) {
 
     if (!formats.length) continue;
 
-    const candidateText = [
-      ...(item.authors || []).map(person => person.name || ""),
-      ...(item.narrators || []).map(person => person.name || "")
-    ].join(" ");
-
+    const authors = authorNames(item.authors);
+    const authorMatches = matchesCreditedAuthors(author, authors);
+    const surname = name => audiobookNorm(name).split(" ").at(-1);
+    const wrongAuthor = authors.length > 0 && authorNames(author).some(name =>
+      !authors.some(credit => closeName(surname(name), surname(credit))));
     const score = audiobookScore(
-      title,
-      author,
-      expectedLanguage,
-      candidateTitle,
-      candidateLanguage,
-      candidateText
+      title, author, expectedLanguage, candidateTitle, candidateLanguage, authors.join(" "),
+      Number(authorMatches)
     );
 
     for (const format of formats) {
@@ -743,6 +765,8 @@ function storytelApiScored(items, title, author, expectedLanguage) {
         lang: item.language,
         exactTitle: normalizeMatch(candidateTitle) === normalizedTitle,
         exactAuthor: isExactAuthor(author, item.authors),
+        authorMatches,
+        wrongAuthor,
         cover: coverFrom("storytel", format, item),
         description: providerDescription(format, item),
         url: item.shareUrl,
@@ -862,13 +886,16 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
       expectedLanguage
     );
 
-    const best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
-
-    if (!best || best.score < MATCH_THRESHOLD) {
+    const best = matches.find(match => match.authorMatches && match.score >= MATCH_THRESHOLD);
+    if (!best) {
+      const confirmed = new Set(matches.filter(match => match.authorMatches).map(match => match.url));
+      const rejectedUrls = [...new Set(matches.filter(match =>
+        match.exactTitle && match.wrongAuthor && match.url && !confirmed.has(match.url)).map(match => match.url))];
       return {
         status: "not_found",
-        score: best?.score ?? null,
-        message: best ? "No candidate met the match threshold." : "No candidates found."
+        score: matches[0]?.score ?? null,
+        message: "No audiobook matched both title and credited author.",
+        rejectedUrls,
       };
     } else {
       return {

@@ -205,6 +205,18 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
       JSON.stringify({ ...result, ts: attemptedAt }), bookId, attemptedAt);
   });
 
+  const rejectedStorytelUrls = results.storytel?.rejectedUrls;
+  if (rejectedStorytelUrls?.length) {
+    updates.unshift(db.prepare(
+      `UPDATE book_availability SET url = NULL
+       WHERE book_id = ? AND provider = 'storytel' AND
+         substr(url || '?', 1, instr(url || '?', '?') - 1) IN (
+           SELECT substr(value || '?', 1, instr(value || '?', '?') - 1) FROM json_each(?)
+         )
+         AND EXISTS (SELECT 1 FROM books WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?))`
+    ).bind(bookId, JSON.stringify(rejectedStorytelUrls), bookId, attemptedAt));
+  }
+
   updates.push(db.prepare(
     `UPDATE books SET checked_at = ?, lookup_state = ?
      WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)`
