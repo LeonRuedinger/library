@@ -192,7 +192,6 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
   const days = new Intl.NumberFormat(lang, { style: "unit", unit: "day", unitDisplay: "long", maximumFractionDigits: 1 });
   const listeningDays = minutes => days.format(minutes * 7 / (settings.hoursPerWeek * 60));
   const currency = new Intl.NumberFormat(lang, { style: "currency", currency: "EUR" });
-  const audibleStandard = settings.plans.audible.tier === "standard";
   const result = document.createDocumentFragment();
   const header = element("div", "", "optimizer-plan-header");
   const heading = element("h2", t("Three-month plan"));
@@ -202,6 +201,12 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
   const planMetrics = [
     ["Estimated additional cost", plan.cost == null ? t("Price not entered") : currency.format(plan.cost), "optimizer-plan-cost"],
   ];
+  planMetrics.push(["Keeping current plans", plan.baselineCost == null ? t("Price not entered") : currency.format(plan.baselineCost), "optimizer-baseline-cost"]);
+  if (plan.baselineCost != null && plan.cost != null) {
+    const difference = Math.round((plan.baselineCost - plan.cost) * 100) / 100;
+    const label = difference > 0 ? "Estimated savings" : difference < 0 ? "Extra vs. current plans" : "Cost difference";
+    planMetrics.push([label, currency.format(Math.abs(difference)), "optimizer-cost-difference"]);
+  }
   if (lastListeningMonth) {
     planMetrics.push(["Estimated wait for scheduled books", listeningDays(plan.waitingMinutes), "optimizer-plan-gap"]);
   }
@@ -271,6 +276,9 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
       slotHeader.append(element("strong", t(TIMELINE_STATES[state]), "optimizer-slot-status"));
       slot.append(slotHeader);
       if (!subscription) continue;
+      const audibleStandard = provider === "audible" && subscription.tier === "standard";
+      const tierName = SUBSCRIPTION_PRESETS[provider][subscription.tier]?.name ?? "Custom";
+      slot.append(element("p", t(tierName), "optimizer-slot-credits"));
 
       if (!subscription.prepaid) {
         const price = subscription.price == null ? t("Price not entered") : currency.format(subscription.price);
@@ -312,7 +320,7 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
       if (provider === "audible") {
         const label = audibleStandard ? "Audible selections used: {count} of {total}" : "Audible credits used: {count} of {total}";
         slot.append(element("p", t(label, {
-          count: month.creditsUsed, total: settings.plans.audible.credits ?? AUDIBLE_MONTHLY_CREDITS,
+          count: month.creditsUsed, total: subscription.credits ?? AUDIBLE_MONTHLY_CREDITS,
         }), "optimizer-slot-credits"));
       }
     }
@@ -430,8 +438,8 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
   schedule.append(basics);
 
   const details = element("details", "", "optimizer-plans");
-  details.append(element("summary", t("Subscription settings")));
-  details.append(element("p", t("A blank plan limit uses your personal listening budget. Unknown prices are left out of cost comparisons.")));
+  details.append(element("summary", t("Current subscriptions")));
+  details.append(element("p", t("Enter your current plans. The optimizer compares tiers after paid access ends. The cost comparison assumes you renew your current plans through the end of the schedule.")));
   const currency = new Intl.NumberFormat(lang, { style: "currency", currency: "EUR" });
   const planFields = {};
   const paidThroughFields = {};
@@ -442,13 +450,16 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     const saved = preferences.plans?.[provider] ?? {};
     const customValues = saved.custom ?? saved;
     const tier = element("select");
+    tier.add(new Option(t("No subscription"), "none"));
     for (const [id, preset] of Object.entries(SUBSCRIPTION_PRESETS[provider])) tier.add(new Option(t(preset.name), id));
     tier.add(new Option(t("Custom"), "custom"));
-    tier.value = Object.hasOwn(SUBSCRIPTION_PRESETS[provider], saved.tier) ? saved.tier : "custom";
-    field(group, t("Plan"), tier);
-
     const paidThrough = preferences.paidThrough?.[provider] ??
       (preferences.prepaidProvider === provider ? preferences.prepaidThrough : "");
+    tier.value = Object.hasOwn(SUBSCRIPTION_PRESETS[provider], saved.tier) ? saved.tier
+      : saved.tier === "none" ? "none"
+      : (preferences.automaticTiers && saved.tier === "custom") || paidThrough ||
+        customValues.price != null || customValues.hourLimit != null ? "custom" : "none";
+    field(group, t("Current plan"), tier);
     paidThroughFields[provider] = field(group, t("Paid through"), monthSelect(paidThrough));
     const student = provider === "audible" ? null : element("input");
     if (student) {
@@ -468,18 +479,16 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     function showPlan() {
       const plan = readPlan();
       const isCustom = plan.tier === "custom";
+      const active = plan.tier !== "none";
+      paidThroughFields[provider].disabled = !active;
       custom.hidden = !isCustom;
       for (const input of custom.querySelectorAll("input")) input.disabled = !isCustom;
-      if (student) {
-        student.disabled = isCustom;
-        student.parentElement.hidden = isCustom;
-      }
       const lines = [];
-      if (!isCustom) lines.push(t("{price} per month", { price: currency.format(plan.price) }));
-      if (provider === "audible") {
+      if (active && !isCustom) lines.push(t("{price} per month", { price: currency.format(plan.price) }));
+      if (active && provider === "audible") {
         lines.push(plan.tier === "standard" ? t("1 title per month while subscribed. Unused selections expire.")
           : t("{count} credits per Audible month. Plus titles use no credits.", { count: plan.credits ?? AUDIBLE_MONTHLY_CREDITS }));
-      } else if (!isCustom) {
+      } else if (active && !isCustom) {
         const period = provider === "storytel" ? "{hours} hours per 30 days" : "{hours} hours per month";
         lines.push(plan.hourLimit == null ? t("Unlimited listening") : t(period, { hours: plan.hourLimit }));
       }
@@ -615,9 +624,10 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
     event.preventDefault();
     const settings = {
       start: start.value, hoursPerWeek: Number(weekly.value), strategy: strategy.value,
-      paidThrough: Object.fromEntries(PROVIDERS.map(provider => [provider, paidThroughFields[provider].value])),
+      paidThrough: Object.fromEntries(PROVIDERS.map(provider => [provider,
+        paidThroughFields[provider].disabled ? "" : paidThroughFields[provider].value])),
       plans: Object.fromEntries(PROVIDERS.map(provider => [provider, planFields[provider]()])),
-      ranked, overrides,
+      ranked, overrides, automaticTiers: true,
     };
     savePreferences(settings);
     const plan = optimizeSubscriptions(ranked.map(id => byId.get(id)), settings);

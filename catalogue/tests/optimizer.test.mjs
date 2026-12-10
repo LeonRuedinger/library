@@ -13,6 +13,42 @@ function book(id, provider, status = "included", durationMinutes = 300, series) 
 const titlesByMonth = plan => plan.months.map(month => month.books.map(book => book.id));
 const providersByMonth = plan => plan.months.map(month => month.subscriptions.map(subscription => subscription.provider));
 
+const currentPlans = (selections = {}) => Object.fromEntries(Object.keys(settings.plans).map(provider => [provider,
+  resolveSubscriptionPlan(provider, { tier: "none", custom: {}, ...selections[provider] }),
+]));
+
+test("automatically chooses a tier with enough listening hours and compares against renewals", () => {
+  const picks = [book("one", "bookbeat", "included", 700), book("two", "bookbeat", "included", 620)];
+  const plan = optimizeSubscriptions(picks, {
+    ...settings, hoursPerWeek: 7, automaticTiers: true,
+    plans: currentPlans({ bookbeat: { tier: "premium" } }),
+  });
+  assert.equal(plan.months[0].subscriptions[0].tier, "standard");
+  assert.equal(plan.cost, 14.99);
+  assert.equal(plan.baselineCost, 59.97);
+  assert.deepEqual(titlesByMonth(plan), [["one", "two"], [], []]);
+});
+
+test("retains the prepaid tier and recommends a cheaper student tier after expiry", () => {
+  const picks = [book("one", "storytel", "included", 1250), book("two", "storytel", "included", 1000)];
+  const plan = optimizeSubscriptions(picks, {
+    ...settings, automaticTiers: true, plans: currentPlans({ storytel: { tier: "unlimited", student: true } }),
+    paidThrough: { storytel: "2027-01" },
+  });
+  assert.deepEqual(plan.months.map(month => month.subscriptions.map(({ tier }) => tier)), [["unlimited"], ["basic"], []]);
+  assert.equal(plan.cost, 4.45);
+  assert.equal(plan.baselineCost, 18.90);
+});
+
+test("compares a new Audible plan against zero cost when there is no current subscription", () => {
+  const plan = optimizeSubscriptions([book("one", "audible", "credit")], {
+    ...settings, automaticTiers: true, plans: currentPlans(),
+  });
+  assert.equal(plan.months[0].subscriptions[0].tier, "standard");
+  assert.equal(plan.cost, 6.99);
+  assert.equal(plan.baselineCost, 0);
+});
+
 test("plan presets use the supplied prices, limits, and student discounts", () => {
   const custom = { price: 4.99, hourLimit: 37, credits: 3 };
   const resolve = (provider, tier, student = true) => resolveSubscriptionPlan(provider, { tier, student, custom });
