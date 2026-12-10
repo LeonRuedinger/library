@@ -179,6 +179,42 @@ test("seamless can combine new subscriptions without treating time after the las
   assert.deepEqual(plan.remaining, []);
 });
 
+test("seamless uses a prepaid edition when the paid edition only adds runtime", () => {
+  const pick = book("same-title", "audible", "credit", 478);
+  pick.availability.push(...book(pick.id, "bookbeat", "included", 480).availability);
+  const plan = optimizeSubscriptions([pick], {
+    ...settings, strategy: "seamless", paidThrough: { audible: "2027-01" },
+  });
+  assert.deepEqual(providersByMonth(plan), [["audible"], [], []]);
+  assert.equal(plan.cost, 0);
+  assert.equal(plan.months[0].minutes, 478);
+});
+
+test("seamless finds an earlier pack for the third pick without adding BookBeat", () => {
+  const picks = [
+    book("Die Betrogene", "audible", "credit", 1246),
+    book("Butter", "storytel", "included", 1032),
+    book("Der Regenzaubermarkt", "bookbeat", "included", 480),
+    book("Elbschatten", "storytel", "included", 760),
+    book("Peppermint", "storytel", "included", 660),
+    book("Cinnamon", "storytel", "included", 558),
+    book("Christmas", "storytel", "included", 486),
+  ];
+  picks[2].availability.push(...book(picks[2].id, "audible", "credit", 478).availability);
+  const plan = optimizeSubscriptions(picks, {
+    ...settings, start: "2026-12", hoursPerWeek: 10, strategy: "seamless",
+    paidThrough: { audible: "2027-02", storytel: "2026-12" },
+    plans: { audible: { price: 16.95, credits: 2 }, bookbeat: { price: 14.99, hourLimit: 40 }, storytel: { price: 18.90 } },
+  });
+  assert.equal(plan.cost, 18.90);
+  assert.equal(plan.waitingMinutes, 93);
+  assert.deepEqual(plan.months[1].books.slice(0, 2).map(({ id, provider }) => [id, provider]), [
+    ["Butter", "storytel"], ["Der Regenzaubermarkt", "audible"],
+  ]);
+  assert.deepEqual(plan.months[2].books, []);
+  assert.deepEqual(plan.remaining, []);
+});
+
 test("seamless keeps series order when trying different runtimes", () => {
   const picks = [
     book("second", "bookbeat", "included", 180, { id: "series", sequence: 2 }),
