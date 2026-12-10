@@ -358,7 +358,7 @@ function renderPlan(plan, { settings, lang, t, bookUrl, byId, cover }) {
   }
   const note = settings.strategy === "seamless"
     ? "The plan schedules whole books. Seamless listening can add more than one paid subscription in a month."
-    : "The plan uses whole books and allows one paid subscription per month in addition to those already paid.";
+    : "The plan schedules whole books.";
   result.append(element("p", t(note), "optimizer-plan-note"));
   return result;
 }
@@ -422,7 +422,7 @@ export function renderOptimizer(container, books, lang, t, bookUrl, cover) {
   function showStrategyHint() {
     strategyHint.textContent = t(strategy.value === "seamless"
       ? "Fill more of your listening time, even if it takes extra subscriptions."
-      : "Follow your book priorities and favor the cheaper plan when coverage is equal.");
+      : "Use the smoother plan when it costs no more.");
   }
   strategy.addEventListener("change", showStrategyHint);
   showStrategyHint();

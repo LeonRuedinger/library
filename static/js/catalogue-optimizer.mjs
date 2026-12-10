@@ -208,8 +208,7 @@ function listeningOrders(ranked, order, seamless) {
   return [ranked, shortestFirst, longestFirst];
 }
 
-export function optimizeSubscriptions(picks, options) {
-  const seamless = options.strategy === "seamless";
+function buildPlan(picks, options, seamless) {
   const ranked = picks.map((book, index) => ({
     book, priority: picks.length - index, editions: eligibleEditions(book, options.overrides, options.plans.audible?.tier === "standard"),
     previous: book.series?.sequence == null ? [] : picks.filter(other =>
@@ -277,4 +276,13 @@ export function optimizeSubscriptions(picks, options) {
     waitingMinutes: listeningCoverage(best.months).waiting,
     remaining: picks.filter(book => !best.scheduled.has(book.id)),
   };
+}
+
+export function optimizeSubscriptions(picks, options) {
+  const seamless = buildPlan(picks, options, true);
+  if (options.strategy === "seamless" || seamless.cost === 0) return seamless;
+
+  const economical = buildPlan(picks, options, false);
+  return seamless.cost != null && economical.cost != null && seamless.cost <= economical.cost
+    ? seamless : economical;
 }

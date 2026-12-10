@@ -121,7 +121,7 @@
   "Keep costs down": "Kosten sparen",
   "Seamless listening": "Weniger Hörpausen",
   "Fill more of your listening time, even if it takes extra subscriptions.": "Nutze mehr deiner Hörzeit. Dafür kann ein zusätzliches Abo nötig sein.",
-  "Follow your book priorities and favor the cheaper plan when coverage is equal.": "Berücksichtigt deine Buchprioritäten und bevorzugt bei gleicher Abdeckung den günstigeren Plan.",
+  "Use the smoother plan when it costs no more.": "Wählt den Plan mit weniger Hörpausen, wenn er nicht mehr kostet.",
   "Subscription settings": "Abo-Einstellungen",
   "Plan": "Tarif",
   "Custom": "Individuell",
@@ -186,6 +186,6 @@
   "Unscheduled books": "Noch nicht eingeplante Bücher",
   "No suitable slot in this plan": "In diesem Plan kein passender Platz",
   "Runtime needed": "Spieldauer fehlt",
-  "The plan uses whole books and allows one paid subscription per month in addition to those already paid.": "Der Plan rechnet mit ganzen Büchern. Zu den bereits bezahlten Abos kann pro Monat ein weiteres kostenpflichtiges Abo dazukommen.",
+  "The plan schedules whole books.": "Der Plan rechnet mit ganzen Büchern.",
   "The plan schedules whole books. Seamless listening can add more than one paid subscription in a month.": "Der Plan rechnet mit ganzen Büchern. Für weniger Hörpausen kann er mehrere kostenpflichtige Abos im selben Monat einplanen."
 }

@@ -60,9 +60,11 @@ test("uses both monthly Audible credits on ranked volumes and keeps Plus eligibl
     book("plus", "audible"), book("storytel pick", "storytel"),
   ];
   const plan = optimizeSubscriptions(picks, { ...settings, partnerPicks: 2, partnerPlus: 0, startingCredits: 99 });
-  assert.deepEqual(providersByMonth(plan), [["audible"], ["audible"], ["storytel"]]);
-  assert.deepEqual(titlesByMonth(plan), [["volume-1", "volume-2", "plus"], ["volume-3"], ["storytel pick"]]);
+  assert.deepEqual(providersByMonth(plan), [["audible", "storytel"], ["audible"], []]);
+  assert.deepEqual(titlesByMonth(plan), [["volume-1", "volume-2", "plus", "storytel pick"], ["volume-3"], []]);
   assert.deepEqual(plan.months.map(month => month.creditsUsed), [2, 1, 0]);
+  assert.equal(plan.cost, 41);
+  assert.deepEqual(plan, optimizeSubscriptions(picks, { ...settings, strategy: "seamless" }));
 });
 
 test("chooses a mix by ranking, month capacity, and prepaid plans while keeping series order", () => {
@@ -109,7 +111,7 @@ test("uses overlapping prepaid providers for distinct books within the shared li
   const plan = optimizeSubscriptions(picks, {
     ...settings, hoursPerWeek: 3, paidThrough: { bookbeat: "2027-01", storytel: "2027-02" },
   });
-  assert.deepEqual(providersByMonth(plan), [["storytel", "bookbeat"], ["storytel"], []]);
+  assert.deepEqual(providersByMonth(plan).map(providers => providers.sort()), [["bookbeat", "storytel"], ["storytel"], []]);
   assert.deepEqual(titlesByMonth(plan), [["first", "second"], ["third"], []]);
   assert.equal(plan.cost, 0);
   assert.deepEqual(plan.renewals, [
@@ -165,6 +167,16 @@ test("can renew Storytel to shorten the waits between prepaid Audible months", (
   assert.ok(seamless.months[1].subscriptions.some(subscription => subscription.provider === "storytel" && !subscription.prepaid));
   assert.ok(seamless.months.every(month => month.creditsUsed <= 2 && month.minutes <= month.budgetMinutes));
   assert.deepEqual(seamless.remaining, []);
+
+  const bothPrepaid = { ...options, paidThrough: { audible: "2027-03", storytel: "2027-03" } };
+  const freeSeamless = optimizeSubscriptions(picks, { ...bothPrepaid, strategy: "seamless" });
+  assert.equal(freeSeamless.cost, 0);
+  assert.equal(freeSeamless.waitingMinutes, 87);
+  assert.deepEqual(optimizeSubscriptions(picks, { ...bothPrepaid, strategy: "cost" }), freeSeamless);
+
+  const unknownPrice = { ...options, plans: { ...settings.plans, storytel: { price: null } } };
+  assert.equal(optimizeSubscriptions(picks, { ...unknownPrice, strategy: "seamless" }).cost, null);
+  assert.equal(optimizeSubscriptions(picks, { ...unknownPrice, strategy: "cost" }).cost, 0);
 });
 
 test("seamless can combine new subscriptions without treating time after the last book as waiting", () => {
