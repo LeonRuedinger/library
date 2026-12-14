@@ -196,19 +196,14 @@ function setupOnlineCoverSearch(entry) {
   });
   button.addEventListener("click", async () => {
     const { title, author, language } = entryLookupMetadata(entry);
-    const { worker, tokenKey } = window.catalogueConfig;
     const controller = new AbortController();
     const { signal } = controller;
     coverSearches.set(entry, controller);
     button.disabled = true;
     feedback.textContent = catalogueText("Searching for a cover…");
     try {
-      const query = new URLSearchParams({ title, author, lang: language });
-      const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
-      const response = await fetch(`${worker}/cover-search?${query}`, { headers, signal });
-      if (response.status === 401) return window.catalogueSessionExpired();
-      const result = await response.json();
-      if (!response.ok) throw new Error(catalogueText(result.error || "Cover search failed."));
+      const result = await searchOnlineCover({ title, author, language }, signal);
+      if (!result) return;
       await attachCover(result, coverInput, signal);
       if (!signal.aborted) feedback.textContent = catalogueText("Cover found on {source}.", { source: result.source });
     } catch (error) {

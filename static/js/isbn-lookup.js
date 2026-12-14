@@ -155,6 +155,21 @@ function renderBookPreview(book) {
   details.appendChild(button);
 
   book.availabilityCheck = checkAudiobookAvailability(book, availabilityResults, extraDetails);
+  if (!book.cover && window.catalogueConfig) {
+    book.coverLookup = book.availabilityCheck.then(async data => {
+      if (currentBookMetadata !== book) return null;
+      const cover = ["bookbeat", "audible", "storytel"].map(provider => data?.[provider])
+        .find(result => result?.status === "found" && result.cover)?.cover;
+      return cover ? { cover } : searchOnlineCover(book);
+    }).catch(() => null);
+    book.coverLookup.then(result => {
+      if (!result?.cover || currentBookMetadata !== book || !card.isConnected) return;
+      const image = createElement("img", "barcode-book-cover");
+      image.src = result.cover.replace(/^http:\/\//i, "https://");
+      image.alt = "Cover of " + book.title;
+      card.prepend(image);
+    });
+  }
   card.appendChild(details);
   barcodePreview.appendChild(card);
   barcodePreview.hidden = false;
@@ -405,8 +420,22 @@ function renderManualBookLookup(isbn, language, cover) {
   barcodePreview.hidden = false;
 }
 
+async function searchOnlineCover({ title, author, language }, signal) {
+  const { worker, tokenKey } = window.catalogueConfig;
+  const query = new URLSearchParams({ title, author, lang: language });
+  const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
+  const response = await fetch(`${worker}/cover-search?${query}`, { headers, signal });
+  if (response.status === 401) {
+    window.catalogueSessionExpired();
+    return null;
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(catalogueText(result.error || "Cover search failed."));
+  return result;
+}
+
 // Downloads the cover through the proxy and puts it into the entry's file input.
-async function attachCover(book, coverInput, signal) {
+async function attachCover(book, coverInput, signal, canAttach = () => true) {
   const catalogue = window.catalogueConfig;
   const proxy = catalogue ? catalogue.worker + "/cover" : COVER_PROXY_URL;
   const coverUrl = proxy + "?url=" + encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
@@ -428,15 +457,18 @@ async function attachCover(book, coverInput, signal) {
   }[blob.type] || "jpg";
 
   signal?.throwIfAborted();
+  if (!canAttach()) return false;
   const file = new File([blob], `cover-${book.isbn || "online"}.${extension}`, { type: blob.type });
   const transfer = new DataTransfer();
   transfer.items.add(file);
   coverInput.files = transfer.files;
   coverInput.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
 }
 
-async function addBookMetadata() {
+async function addBookMetadata(event) {
   if (!currentBookMetadata) return;
+  event.currentTarget.disabled = true;
 
   const lastEntry = () => [...entries.querySelectorAll(".book-entry")].pop();
   let target = lastEntry();
@@ -480,16 +512,22 @@ async function addBookMetadata() {
   const coverInput = target.querySelector('input[name="cover"]');
   let coverAdded = false;
 
-  if (book.cover && coverInput) {
+  if ((book.cover || book.coverLookup) && coverInput) {
     try {
       barcodeMessage.textContent = catalogueText("Adding book and downloading cover...");
-      await attachCover(book, coverInput);
-      coverAdded = true;
+      const result = book.cover ? book : await book.coverLookup;
+      if (result?.cover) {
+        coverAdded = await attachCover({ ...result, isbn: book.isbn }, coverInput, undefined, () =>
+          currentBookMetadata === book && target.isConnected && !coverInput.files.length &&
+          target.querySelector('[name="title"]').value === book.title &&
+          target.querySelector('[name="author"]').value === book.author);
+      }
     } catch (error) {
       console.warn("Could not automatically download book cover:", error);
     }
   }
 
+  if (currentBookMetadata !== book) return;
   barcodeMessage.textContent = coverAdded
     ? catalogueText("Book and cover added to the form. You can edit the details.")
     : coverInput ? catalogueText("Book added to the form. Please upload the cover manually if needed.")
