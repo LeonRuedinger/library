@@ -1884,11 +1884,58 @@
     font-size: .84rem;
 }
 
+#barcode-preview .catalogue-isbn-result {
+    gap: clamp(10px, 2.5vw, 22px);
+}
+
+#barcode-preview .catalogue-isbn-result .barcode-book-cover {
+    flex: 0 0 auto;
+    width: clamp(68px, 22%, 150px);
+    max-width: 100%;
+    max-height: 225px;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+.catalogue-isbn-result .barcode-book-title,
+.isbn-preview-title {
+    font: 700 clamp(1.25rem, 3vw, 1.8rem)/1.15 Georgia, serif;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.isbn-preview-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: .85rem;
+    line-height: 1.4;
+}
+
+.catalogue-isbn-result .audiobook-results {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+#barcode-preview .catalogue-isbn-result .audiobook-service img {
+    width: min(82px, 100%);
+}
+
+@media (max-width: 370px) {
+    .catalogue-isbn-result .barcode-book-add {
+        align-self: stretch;
+        white-space: normal;
+    }
+}
+
 .series-start-sheet {
     position: fixed;
     inset: auto 0 0;
     box-sizing: border-box;
-    width: min(100%, 560px);
+    width: min(100%, 420px);
     max-width: none;
     max-height: 92vh;
     max-height: 92dvh;
@@ -1918,23 +1965,19 @@
 
 .series-start-card {
     display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-    margin-block: 14px;
-    padding: 10px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--bg);
+    justify-items: center;
+    gap: 10px;
+    margin-block: 12px;
 }
 
 .series-start-cover {
     position: relative;
     display: grid;
     place-items: center;
+    width: min(180px, 46vw, 30vh);
     aspect-ratio: 2 / 3;
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--chip);
     color: var(--chip-text);
     font-size: 1.4rem;
@@ -1945,21 +1988,30 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
 }
 
 .series-start-info {
     display: grid;
-    gap: 3px;
+    width: 100%;
+    gap: 4px;
+    text-align: center;
     overflow-wrap: anywhere;
 }
 
 .series-start-info .barcode-book-series {
-    justify-self: start;
+    justify-self: center;
+}
+
+.series-start-info .isbn-preview-description {
+    margin-top: 5px;
+    -webkit-line-clamp: 2;
 }
 
 .series-start-info .audiobook-results {
     margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
 }
 
 .series-start-info .audiobook-service img {
@@ -1970,8 +2022,11 @@
 
 .series-start-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
     gap: 8px;
+    position: sticky;
+    bottom: -1px;
+    padding-top: 6px;
+    background: var(--surface);
 }
 
 .series-start-actions button {
@@ -1987,7 +2042,7 @@
     cursor: pointer;
 }
 
-.series-start-actions .series-start-view {
+.series-start-actions .series-start-add {
     background: var(--btn);
     color: var(--btn-text);
 }
@@ -1997,21 +2052,12 @@
     outline-offset: 2px;
 }
 
-@media (max-width: 600px) {
-    .series-start-actions {
-        grid-template-columns: 1fr;
-    }
-}
-
 @media (max-width: 360px) {
     .series-start-sheet {
         padding: 12px 12px max(12px, env(safe-area-inset-bottom));
     }
 
-    .series-start-card {
-        grid-template-columns: 48px minmax(0, 1fr);
-        gap: 8px;
-        margin-block: 10px;
-        padding: 8px;
+    .series-start-cover {
+        width: min(140px, 46vw, 26vh);
     }
 }
