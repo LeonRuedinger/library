@@ -168,7 +168,7 @@ function renderBookPreview(book, { suggestFirstVolume = false, scannedBook } = {
 
   book.availabilityCheck = checkAudiobookAvailability(book, availabilityResults, extraDetails, book.cachedAvailability);
   if (suggestFirstVolume && window.catalogueConfig) {
-    book.firstVolumeCheck = suggestSeriesStart(book, button);
+    book.missingVolumeCheck = suggestMissingVolume(book, button);
   }
   if (!book.cover && window.catalogueConfig) {
     book.coverLookup = book.availabilityCheck.then(async data => {
@@ -190,7 +190,7 @@ function renderBookPreview(book, { suggestFirstVolume = false, scannedBook } = {
   barcodePreview.hidden = false;
 }
 
-async function suggestSeriesStart(book, addButton) {
+async function suggestMissingVolume(book, addButton) {
   const { worker, tokenKey } = window.catalogueConfig;
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -202,7 +202,7 @@ async function suggestSeriesStart(book, addButton) {
   try {
     await book.availabilityCheck;
     if (!book.availabilityReceipt || !stillScanningBook()) return;
-    const response = await fetch(worker + "/availability/first-volume", {
+    const response = await fetch(worker + "/availability/missing-volume", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -213,31 +213,32 @@ async function suggestSeriesStart(book, addButton) {
     });
     if (response.status === 401) window.catalogueSessionExpired();
     if (!response.ok || !stillScanningBook()) return;
-    const { first } = await response.json();
-    if (first && stillScanningBook()) {
-      showSeriesStart(book, first, addButton);
+    const { missing } = await response.json();
+    if (missing && stillScanningBook()) {
+      showMissingVolume(book, missing, addButton);
       return true;
     }
   } catch (error) {
-    if (!controller.signal.aborted) console.warn("Could not check for the first volume:", error);
+    if (!controller.signal.aborted) console.warn("Could not check for an earlier missing volume:", error);
   } finally {
     bookDialog.removeEventListener("close", cancel);
   }
 }
 
-function showSeriesStart(scannedBook, first, addButton) {
+function showMissingVolume(scannedBook, missing, addButton) {
   const dialog = createElement("dialog", "series-start-sheet");
   dialog.setAttribute("aria-labelledby", "series-start-title");
   dialog.setAttribute("aria-describedby", "series-start-description");
-  const heading = createElement("h2", "", catalogueText("Start with volume 1?"));
+  const volume = new Intl.NumberFormat(document.documentElement.lang).format(missing.sequence);
+  const heading = createElement("h2", "", catalogueText("Read volume {volume} first?", { volume }));
   heading.id = "series-start-title";
-  const description = createElement("p", "", catalogueText("Volume 1 of this series is missing from your library."));
+  const description = createElement("p", "", catalogueText("Volume {volume} of this series is missing from your library.", { volume }));
   description.id = "series-start-description";
 
   const book = {
-    title: first.title, author: first.author, publisher: "", language: first.lang,
-    cover: /^https:\/\//i.test(first.coverRef) ? first.coverRef : first.cover,
-    cachedAvailability: first.availability,
+    title: missing.title, author: missing.author, publisher: "", language: missing.lang,
+    cover: /^https:\/\//i.test(missing.coverRef) ? missing.coverRef : missing.cover,
+    cachedAvailability: missing.availability,
   };
   const card = createElement("div", "series-start-card");
   const cover = createElement("div", "series-start-cover", Array.from(book.title)[0] || "");
@@ -252,10 +253,10 @@ function showSeriesStart(scannedBook, first, addButton) {
     return image;
   };
   if (book.cover) showCover(book.cover);
-  if (window.catalogueConfig.covers.includes(first.id)) showCover(`${first.id}/cover.jpg`);
-  if (first.coverRef === "d1:jpeg" && first.id) {
+  if (window.catalogueConfig.covers.includes(missing.id)) showCover(`${missing.id}/cover.jpg`);
+  if (missing.coverRef === "d1:jpeg" && missing.id) {
     const { worker, tokenKey } = window.catalogueConfig;
-    fetch(`${worker}/catalogue/${encodeURIComponent(first.id)}/cover`, {
+    fetch(`${worker}/catalogue/${encodeURIComponent(missing.id)}/cover`, {
       headers: { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` },
     }).then(response => response.ok ? response.blob() : null).then(blob => {
       if (!blob || !dialog.open) return;
@@ -270,13 +271,13 @@ function showSeriesStart(scannedBook, first, addButton) {
 
   const info = createElement("div", "series-start-info");
   const results = createElement("div");
-  info.append(createElement("span", "barcode-book-series", catalogueText("Volume 1")),
+  info.append(createElement("span", "barcode-book-series", catalogueText("Volume {volume}", { volume })),
     createElement("strong", "", book.title), createElement("p", "", book.author), results);
   checkAudiobookAvailability(book, results, null, book.cachedAvailability);
   card.append(cover, info);
 
   const actions = createElement("div", "series-start-actions");
-  const view = createElement("button", "series-start-view", catalogueText("View volume 1"));
+  const view = createElement("button", "series-start-view", catalogueText("View volume {volume}", { volume }));
   const keep = createElement("button", "", catalogueText("Continue with scanned book"));
   view.type = keep.type = "button";
   keep.autofocus = true;
@@ -594,8 +595,8 @@ async function addBookMetadata(event) {
   const book = currentBookMetadata;
   const button = event.currentTarget;
   if (!book) return;
-  if (book.firstVolumeCheck) {
-    if (await book.firstVolumeCheck && document.querySelector(".series-start-sheet[open]")) return;
+  if (book.missingVolumeCheck) {
+    if (await book.missingVolumeCheck && document.querySelector(".series-start-sheet[open]")) return;
     if (currentBookMetadata !== book || button.disabled || !button.isConnected || !bookDialog.open) return;
   }
   button.disabled = true;

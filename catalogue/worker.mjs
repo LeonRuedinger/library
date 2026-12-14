@@ -746,8 +746,8 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = [], pr
   return { title: series.title, preferredProvider, parts: roster, discoveries, seeds };
 }
 
-// A scan can discover a first volume before either book has been saved.
-async function firstVolumePreview(db, preview) {
+// Discover earlier volumes without adding them to the catalogue.
+async function missingVolumePreview(db, preview) {
   const book = { ...preview.metadata, id: null };
   const rows = Object.entries(preview.results).map(([provider, result]) => ({
     provider,
@@ -758,24 +758,39 @@ async function firstVolumePreview(db, preview) {
   const roster = await loadSeriesRoster(db, book, rows.map(detailAvailability),
     () => catalogueSeries(db, book, false, [], rows), { save: false });
   const current = roster?.parts.find(part => part.current);
-  const firstVolumes = roster?.parts.filter(part => part.sequence === 1) ?? [];
-  if (!(current?.sequence > 1) || firstVolumes.length !== 1) return null;
-  const [first] = firstVolumes;
-  const saved = await db.prepare(
-    `SELECT b.id, b.title, b.author, b.cover_ref, b.series_only FROM books b
-     WHERE b.id = ? OR b.normalized_key = ? OR EXISTS (
-       SELECT 1 FROM book_availability a JOIN json_each(?) edition
-         ON a.provider = edition.value ->> '$.provider' AND a.url = edition.value ->> '$.url'
-       WHERE a.book_id = b.id
-     )
-     ORDER BY b.series_only, (b.id = ?) DESC LIMIT 1`
-  ).bind(first.id ?? null, bookKey(first.title, first.author), JSON.stringify(first.availability),
-    first.id ?? null).first();
-  if (saved && !saved.series_only) return null;
+  if (!(current?.sequence > 0)) return null;
+  const earlier = roster.parts.filter(part =>
+    Number.isFinite(part.sequence) && part.sequence >= 0 && part.sequence < current.sequence)
+    .sort((a, b) => a.sequence - b.sequence);
+  if (!earlier.length) return null;
 
-  const editions = roster.discoveries.get(first) ?? {};
+  const candidates = earlier.map(part => ({
+    id: part.id ?? null,
+    key: bookKey(part.title, part.author),
+    availability: part.availability,
+  }));
+  const saved = await db.prepare(
+    `WITH candidates AS (SELECT key AS position, value AS part FROM json_each(?))
+     SELECT c.position, b.id, b.title, b.author, b.cover_ref
+     FROM candidates c
+     LEFT JOIN books b ON b.id = (
+       SELECT match.id FROM books match
+       WHERE match.id = c.part ->> '$.id' OR match.normalized_key = c.part ->> '$.key' OR EXISTS (
+         SELECT 1 FROM book_availability a JOIN json_each(c.part, '$.availability') edition
+           ON a.provider = edition.value ->> '$.provider' AND a.url = edition.value ->> '$.url'
+         WHERE a.book_id = match.id
+       )
+       ORDER BY match.series_only, match.id LIMIT 1
+     )
+     WHERE b.id IS NULL OR b.series_only = 1
+     ORDER BY c.position LIMIT 1`
+  ).bind(JSON.stringify(candidates)).first();
+  if (!saved) return null;
+  const part = earlier[saved.position];
+
+  const editions = roster.discoveries.get(part) ?? {};
   const knownAvailability = Object.fromEntries(SERIES_PROVIDER_ORDER.flatMap(provider => {
-    const entry = first.availability.find(item => item.provider === provider);
+    const entry = part.availability.find(item => item.provider === provider);
     const edition = editions[provider];
     if (entry?.url) return [[provider, {
       ...(edition?.url === entry.url ? edition : {}),
@@ -783,15 +798,15 @@ async function firstVolumePreview(db, preview) {
     }]];
     return entry?.status === "unavailable" ? [[provider, { status: "not_found" }]] : [];
   }));
-  const title = saved?.title ?? first.title;
-  const author = saved?.author ?? first.author;
-  const lang = first.lang.toLowerCase();
+  const title = saved.title ?? part.title;
+  const author = saved.author ?? part.author;
+  const lang = part.lang.toLowerCase();
   const availability = await lookupAvailability(title, author, lang, knownAvailability);
   return {
-    id: saved?.id ?? first.id ?? null,
-    title, author, lang,
-    coverRef: saved?.cover_ref ?? first.cover_ref ?? null,
-    cover: [...first.cover_urls, ...SERIES_PROVIDER_ORDER.map(provider => availability[provider]?.cover)]
+    id: saved.id ?? part.id ?? null,
+    title, author, lang, sequence: part.sequence,
+    coverRef: saved.cover_ref ?? part.cover_ref ?? null,
+    cover: [...part.cover_urls, ...SERIES_PROVIDER_ORDER.map(provider => availability[provider]?.cover)]
       .map(cover => providerCoverUrl(cover)).find(Boolean) ?? "",
     availability,
   };
@@ -1059,15 +1074,15 @@ export default {
     const coverProxy = url.pathname === "/cover";
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
-    const firstVolume = url.pathname === "/availability/first-volume";
-    if (url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !firstVolume && !storedCover && !coverProxy && !coverSearch) {
+    const missingVolume = url.pathname === "/availability/missing-volume";
+    if (url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
-      : refresh || canonicalTitle || about || standalone || firstVolume ? ["POST"]
+      : refresh || canonicalTitle || about || standalone || missingVolume ? ["POST"]
       : series ? ["GET", "POST"]
       : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
@@ -1108,19 +1123,19 @@ export default {
     }
 
     try {
-      if (firstVolume) {
+      if (missingVolume) {
         const body = await request.json().catch(() => null);
         const preview = await readSignedPayload(body?.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
         if (!preview) return json({ error: "Invalid request." }, 400);
-        const first = await firstVolumePreview(env.CATALOGUE_DB, preview);
-        if (first) {
-          first.availability.receipt = await signPayload({
+        const missing = await missingVolumePreview(env.CATALOGUE_DB, preview);
+        if (missing) {
+          missing.availability.receipt = await signPayload({
             purpose: "availability-preview", exp: Math.floor(Date.now() / 1000) + 600,
-            metadata: { title: first.title, author: first.author, lang: first.lang },
-            checkedAt: new Date().toISOString(), results: { ...first.availability },
+            metadata: { title: missing.title, author: missing.author, lang: missing.lang },
+            checkedAt: new Date().toISOString(), results: { ...missing.availability },
           }, env.ADMIN_TOKEN_SECRET);
         }
-        return json({ first });
+        return json({ missing });
       }
 
       if (storedCover) {

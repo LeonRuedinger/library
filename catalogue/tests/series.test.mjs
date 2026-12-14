@@ -126,25 +126,30 @@ test("shares a partial provider roster and persists recovered editions across vo
   const { request, json } = catalogueClient(sqlite);
 
   const scanned = await json("/availability", "POST", { title: bookTitle(1), author, language: "de" });
-  const firstVolumePath = "/availability/first-volume";
+  const missingVolumePath = "/availability/missing-volume";
   const scan = { receipt: scanned.receipt };
-  assert.equal((await request(firstVolumePath, "POST", scan, false)).status, 401);
-  assert.equal((await request(firstVolumePath, "POST", { receipt: "invalid" })).status, 400);
+  assert.equal((await request(missingVolumePath, "POST", scan, false)).status, 401);
+  assert.equal((await request(missingVolumePath, "POST", { receipt: "invalid" })).status, 400);
 
   for (const [archived, reading] of [[0, 0], [1, 0], [0, 1]]) {
     sqlite.prepare("UPDATE books SET archived = ?, reading = ? WHERE id = 'volume-one'").run(archived, reading);
-    assert.deepEqual(await json(firstVolumePath, "POST", scan), { first: null });
+    assert.deepEqual(await json(missingVolumePath, "POST", scan), { missing: null });
   }
   sqlite.prepare("UPDATE books SET archived = 0, reading = 0, series_only = 1 WHERE id = 'volume-one'").run();
-  const { first } = await json(firstVolumePath, "POST", scan);
-  assert.equal(first.title, bookTitle(0));
-  assert.equal(first.availability.bookbeat.status, "found");
-  assert.ok(first.availability.receipt);
+  const { missing } = await json(missingVolumePath, "POST", scan);
+  assert.equal(missing.title, bookTitle(0));
+  assert.equal(missing.availability.bookbeat.status, "found");
+  assert.ok(missing.availability.receipt);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM books").get().count, 1);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM catalogue_series_rosters").get().count, 0);
   const beginning = await json("/availability", "POST", { title: bookTitle(0), author, language: "de" });
-  assert.deepEqual(await json(firstVolumePath, "POST", { receipt: beginning.receipt }), { first: null });
+  assert.deepEqual(await json(missingVolumePath, "POST", { receipt: beginning.receipt }), { missing: null });
   sqlite.prepare("UPDATE books SET series_only = 0 WHERE id = 'volume-one'").run();
+
+  const thirdVolume = await json("/availability", "POST", { title: bookTitle(2), author, language: "de" });
+  const thirdPreview = await json(missingVolumePath, "POST", { receipt: thirdVolume.receipt });
+  assert.equal(thirdPreview.missing.sequence, 2);
+  assert.equal(thirdPreview.missing.title, bookTitle(1));
 
   assert.equal((await request("/catalogue/volume-one/series", "GET", undefined, false)).status, 401);
   const { series } = await json("/catalogue/volume-one/series?refresh=1", "POST");
@@ -233,6 +238,50 @@ test("shares a partial provider roster and persists recovered editions across vo
   assert.deepEqual(sqlite.prepare("SELECT id FROM catalogue_series_rosters").all().map(row => row.id), ["other-roster"]);
   assert.deepEqual((await json("/catalogue")).books.map(book => book.id), ["other-anchor"]);
 
+});
+
+test("suggests volume seven when scanning volume nine with six volumes on the shelves", async t => {
+  const sqlite = new DatabaseSync(":memory:");
+  t.after(() => sqlite.close());
+  sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const author = "Test Author";
+  const parts = Array.from({ length: 9 }, (_, i) => {
+    const sequence = i + 1;
+    const title = `Test Book ${sequence}`;
+    const availability = ["bookbeat", "audible", "storytel"].map(provider => ({
+      provider, url: `https://www.${provider}.${provider === "audible" ? "de" : "com"}/volume-${sequence}`,
+      status: "included",
+    }));
+    return { title, author, lang: "en", sequence, availability, cover_urls: [], editions: {},
+      keys: [`title:${bookKey(title, author)}`] };
+  });
+  const insert = sqlite.prepare(`INSERT INTO books
+    (id, normalized_key, title, author, publisher, lang, archived, reading, series_only, sort_order, lookup_state)
+    VALUES (?, ?, ?, ?, '', 'en', ?, ?, ?, 1, 'checked')`);
+  for (const part of parts.slice(0, 7)) {
+    const n = part.sequence;
+    insert.run(`volume-${n}`, bookKey(part.title, author), part.title, author, n < 7 && n % 3 === 1 ? 1 : 0,
+      n % 3 === 2 ? 1 : 0, n === 7 ? 1 : 0);
+  }
+  sqlite.prepare(`INSERT INTO catalogue_series_rosters (id, lang, member_keys, roster_json)
+    VALUES ('test-series', 'en', ?, ?)`).run(JSON.stringify(parts.flatMap(part => part.keys)),
+    JSON.stringify({ title: "Test Series", preferredProvider: "bookbeat", parts }));
+
+  const { json } = catalogueClient(sqlite);
+  const payload = Buffer.from(JSON.stringify({
+    purpose: "availability-preview", exp: Math.floor(Date.now() / 1000) + 60,
+    metadata: { title: parts[8].title, author, lang: "en" }, results: {},
+  })).toString("base64url");
+  const receipt = payload + "." + createHmac("sha256", "local-test-secret").update(payload).digest("base64url");
+  const { missing } = await json("/availability/missing-volume", "POST", { receipt });
+  assert.equal(missing.sequence, 7);
+  assert.equal(missing.id, "volume-7");
+
+  sqlite.prepare("UPDATE books SET series_only = 0 WHERE id = 'volume-7'").run();
+  const next = await json("/availability/missing-volume", "POST", { receipt });
+  assert.equal(next.missing.sequence, 8);
+  insert.run("volume-8", bookKey(parts[7].title, author), parts[7].title, author, 0, 0, 0);
+  assert.deepEqual(await json("/availability/missing-volume", "POST", { receipt }), { missing: null });
 });
 
 test("repairs saved overlapping rosters and resolves the Hobbit to its shelved ID and cover", async t => {
