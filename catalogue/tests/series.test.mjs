@@ -284,6 +284,50 @@ test("suggests volume seven when scanning volume nine with six volumes on the sh
   assert.deepEqual(await json("/availability/missing-volume", "POST", { receipt }), { missing: null });
 });
 
+test("finds Kate Linville volume two from the shelved first volume when the scan has no series metadata", async t => {
+  const author = "Charlotte Link";
+  const books = ["Die Betrogene", "Die Suche", "Ohne Schuld"].map((title, i) => ({
+    id: 700 + i, title, author, language: "de", audiobookisbn: String(i + 1),
+    audiobooksinglesale: null, shareurl: `https://www.bookbeat.com/de/book/${700 + i}`,
+    series: { name: "Kate Linville", id: 73, partnumber: i + 1 },
+  }));
+  const printTitle = "Ohne Schuld: Kriminalroman";
+  t.mock.method(globalThis, "fetch", async input => {
+    const url = new URL(input);
+    switch (url.hostname) {
+      case "search-api.bookbeat.com": {
+        const query = url.searchParams.get("query") ?? "";
+        const results = [...url.searchParams.values()].includes("Kate Linville") ? books
+          : query.toLowerCase().includes("ohne schuld") ? [{ ...books[2], series: undefined }] : [];
+        return Response.json({ _embedded: { books: results } });
+      }
+      case "edge.bookbeat.com": return Response.json({});
+      case "api.storytel.net": return Response.json({ items: [] });
+      case "api.audible.de": return Response.json({ products: [] });
+      default: throw new Error(`Unexpected request to ${url.hostname}`);
+    }
+  });
+  const sqlite = new DatabaseSync(":memory:");
+  t.after(() => sqlite.close());
+  sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  sqlite.prepare(`INSERT INTO books (id, normalized_key, title, author, publisher, lang, sort_order, lookup_state)
+    VALUES ('die-betrogene', ?, ?, ?, '', 'de', 1, 'checked')`).run(bookKey(books[0].title, author), books[0].title, author);
+  sqlite.prepare(`INSERT INTO book_availability (book_id, provider, url, status, lookup_state_json)
+    VALUES ('die-betrogene', 'bookbeat', ?, 'included', ?)`).run(books[0].shareurl, JSON.stringify({
+      status: "found", url: books[0].shareurl, title: books[0].title,
+      series: { title: "Kate Linville", id: "73", sequence: 1 },
+    }));
+
+  const { json } = catalogueClient(sqlite);
+  const scanned = await json("/availability", "POST", { title: printTitle, author, language: "de" });
+  assert.equal(scanned.bookbeat.series ?? null, null);
+  const response = await json("/availability/missing-volume", "POST", { receipt: scanned.receipt });
+  assert.equal(response.missing?.sequence, 2);
+  assert.equal(response.missing.title, "Die Suche");
+  assert.equal(response.missing.availability.bookbeat.url, books[1].shareurl);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM books").get().count, 1);
+});
+
 test("repairs saved overlapping rosters and resolves the Hobbit to its shelved ID and cover", async t => {
   const author = "J.R.R. Tolkien";
   const shelfAuthor = "J. R. R. Tolkien";

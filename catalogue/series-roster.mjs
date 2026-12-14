@@ -13,7 +13,8 @@ function providerKey(entry) {
 }
 
 export function seriesWorkKey(title, author, lang) {
-  const name = audiobookTitle(title, author, lang.toLowerCase());
+  const name = audiobookTitle(title, author, lang.toLowerCase())
+    .replace(/\s*[:–—]\s*(?:(?:ein\s+)?(?:kriminalroman|roman|thriller)|(?:a\s+)?(?:novel|thriller))\s*$/iu, "");
   // Some providers put the series title and a printed volume label before the work title.
   const subtitle = name.match(/[.:–—]\s*(?:(?:erster|zweiter|dritter|vierter|fünfter|sechster)\s+(?:teil|band|buch)|(?:teil|band|buch)\s+\d+)\s*[:.\-–—]\s*(.+)$/iu)?.[1];
   return bookKey(subtitle ?? name, author.replace(/[.\s]/gu, ""));

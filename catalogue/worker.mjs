@@ -537,6 +537,28 @@ async function continueSeriesDiscovery(book, known) {
   return { ...known, discoveries };
 }
 
+async function ownedSeriesBooks(db, book, seeds) {
+  const { results } = await db.prepare(
+    `SELECT DISTINCT b.id, b.title, b.author, b.lang, b.cover_ref
+     FROM books b JOIN book_availability a ON a.book_id = b.id
+     WHERE b.id IS NOT ? AND b.series_only = 0
+       AND replace(replace(b.author, '.', ''), ' ', '') = replace(replace(?, '.', ''), ' ', '') COLLATE NOCASE
+       AND b.lang = ? COLLATE NOCASE AND a.url IS NOT NULL
+       AND CASE WHEN json_valid(a.lookup_state_json)
+                THEN json_extract(a.lookup_state_json, '$.series.title') END IS NOT NULL
+     ORDER BY EXISTS (
+       SELECT 1 FROM book_availability other JOIN json_each(?) seed ON seed.key = other.provider
+       WHERE other.book_id = b.id AND other.url IS NOT NULL
+         AND CASE WHEN json_valid(other.lookup_state_json) THEN
+           CAST(COALESCE(json_extract(other.lookup_state_json, '$.series.id'),
+                         json_extract(other.lookup_state_json, '$.series.asin')) AS TEXT)
+           = CAST(COALESCE(json_extract(seed.value, '$.id'), json_extract(seed.value, '$.asin')) AS TEXT)
+         ELSE 0 END
+     ) DESC, b.sort_order LIMIT 2`
+  ).bind(book.id ?? null, book.author, book.lang, JSON.stringify(seeds)).all();
+  return results;
+}
+
 async function catalogueSeries(db, book, findSibling = true, knownParts = [], previewRows) {
   const saved = previewRows ?? (await db.prepare(
     "SELECT provider, url, status, lookup_state_json FROM book_availability WHERE book_id = ?"
@@ -654,24 +676,7 @@ async function catalogueSeries(db, book, findSibling = true, knownParts = [], pr
     }
   }
   if (findSibling) {
-    const { results: siblings } = await db.prepare(
-      `SELECT DISTINCT b.id, b.title, b.author, b.lang, b.cover_ref
-       FROM books b JOIN book_availability a ON a.book_id = b.id
-       WHERE b.id != ? AND b.series_only = 0
-         AND replace(replace(b.author, '.', ''), ' ', '') = replace(replace(?, '.', ''), ' ', '') COLLATE NOCASE
-         AND b.lang = ? COLLATE NOCASE AND a.url IS NOT NULL
-         AND CASE WHEN json_valid(a.lookup_state_json)
-                  THEN json_extract(a.lookup_state_json, '$.series.title') END IS NOT NULL
-       ORDER BY EXISTS (
-         SELECT 1 FROM book_availability other JOIN json_each(?) seed ON seed.key = other.provider
-         WHERE other.book_id = b.id AND other.url IS NOT NULL
-           AND CASE WHEN json_valid(other.lookup_state_json) THEN
-             CAST(COALESCE(json_extract(other.lookup_state_json, '$.series.id'),
-                           json_extract(other.lookup_state_json, '$.series.asin')) AS TEXT)
-             = CAST(COALESCE(json_extract(seed.value, '$.id'), json_extract(seed.value, '$.asin')) AS TEXT)
-           ELSE 0 END
-       ) DESC, b.sort_order LIMIT 2`
-    ).bind(book.id, book.author, book.lang, JSON.stringify(seeds)).all();
+    const siblings = await ownedSeriesBooks(db, book, seeds);
     const relatedRosters = await Promise.allSettled(siblings.map(sibling => catalogueSeries(db, sibling, false)));
     for (const response of relatedRosters) {
       if (response.status !== "fulfilled" || !response.value) continue;
@@ -755,12 +760,57 @@ async function missingVolumePreview(db, preview) {
     status: result.availability,
     lookup_state_json: JSON.stringify(result),
   }));
-  const roster = await loadSeriesRoster(db, book, rows.map(detailAvailability),
+  const direct = await loadSeriesRoster(db, book, rows.map(detailAvailability),
     () => catalogueSeries(db, book, false, [], rows), { save: false });
-  const current = roster?.parts.find(part => part.current);
-  if (!(current?.sequence > 0)) return null;
+  const current = direct?.parts.find(part => part.current);
+  const numberOfEarlierVolumes = current?.sequence == null ? 0 : Math.ceil(current.sequence) - 1;
+  const priorVolumes = new Set(direct?.parts.filter(part =>
+    Number.isInteger(part.sequence) && part.sequence >= 1 && part.sequence < current?.sequence
+  ).map(part => part.sequence));
+
+  let roster = direct;
+  let sequence = current?.sequence;
+  if (sequence == null || priorVolumes.size < numberOfEarlierVolumes) {
+    // A provider can omit series metadata from the scanned edition or return a partial roster.
+    // Search from an owned volume as well, and require the scanned work in the resulting roster.
+    const workKeys = new Set([book.title, ...Object.values(preview.results)
+      .filter(result => result.status === "found").map(result => result.title).filter(Boolean)]
+      .map(title => seriesWorkKey(title, book.author, book.lang)));
+    const matchingVolumes = candidate => candidate.parts.filter(part => Number.isFinite(part.sequence) &&
+      ([part.title, ...Object.values(candidate.discoveries.get(part) ?? {}).map(edition => edition.title)]
+        .filter(Boolean).some(title => workKeys.has(seriesWorkKey(title, part.author, part.lang))) ||
+        part.availability.some(entry => entry.url && rows.some(row =>
+          row.provider === entry.provider && row.url === entry.url))));
+    const siblings = await ownedSeriesBooks(db, book, direct?.seeds ?? {});
+    const alternatives = await Promise.allSettled(siblings.map(async sibling => {
+      const known = await loadSeriesRoster(db, sibling, [], async () => null,
+        { save: false, discoverMissing: false });
+      if (known && matchingVolumes(known).length === 1) return known;
+      return catalogueSeries(db, sibling, false);
+    }));
+    for (const result of alternatives) {
+      if (result.status !== "fulfilled" || !result.value) continue;
+      const candidate = result.value;
+      const matches = matchingVolumes(candidate);
+      if (matches.length !== 1 || (sequence != null && matches[0].sequence !== sequence)) continue;
+      const hadSequence = sequence != null;
+      sequence = matches[0].sequence;
+      if (!hadSequence) {
+        roster = candidate;
+        continue;
+      }
+      const positions = new Set(roster.parts.map(part => part.sequence));
+      const additional = candidate.parts.filter(part => !positions.has(part.sequence));
+      roster = {
+        parts: [...roster.parts, ...additional],
+        discoveries: new Map([...roster.discoveries, ...additional.map(part =>
+          [part, candidate.discoveries.get(part)])]),
+      };
+    }
+  }
+  if (!(sequence > 0) || !roster) return null;
   const earlier = roster.parts.filter(part =>
-    Number.isFinite(part.sequence) && part.sequence >= 0 && part.sequence < current.sequence)
+    Number.isFinite(part.sequence) && part.sequence >= 0 && part.sequence < sequence)
     .sort((a, b) => a.sequence - b.sequence);
   if (!earlier.length) return null;
 
