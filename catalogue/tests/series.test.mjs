@@ -87,6 +87,7 @@ test("shares a partial provider roster and persists recovered editions across vo
   }));
   t.mock.method(globalThis, "fetch", async input => {
     const url = new URL(input);
+    if (url.hostname === "edge.bookbeat.com") return Response.json({});
     if (url.hostname === "search-api.bookbeat.com") {
       return Response.json({ _embedded: { books: bookbeat } });
     }
@@ -123,6 +124,27 @@ test("shares a partial provider roster and persists recovered editions across vo
     }));
 
   const { request, json } = catalogueClient(sqlite);
+
+  const scanned = await json("/availability", "POST", { title: bookTitle(1), author, language: "de" });
+  const firstVolumePath = "/availability/first-volume";
+  const scan = { receipt: scanned.receipt };
+  assert.equal((await request(firstVolumePath, "POST", scan, false)).status, 401);
+  assert.equal((await request(firstVolumePath, "POST", { receipt: "invalid" })).status, 400);
+
+  for (const [archived, reading] of [[0, 0], [1, 0], [0, 1]]) {
+    sqlite.prepare("UPDATE books SET archived = ?, reading = ? WHERE id = 'volume-one'").run(archived, reading);
+    assert.deepEqual(await json(firstVolumePath, "POST", scan), { first: null });
+  }
+  sqlite.prepare("UPDATE books SET archived = 0, reading = 0, series_only = 1 WHERE id = 'volume-one'").run();
+  const { first } = await json(firstVolumePath, "POST", scan);
+  assert.equal(first.title, bookTitle(0));
+  assert.equal(first.availability.bookbeat.status, "found");
+  assert.ok(first.availability.receipt);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM books").get().count, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM catalogue_series_rosters").get().count, 0);
+  const beginning = await json("/availability", "POST", { title: bookTitle(0), author, language: "de" });
+  assert.deepEqual(await json(firstVolumePath, "POST", { receipt: beginning.receipt }), { first: null });
+  sqlite.prepare("UPDATE books SET series_only = 0 WHERE id = 'volume-one'").run();
 
   assert.equal((await request("/catalogue/volume-one/series", "GET", undefined, false)).status, 401);
   const { series } = await json("/catalogue/volume-one/series?refresh=1", "POST");

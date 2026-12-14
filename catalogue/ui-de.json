@@ -1,4 +1,10 @@
 {
+  "Back to scanned book": "Zurück zum gescannten Buch",
+  "Start with volume 1?": "Mit Band 1 anfangen?",
+  "Volume 1 of this series is missing from your library.": "Band 1 dieser Reihe fehlt in deiner Bibliothek.",
+  "Volume 1": "Band 1",
+  "View volume 1": "Band 1 ansehen",
+  "Continue with scanned book": "Mit gescanntem Buch fortfahren",
   "Enter a valid HTTPS link for the selected provider.": "Gib einen gültigen HTTPS-Link für den jeweiligen Anbieter ein.",
   "Audiobook links": "Hörbuch-Links",
   "Invalid audiobook link selection.": "Ungültige Auswahl für Hörbuch-Links.",

@@ -64,6 +64,7 @@ async function fetchBookMetadataByISBN(isbn) {
 }
 
 async function lookupISBN() {
+  if (isbnLookupButton.disabled) return;
   const isbn = normalizeISBN(isbnInput.value);
 
   barcodePreview.hidden = true;
@@ -98,7 +99,7 @@ async function lookupISBN() {
       barcodeMessage.textContent =
         catalogueText("ISBN found, but metadata is incomplete. Enter the title and author.");
     } else {
-      renderBookPreview(currentBookMetadata);
+      renderBookPreview(currentBookMetadata, { suggestFirstVolume: true });
       barcodeMessage.textContent =
         catalogueText("Book found. Check the details before adding it.");
     }
@@ -116,7 +117,7 @@ function createElement(tag, className, text) {
   return element;
 }
 
-function renderBookPreview(book) {
+function renderBookPreview(book, { suggestFirstVolume = false, scannedBook } = {}) {
   barcodePreview.innerHTML = "";
 
   const card = createElement("div", "barcode-book-card");
@@ -154,7 +155,21 @@ function renderBookPreview(book) {
   button.addEventListener("click", addBookMetadata);
   details.appendChild(button);
 
-  book.availabilityCheck = checkAudiobookAvailability(book, availabilityResults, extraDetails);
+  if (scannedBook) {
+    const back = createElement("button", "barcode-book-add", catalogueText("Back to scanned book"));
+    back.type = "button";
+    back.addEventListener("click", () => {
+      currentBookMetadata = scannedBook;
+      renderBookPreview(scannedBook);
+      barcodeMessage.textContent = catalogueText("Book found. Check the details before adding it.");
+    });
+    details.append(back);
+  }
+
+  book.availabilityCheck = checkAudiobookAvailability(book, availabilityResults, extraDetails, book.cachedAvailability);
+  if (suggestFirstVolume && window.catalogueConfig) {
+    book.firstVolumeCheck = suggestSeriesStart(book, button);
+  }
   if (!book.cover && window.catalogueConfig) {
     book.coverLookup = book.availabilityCheck.then(async data => {
       if (currentBookMetadata !== book) return null;
@@ -173,6 +188,115 @@ function renderBookPreview(book) {
   card.appendChild(details);
   barcodePreview.appendChild(card);
   barcodePreview.hidden = false;
+}
+
+async function suggestSeriesStart(book, addButton) {
+  const { worker, tokenKey } = window.catalogueConfig;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  bookDialog.addEventListener("close", cancel, { once: true });
+  const stillScanningBook = () => currentBookMetadata === book && bookDialog.open &&
+    !controller.signal.aborted && addButton.isConnected && !addButton.disabled &&
+    normalizeISBN(isbnInput.value) === book.isbn;
+
+  try {
+    await book.availabilityCheck;
+    if (!book.availabilityReceipt || !stillScanningBook()) return;
+    const response = await fetch(worker + "/availability/first-volume", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}`,
+      },
+      body: JSON.stringify({ receipt: book.availabilityReceipt }),
+      signal: controller.signal,
+    });
+    if (response.status === 401) window.catalogueSessionExpired();
+    if (!response.ok || !stillScanningBook()) return;
+    const { first } = await response.json();
+    if (first && stillScanningBook()) {
+      showSeriesStart(book, first, addButton);
+      return true;
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) console.warn("Could not check for the first volume:", error);
+  } finally {
+    bookDialog.removeEventListener("close", cancel);
+  }
+}
+
+function showSeriesStart(scannedBook, first, addButton) {
+  const dialog = createElement("dialog", "series-start-sheet");
+  dialog.setAttribute("aria-labelledby", "series-start-title");
+  dialog.setAttribute("aria-describedby", "series-start-description");
+  const heading = createElement("h2", "", catalogueText("Start with volume 1?"));
+  heading.id = "series-start-title";
+  const description = createElement("p", "", catalogueText("Volume 1 of this series is missing from your library."));
+  description.id = "series-start-description";
+
+  const book = {
+    title: first.title, author: first.author, publisher: "", language: first.lang,
+    cover: /^https:\/\//i.test(first.coverRef) ? first.coverRef : first.cover,
+    cachedAvailability: first.availability,
+  };
+  const card = createElement("div", "series-start-card");
+  const cover = createElement("div", "series-start-cover", Array.from(book.title)[0] || "");
+  cover.setAttribute("aria-hidden", "true");
+  const showCover = src => {
+    const image = createElement("img");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = src;
+    cover.append(image);
+    return image;
+  };
+  if (book.cover) showCover(book.cover);
+  if (window.catalogueConfig.covers.includes(first.id)) showCover(`${first.id}/cover.jpg`);
+  if (first.coverRef === "d1:jpeg" && first.id) {
+    const { worker, tokenKey } = window.catalogueConfig;
+    fetch(`${worker}/catalogue/${encodeURIComponent(first.id)}/cover`, {
+      headers: { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` },
+    }).then(response => response.ok ? response.blob() : null).then(blob => {
+      if (!blob || !dialog.open) return;
+      const src = URL.createObjectURL(blob);
+      const image = showCover(src);
+      const release = () => URL.revokeObjectURL(src);
+      image.addEventListener("load", release, { once: true });
+      image.addEventListener("error", release, { once: true });
+      dialog.addEventListener("close", release, { once: true });
+    }).catch(() => {});
+  }
+
+  const info = createElement("div", "series-start-info");
+  const results = createElement("div");
+  info.append(createElement("span", "barcode-book-series", catalogueText("Volume 1")),
+    createElement("strong", "", book.title), createElement("p", "", book.author), results);
+  checkAudiobookAvailability(book, results, null, book.cachedAvailability);
+  card.append(cover, info);
+
+  const actions = createElement("div", "series-start-actions");
+  const view = createElement("button", "series-start-view", catalogueText("View volume 1"));
+  const keep = createElement("button", "", catalogueText("Continue with scanned book"));
+  view.type = keep.type = "button";
+  keep.autofocus = true;
+  view.addEventListener("click", () => {
+    dialog.close();
+    currentBookMetadata = book;
+    renderBookPreview(book, { scannedBook });
+    barcodeMessage.textContent = catalogueText("Book found. Check the details before adding it.");
+    barcodePreview.querySelector("button")?.focus();
+  });
+  keep.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (currentBookMetadata === scannedBook && addButton.isConnected) addButton.focus();
+  }, { once: true });
+  actions.append(view, keep);
+  dialog.append(heading, description, card, actions);
+  // Keep the scanner as the underlying modal while the choice is open.
+  bookDialog.append(dialog);
+  dialog.showModal();
 }
 
 const AUDIOBOOK_SEARCH_URLS = {
@@ -215,9 +339,9 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
       if (!response.ok) {
         throw new Error(catalogueText(data.error || "Availability check failed."));
       }
-      if (catalogue && data.receipt) book.availabilityReceipt = data.receipt;
     }
 
+    if (window.catalogueConfig && data.receipt) book.availabilityReceipt = data.receipt;
     if (!resultsContainer) return data;
     const table = createElement("div", "audiobook-results");
 
@@ -322,7 +446,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
     resultsContainer.innerHTML = "";
     resultsContainer.appendChild(table);
 
-    renderAudiobookMetadata(extraDetails, services.map(({ key }) => ({
+    if (extraDetails) renderAudiobookMetadata(extraDetails, services.map(({ key }) => ({
       ...data[key],
       provider: key,
       durationMinutes: data[key]?.status === "found" ? data[key].durationMinutes : null,
@@ -401,7 +525,7 @@ function renderManualBookLookup(isbn, language, cover) {
       cover
     };
 
-    renderBookPreview(currentBookMetadata);
+    renderBookPreview(currentBookMetadata, { suggestFirstVolume: true });
 
     barcodeMessage.textContent =
       catalogueText("Book details ready. Check the metadata and audiobook availability.");
@@ -467,8 +591,14 @@ async function attachCover(book, coverInput, signal, canAttach = () => true) {
 }
 
 async function addBookMetadata(event) {
-  if (!currentBookMetadata) return;
-  event.currentTarget.disabled = true;
+  const book = currentBookMetadata;
+  const button = event.currentTarget;
+  if (!book) return;
+  if (book.firstVolumeCheck) {
+    if (await book.firstVolumeCheck && document.querySelector(".series-start-sheet[open]")) return;
+    if (currentBookMetadata !== book || button.disabled || !button.isConnected || !bookDialog.open) return;
+  }
+  button.disabled = true;
 
   const lastEntry = () => [...entries.querySelectorAll(".book-entry")].pop();
   let target = lastEntry();
@@ -482,8 +612,6 @@ async function addBookMetadata(event) {
     addButton.click();
     target = lastEntry();
   }
-
-  const book = currentBookMetadata;
 
   target.querySelector('[name="title"]').value = book.title;
   target.querySelector('[name="author"]').value = book.author;
