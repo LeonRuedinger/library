@@ -13,6 +13,8 @@
   "Cancel": "Abbrechen",
   "This removes the book from your shelf. It stays in the catalogue if you keep another book from the series. Otherwise, the book and unused series entries are permanently deleted.": "Das Buch wird aus deinem Regal entfernt. Wenn du noch ein anderes Buch aus der Reihe behältst, bleibt es im Katalog. Andernfalls werden das Buch und ungenutzte Reiheneinträge dauerhaft gelöscht.",
   "Restore": "Auf den SUB",
+  "Mark as read": "Als gelesen markieren",
+  "Recently finished": "Zuletzt gelesen",
   "Archive": "Als gelesen markieren",
   "Move book": "Buch verschieben",
   "Move to Currently reading": "Zu „Lese gerade“ verschieben",

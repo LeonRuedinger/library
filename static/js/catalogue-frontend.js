@@ -383,16 +383,27 @@
     const archive = cardShelfAction(book, "cover-archive-button", label, restore
       ? "M3 4v16m18-16v16M3 12h18M3 20h18M6 6h3v6m2-7h3v7m2-5 2-1 2 6M6 15h4v5m3-6h4v6"
       : "M3 9h18v11H3zM3 9l3-5h12l3 5m-9-5v5m-3 5h6");
-    archive.setAttribute("aria-haspopup", "dialog");
-    archive.addEventListener("click", async () => {
-      const question = catalogueText(restore ? "Restore this book?" : "Archive this book?");
-      if (await actionDialog(question, { action: label })) await moveBook(book, restore ? "active" : "archive", archive);
-    });
+    function bindArchive(button, action) {
+      button.setAttribute("aria-haspopup", "dialog");
+      button.addEventListener("click", async () => {
+        const question = catalogueText(restore ? "Restore this book?" : "Archive this book?");
+        if (await actionDialog(question, { action })) await moveBook(book, restore ? "active" : "archive", button);
+      });
+    }
+    bindArchive(archive, label);
+    if (book.reading) {
+      const finishLabel = catalogueText("Mark as read");
+      const finish = cardShelfAction(book, "cover-shelf-button", finishLabel,
+        "M2 2h2v20H2z M4 3h18v13H4z M5 4h16v11H5z " +
+        "M5 4h4v4H5z M13 4h4v4h-4z M9 8h4v3H9z M17 8h4v3h-4z M5 11h4v4H5z M13 11h4v4h-4z");
+      finish.querySelector("path").setAttribute("fill-rule", "evenodd");
+      bindArchive(finish, finishLabel);
+      return [archive, finish];
+    }
     const reading = cardShelfAction(book, "cover-shelf-button",
-      book.reading ? shelves.reading : catalogueText("Move to Currently reading"),
+      catalogueText("Move to Currently reading"),
       "M8 5a1 1 0 0 0-1.5.87v12.26A1 1 0 0 0 8 19l10.5-6.13a1 1 0 0 0 0-1.74Z");
-    reading.classList.toggle("is-reading", Boolean(book.reading));
-    reading.disabled = Boolean(book.reading) || !Object.hasOwn(book, "reading");
+    reading.disabled = !Object.hasOwn(book, "reading");
     reading.addEventListener("click", () => moveBook(book, "reading", reading));
     return [archive, reading];
   }
@@ -606,7 +617,8 @@
     const search = document.getElementById("q");
     const counter = document.getElementById("n");
     const sort = document.getElementById("shelf-sort");
-    const sortKey = "library-catalogue-sort";
+    const archive = shelf === "archive";
+    const sortKey = archive ? "library-catalogue-archive-sort" : "library-catalogue-sort";
     const collator = new Intl.Collator(lang, { numeric: true, sensitivity: "base" });
     const cards = books.map(book => ({
       book,
@@ -627,6 +639,10 @@
       author: (a, b) => collator.compare(a.book.author, b.book.author) || byTitle(a, b),
       audio: (a, b) => Number(b.hasAudio) - Number(a.hasAudio) || byTitle(a, b),
     };
+    if (archive) {
+      // ISO dates and month-only entries sort chronologically, with undated books last.
+      orders.recent = (a, b) => (b.book.finished || "").localeCompare(a.book.finished || "");
+    }
     function reorder() {
       const mode = sort?.value;
       const ordered = Object.hasOwn(orders, mode) ? [...cards].sort(orders[mode]) : cards;
@@ -634,6 +650,10 @@
     }
     grid.querySelectorAll(".book-card-wrapper").forEach(card => card.remove());
     if (sort) {
+      const recent = sort.querySelector('[value="recent"]');
+      recent.dataset.addedLabel ??= recent.textContent;
+      recent.textContent = archive ? catalogueText("Recently finished") : recent.dataset.addedLabel;
+      sort.value = "recent";
       try {
         const saved = localStorage.getItem(sortKey);
         if (saved === "recent" || Object.hasOwn(orders, saved)) sort.value = saved;

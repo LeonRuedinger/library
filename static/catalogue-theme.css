@@ -741,12 +741,6 @@
     right: 5px;
 }
 
-.cover-shelf-button.is-reading {
-    background: var(--chip);
-    color: var(--chip-text);
-    border-color: var(--blue);
-}
-
 :is(.cover-archive-button, .cover-shelf-button):not(:disabled):hover {
     border-color: var(--sky);
     color: var(--sky);
