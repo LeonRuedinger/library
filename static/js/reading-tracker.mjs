@@ -1,0 +1,431 @@
+// Use the same calendar as the Worker, including when a device is travelling.
+export function calendarDay(now = new Date()) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(now);
+}
+
+export function runtime(book) {
+  if (book.minutes != null) return book.minutes;
+  for (const provider of ["bookbeat", "audible", "storytel"]) {
+    const value = book.availability?.find(item => item.provider === provider)?.durationMinutes;
+    if (value > 0) return Math.round(value);
+  }
+  return 0;
+}
+
+export function period(books, year, goal, today = calendarDay()) {
+  const current = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const dated = books.filter(b => /^\d{4}-\d{2}/.test(b.finished));
+  const selected = year ? dated.filter(b => +b.finished.slice(0, 4) === year) : books;
+  const years = [...new Set(dated.map(b => +b.finished.slice(0, 4)))].sort();
+  const buckets = year ? Array.from({length: 12}, (_, i) => i + 1) : years;
+  let total = 0;
+  const points = buckets.map(n => {
+    const count = dated.filter(b => year ? +b.finished.slice(0, 4) === year && +b.finished.slice(5, 7) === n
+      : +b.finished.slice(0, 4) === n).length;
+    total += count;
+    const future = year === current && n > month;
+    return { n, count, total, future, won: Boolean(year && goal && !future && total >= Math.ceil(goal * n / 12)) };
+  });
+  const previous = dated.filter(b => +b.finished.slice(0, 4) === year - 1 &&
+    (year !== current || b.finished.slice(5) <= today.slice(5)));
+  return { selected, points, missing: books.length - dated.length,
+    delta: years.includes(year - 1) ? selected.length - previous.length : null,
+    needed: goal && year === current ? Math.ceil(goal * month / 12) - selected.length : null };
+}
+
+function top(books, key) {
+  const counts = new Map();
+  for (const b of books) if (b[key]) counts.set(b[key], (counts.get(b[key]) || 0) + 1);
+  return [...counts].sort((a,b) => b[1] - a[1])[0]?.[0];
+}
+
+function node(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function button(label, click, cls = "rt-link") {
+  const el = node("button", cls, label);
+  el.type = "button";
+  el.onclick = click;
+  return el;
+}
+
+function race(count, goal, from = 0) {
+  const track = node("div", "rt-track");
+  track.style.setProperty("--turns", (Math.min(count,goal) - Math.min(from,goal)) / goal * 6 + "turn");
+  const progress = node("div", "rt-progress");
+  const racer = node("span", "rt-racer");
+  racer.innerHTML = '<i></i><i></i>';
+  progress.append(racer);
+  track.append(progress, node("span", "rt-flag", "🏁"));
+  track.style.setProperty("--start", Math.min(1, from / goal) * 100 + "%");
+  progress.style.width = Math.min(1, count / goal) * 100 + "%";
+  track.classList.toggle("won", count >= goal);
+  if (count > from) track.classList.add("running");
+  return track;
+}
+
+function person(who) {
+  const icon = node("span", "rt-person");
+  icon.innerHTML = `<svg viewBox="0 0 24 32" width="19" height="24" fill="currentColor" aria-hidden="true">
+    <circle cx="12" cy="4" r="3.5"/><path d="${who === "him"
+      ? "M7 9h10q3 0 3 4v8h-3v-9h-1v19h-3.5V21h-1v10H8V12H7v9H4v-8q0-4 3-4"
+      : "M9 9h6q2 0 3 3l4 9h-3l-4-9 4 12h-3v7h-3.5v-7h-1v7H8v-7H5l4-12-4 9H2l4-9q1-3 3-3"}"/></svg>`;
+  return icon;
+}
+
+export function createTracker({ lang, cover, bookUrl, api, reload }) {
+  const t = (de, en) => lang === "de" ? de : en;
+  const num = n => n.toLocaleString(lang);
+  const title = t("Leseziel", "Reading goal");
+  const save = t("Speichern", "Save");
+  const edit = t("Lesedaten prüfen", "Review reading data");
+  const bought = t("Gekauft von", "Bought by");
+  const buyerLabel = who => who === "him" ? t("Er", "Him") : t("Sie", "Her");
+  const current = () => +calendarDay().slice(0,4);
+  const card = node("section", "rt");
+  card.setAttribute("aria-label", title);
+  const chip = node("div", "rt-filter");
+  const grid = document.querySelector(".catalogue-shelf .grid");
+  grid?.before(card, chip);
+  let year = current(), expanded = false, filter, data, refresh;
+  let years, goals;
+  function setFilter(label, matches) {
+    filter = matches;
+    chip.replaceChildren();
+    if (label) chip.append(button(label + "  ×", () => setFilter(), "rt-pill"));
+    refresh?.();
+  }
+  function changeYear(value) {
+    year = value;
+    setFilter();
+    draw();
+  }
+  function show(payload, onFilter) {
+    // Provider lookups can finish while the reader is viewing the chart.
+    const existingRace = data && card.querySelector(".rt-track");
+    data = payload;
+    refresh = onFilter;
+    goals = new Map(data.goals.map(g => [g.year, g.goal]));
+    years = [...new Set([current(), ...goals.keys(), ...data.books.map(b => +b.finished?.slice(0,4))
+      .filter(y => y >= 1000 && y <= current())])].sort();
+    years.push(null);
+    if (!years.includes(year)) year = current();
+    draw();
+    const nextRace = card.querySelector(".rt-track");
+    if (existingRace && nextRace && existingRace.firstChild.style.width === nextRace.firstChild.style.width) {
+      nextRace.classList.remove("running");
+    }
+  }
+  function hide() {
+    card.replaceChildren();
+    chip.replaceChildren();
+    filter = refresh = data = null;
+    year = current();
+  }
+  function matches(book) {
+    return !data || ((!year || book.finished?.startsWith(year + "-")) && (!filter || filter(book)));
+  }
+
+  function modal(label) {
+    const dialog = node("dialog", "rt-modal");
+    dialog.setAttribute("aria-label", label);
+    const close = button("×", () => dialog.close(), "rt-close");
+    close.setAttribute("aria-label", t("Schließen", "Close"));
+    dialog.append(close);
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => dialog.remove(), {once:true});
+    return dialog;
+  }
+
+  function submitForm(dialog, form, action) {
+    const error = node("p", "rt-error");
+    error.role = "alert";
+    const submit = node("button", "rt-primary", save);
+    submit.type = "submit";
+    form.append(error, submit);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        await action(new FormData(form));
+        dialog.close();
+      } catch (e) {
+        error.textContent = e.message;
+        submit.disabled = false;
+      }
+    };
+  }
+  function editGoal() {
+    const selectedYear = year;
+    const dialog = modal(title);
+    const form = node("form");
+    const label = node("label", "", title + " " + year);
+    const input = node("input");
+    Object.assign(input, {type:"number", required:true, min:1, max:9999, value:goals.get(year) ?? ""});
+    label.append(input);
+    form.append(label);
+    submitForm(dialog, form, async () => {
+      const result = await api("/reading-goals", "POST", { year: selectedYear, goal: Number(input.value) });
+      if (result && data) {
+        goals.set(selectedYear, result.goal);
+        draw();
+      }
+    });
+    dialog.append(form);
+    dialog.showModal();
+    input.focus();
+  }
+
+  function draw() {
+    const goal = goals.get(year);
+    const stats = period(data.books, year, goal);
+    const count = stats.selected.length;
+    const index = years.indexOf(year);
+    const head = node("div", "rt-head");
+    const nav = node("div", "rt-nav");
+    for (const direction of [-1,1]) {
+      const arrow = button(direction < 0 ? "‹" : "›", () => changeYear(years[index + direction]));
+      arrow.disabled = years[index + direction] === undefined;
+      arrow.setAttribute("aria-label", direction < 0 ? t("Zurück","Previous") : t("Weiter","Next"));
+      nav.append(arrow);
+      if (direction < 0) nav.append(node("strong", "", year ?? t("Alle Jahre","All years")));
+    }
+    const label = year && goal ? t(`${count} von ${goal} Büchern`, `${count} of ${goal} books`)
+      : year ? t(`${count} Bücher`, `${count} books`) : t(`${count} Bücher insgesamt`, `${count} books in total`);
+    const center = node("div", "rt-center");
+    center.append(node("strong", "", label));
+    if (year) {
+      const pencil = button(goal ? "✎" : title + " +", editGoal);
+      pencil.setAttribute("aria-label", title);
+      center.append(pencil);
+    }
+    const body = node("div", "rt-body");
+    const toggle = button("", () => {
+      expanded = !expanded;
+      update();
+    }, "rt-toggle");
+    function update() {
+      toggle.textContent = expanded ? "⌃" : "⌄";
+      toggle.setAttribute("aria-expanded", expanded);
+      body.hidden = !expanded;
+      if (expanded && !body.childElementCount) details(body, stats, goal);
+    }
+    toggle.setAttribute("aria-label", t("Statistik","Statistics"));
+    head.append(nav, center, toggle);
+    head.onclick = e => { if (!e.target.closest("button,.rt-nav")) toggle.click(); };
+    card.replaceChildren(head);
+    if (goal) {
+      const track = race(count, goal);
+      track.onclick = () => toggle.click();
+      card.append(track);
+    }
+    card.append(body);
+    update();
+  }
+
+  function details(body, stats, goal) {
+    const { selected, points, needed, delta, missing } = stats;
+    if (delta !== null) {
+      const comparison = year === current() ? t("zum Vorjahreszeitpunkt","vs this time last year")
+        : t("zum Vorjahr","vs last year");
+      body.append(node("small", "rt-comparison", (delta > 0 ? "+" : "") + delta + t(" Bücher "," books ") + comparison));
+    }
+    if (needed !== null) {
+      const month = new Date(calendarDay()).toLocaleString(lang, {month:"long", timeZone:"UTC"});
+      const pace = selected.length >= goal ? t("Geschafft! Der Piston Cup gehört dir!", "You won the Piston Cup!")
+        : needed > 0 ? t(`Noch ${needed === 1 ? "ein Buch" : needed + " Bücher"} bis Ende ${month}, dann liegst du im Plan.`,
+          `Finish ${needed} more book${needed === 1 ? "" : "s"} by the end of ${month} to stay on track.`)
+        : needed === 0 ? t("Du liegst genau im Plan, Bebi!", "Right on track, Bebi!")
+        : t(`Du bist ${-needed} ${needed === -1 ? "Buch" : "Bücher"} voraus!`, `You're ${-needed} book${needed === -1 ? "" : "s"} ahead!`);
+      body.append(node("p", "rt-pace", pace));
+    }
+    if (points.length) body.append(chart(points));
+    if (goal && selected.length >= goal) body.append(node("p", "rt-cup", "Piston Cup · " + year));
+    if (!year && missing) {
+      body.append(button(t(`Ohne Datum: ${missing}`, `Undated: ${missing}`),
+        () => setFilter(t("Ohne Datum","Undated"), b => !/^\d{4}-\d{2}/.test(b.finished))));
+    }
+    const table = node("div", "rt-table");
+    const pages = selected.reduce((n,b) => n + (b.pages || 0), 0);
+    const minutes = selected.reduce((n,b) => n + runtime(b), 0);
+    function favorite(key, label) {
+      const best = top(selected, key);
+      const cell = node("div", "", label + " · ");
+      cell.append(best ? button(best, () => setFilter(best, b => b[key] === best)) : "—");
+      return cell;
+    }
+    table.append(node("div", "", num(pages) + t(" Seiten"," pages")), favorite("author", t("Top-Autorin","Top author")),
+      node("div", "", num(Math.floor(minutes/60)) + " h " + minutes%60 + t(" min Hörzeit"," min listening")),
+      favorite("genre", t("Top-Genre","Top genre")));
+    body.append(table);
+    const ranked = selected.filter(b => b.pages).sort((a,b) => b.pages-a.pages);
+    if (ranked.length) {
+      const highlights = node("div", "rt-highlights");
+      for (const [book, label] of [[ranked[0],t("Dickstes Buch","Longest book")],[ranked.at(-1),t("Dünnstes Buch","Shortest book")]]) {
+        const link = node("a","rt-book");
+        link.href = bookUrl(book.id);
+        const info = node("div");
+        info.append(node("small","",label),node("strong","",book.title), num(book.pages) + t(" Seiten"," pages"));
+        link.append(cover(book), info, "›");
+        highlights.append(link);
+      }
+      body.append(highlights);
+    }
+    const buyers = node("div","rt-buyers",bought);
+    for (const who of ["him","her"]) {
+      const count = selected.filter(b => b.buyer === who).length;
+      const item = button("", () => setFilter(bought + " · " + buyerLabel(who), b => b.buyer === who), "rt-pill");
+      item.append(person(who), String(count));
+      item.setAttribute("aria-label", buyerLabel(who) + " " + count);
+      buyers.append(item);
+    }
+    body.append(buyers);
+  }
+
+  function chart(points) {
+    const box = node("div","rt-chart");
+    const legend = node("small","rt-legend",year ? t("Bücher pro Monat","Books per month") : t("Bücher pro Jahr","Books per year"));
+    legend.append(node("span","",t("Gesamt","Total")));
+    const scroll = node("div","rt-scroll");
+    const plot = node("div","rt-plot");
+    plot.style.minWidth = points.length * (year ? 24 : 48) + "px";
+    const maximum = Math.max(1,...points.map(p => p.count));
+    const total = points.at(-1).total || 1;
+    const line = [];
+    for (const {n, count, total:sum, future, won} of points) {
+      const label = year ? new Date(2024,n-1,1).toLocaleString(lang,{month:"short"}).replace(".","").slice(0,3) : String(n);
+      const column = button("", () => year ? setFilter(label, b => +b.finished?.slice(5,7) === n) : changeYear(n), "rt-col");
+      column.disabled = future;
+      column.setAttribute("aria-label", label + (future ? "" : " · " + count + " · " + legend.lastChild.textContent + " " + sum));
+      const bar = node("span","rt-bar",count || "");
+      bar.style.height = 65 * count / maximum + "%";
+      column.append(bar, node("span","rt-month",label));
+      if (!future) {
+        const y = 80 - sum / total * 65;
+        line.push((plot.childElementCount + .5) * 100 / points.length + "," + y);
+        const dot = node("span","rt-dot",sum);
+        dot.style.top = y + "%";
+        column.append(dot);
+      }
+      if (won) {
+        const trophy = node("span","rt-trophy","🏆");
+        trophy.title = t("Monatsziel erreicht","Monthly goal reached");
+        column.append(trophy);
+      }
+      plot.append(column);
+    }
+    const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 100 100");
+    svg.setAttribute("preserveAspectRatio","none");
+    svg.innerHTML = `<polyline points="${line.join(" ")}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    plot.append(svg);
+    scroll.append(plot);
+    box.append(legend,scroll);
+    return box;
+  }
+
+  async function review(book, celebrate = false, batchSize = 1) {
+    const archive = celebrate ? await api("/catalogue?archived=1") : null;
+    if (archive) book = archive.books.find(b => b.id === book.id) ?? book;
+    const heading = celebrate ? "You are cookin' Bebi!" : edit;
+    const dialog = modal(heading);
+    dialog.append(node("h2","",heading));
+    const summary = node("div","rt-summary");
+    const info = node("div");
+    info.append(node("strong","",book.title),book.author);
+    summary.append(cover(book),info);
+    dialog.append(summary);
+    if (archive) {
+      const y = current();
+      const goal = archive.goals?.find(g => g.year === y)?.goal;
+      const stats = period(archive.books,y,goal);
+      const n = Math.max(1, stats.selected.length - batchSize + 1);
+      const before = n - 1;
+      if (goal) {
+        dialog.append(race(n,goal,before),node("strong","",t(`${n} von ${goal} Büchern`,`${n} of ${goal} books`)));
+        const month = +calendarDay().slice(5,7);
+        const threshold = Math.ceil(goal * month / 12);
+        if (n === goal) dialog.append(node("p","rt-cup","Piston Cup · " + y));
+        else if (n >= threshold && before < threshold) {
+          dialog.append(node("p","rt-pace",t("🏆 Monatsziel erreicht!","🏆 Monthly goal reached!")));
+        }
+      } else {
+        dialog.append(node("strong","",t(`${n} Bücher in ${y}`,`${n} books in ${y}`)));
+      }
+      const confetti = node("div","rt-confetti");
+      for (let i=0;i<42;i++) {
+        const bit = node("i");
+        bit.style.left = Math.random()*100 + "%";
+        bit.style.animationDelay = Math.random()*.6 + "s";
+        confetti.append(bit);
+      }
+      dialog.append(confetti);
+      setTimeout(() => confetti.remove(),2600);
+    }
+    const panel = node("details");
+    const form = node("form");
+    const fields = node("div","rt-fields");
+    function field(name,label,value,type="text",max) {
+      const row = node("label","",label);
+      const input = node("input");
+      Object.assign(input,{type,name,value:value ?? ""});
+      if (type === "number") input.min = name === "pages" ? 1 : 0;
+      if (max) input.max = max;
+      row.append(input);
+      fields.append(row);
+      return input;
+    }
+    const date = field("finished", t("Gelesen am","Finished"),book.finished?.length === 7 ? "" : book.finished || calendarDay(),"date",calendarDay());
+    if (book.finished?.length === 7) date.parentElement.firstChild.appendData(" (" + book.finished + ")");
+    else date.required = true;
+    field("pages",t("Seiten","Pages"),book.pages,"number",100000);
+    const minutes = runtime(book);
+    const hours = field("hours",t("Hörbuchlänge","Runtime"),minutes ? Math.floor(minutes/60) : "","number",9999);
+    const mins = field("mins","",minutes ? minutes%60 : "","number",59);
+    mins.parentElement.remove();
+    const length = node("span","rt-duration");
+    hours.parentElement.append(length);
+    hours.setAttribute("aria-label",t("Stunden","Hours"));
+    mins.setAttribute("aria-label",t("Minuten","Minutes"));
+    length.append(hours,"h",mins,"min");
+    field("genre","Genre",book.genre).maxLength = 100;
+    const buyer = node("div","rt-buyers",bought);
+    const toggle = node("div","rt-switch");
+    for (const who of ["him","her"]) {
+      const label = node("label");
+      const radio = node("input");
+      Object.assign(radio,{type:"radio",name:"buyer",value:who,checked:(book.buyer ?? "him") === who});
+      radio.setAttribute("aria-label",buyerLabel(who));
+      label.append(radio,person(who));
+      toggle.append(label);
+    }
+    buyer.append(toggle);
+    fields.append(buyer);
+    form.append(fields);
+    submitForm(dialog,form,async values => {
+      const minutes = +values.get("hours") * 60 + +values.get("mins");
+      const readingStats = {finished:values.get("finished") || book.finished, pages:+values.get("pages") || null,
+        genre:values.get("genre"), minutes:minutes || null, buyer:values.get("buyer")};
+      await api("/catalogue/" + book.id, "PATCH", {readingStats});
+      await reload();
+    });
+    if (celebrate) {
+      panel.append(node("summary","",edit),form);
+      const done = button(t("Fertig","Done"),() => dialog.close());
+      panel.ontoggle = () => {
+        if (panel.open) dialog.querySelector(".rt-confetti")?.remove();
+        done.textContent = panel.open ? t("Später","Later") : t("Fertig","Done");
+      };
+      dialog.append(panel,done);
+    } else dialog.append(form);
+    const closed = new Promise(resolve => dialog.addEventListener("close", resolve, {once:true}));
+    dialog.showModal();
+    return closed;
+  }
+  return {show,hide,matches,review};
+}

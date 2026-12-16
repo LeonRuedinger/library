@@ -256,6 +256,8 @@ function collectBooks() {
       publisher: entry.querySelector('[name="publisher"]').value.trim(),
       lang: entry.querySelector('[name="lang"]').value,
       cover: entry.dataset.compressedCover || null,
+      ...(preview?.pages && { pages: preview.pages }),
+      ...(preview?.genre && { genre: preview.genre }),
       ...(receipt && { receipt }),
       ...(preview?.description && { description: preview.description }),
     };

@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS books (
     lang TEXT NOT NULL,
     description TEXT,
     finished TEXT,
+    pages INTEGER CHECK (pages BETWEEN 1 AND 100000),
+    minutes INTEGER CHECK (minutes BETWEEN 1 AND 600000),
+    genre TEXT,
+    buyer TEXT CHECK (buyer IN ('him','her')),
     cover_ref TEXT,
     archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
     series_only INTEGER NOT NULL DEFAULT 0
@@ -71,4 +75,9 @@ CREATE TABLE IF NOT EXISTS catalogue_series_rosters (
     roster_json TEXT NOT NULL CHECK (json_valid(roster_json)),
     revision INTEGER NOT NULL DEFAULT 1,
     materialized_revision INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS reading_goals (
+    year INTEGER PRIMARY KEY CHECK (year BETWEEN 1000 AND 9999),
+    goal INTEGER NOT NULL CHECK (goal BETWEEN 1 AND 9999)
 );

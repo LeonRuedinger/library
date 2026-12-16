@@ -118,7 +118,7 @@ async function requireAdmin(request, env) {
 }
 
 const BOOK_FIELDS = `
-  id, title, author, publisher, lang, description, finished,
+  id, title, author, publisher, lang, description, finished, pages, minutes, genre, buyer,
   cover_ref, archived, reading, series_only, checked_at, lookup_state
 `;
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
@@ -460,12 +460,29 @@ function shelfFields(body, required = false) {
   return [Number(archived === true), Number(reading === true)];
 }
 
-async function activateSeriesBook(db, id, shelf) {
+function today() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+}
+
+function validCompletion(date) {
+  if (typeof date !== "string" || !/^[1-9]\d{3}-\d{2}(-\d{2})?$/.test(date) || date > today()) return false;
+  const day = date.length === 7 ? date + "-01" : date;
+  const parsed = new Date(day);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(day);
+}
+
+function validCount(n, max) {
+  return Number.isInteger(n) && n > 0 && n <= max;
+}
+
+async function activateSeriesBook(db, id, shelf, metadata = {}) {
   return db.prepare(
     `UPDATE books SET series_only = 0, archived = ?, reading = ?,
+                      finished = ?, buyer = ?, pages = COALESCE(pages, ?), genre = COALESCE(genre, ?),
                       sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
      WHERE id = ? AND series_only = 1 RETURNING ${BOOK_FIELDS}`
-  ).bind(...shelf, id).first();
+  ).bind(...shelf, shelf[0] ? today() : null, shelf[0] ? "him" : null,
+    metadata.pages ?? null, metadata.genre ?? null, id).first();
 }
 
 function snapshot(value) {
@@ -1115,6 +1132,7 @@ export default {
       return json({ success: true, token, expiresIn });
     }
 
+    const goalRoute = url.pathname === "/reading-goals";
     const series = url.pathname.match(/^\/catalogue\/([^/]+)\/series$/);
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
     const canonicalTitle = url.pathname.match(/^\/catalogue\/([^/]+)\/canonical-title$/);
@@ -1125,14 +1143,14 @@ export default {
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
     const missingVolume = url.pathname === "/availability/missing-volume";
-    if (url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
+    if (!goalRoute && url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
-      : refresh || canonicalTitle || about || standalone || missingVolume ? ["POST"]
+      : goalRoute || refresh || canonicalTitle || about || standalone || missingVolume ? ["POST"]
       : series ? ["GET", "POST"]
       : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
@@ -1173,6 +1191,16 @@ export default {
     }
 
     try {
+      if (goalRoute) {
+        const { year, goal } = await request.json().catch(() => null) ?? {};
+        if (!validCount(year, 9999) || year < 1000 || !validCount(goal, 9999)) {
+          return json({ error: "Invalid reading goal." }, 400);
+        }
+        await env.CATALOGUE_DB.prepare(
+          "INSERT INTO reading_goals(year, goal) VALUES (?, ?) ON CONFLICT(year) DO UPDATE SET goal = excluded.goal"
+        ).bind(year, goal).run();
+        return json({ year, goal });
+      }
       if (missingVolume) {
         const body = await request.json().catch(() => null);
         const preview = await readSignedPayload(body?.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
@@ -1297,6 +1325,10 @@ export default {
           }
           fields[field] = value.trim();
         }
+        const readingMetadata = {
+          pages: validCount(body?.pages, 100000) ? body.pages : null,
+          genre: typeof body?.genre === "string" ? body.genre.trim().slice(0, 100) || null : null,
+        };
         const shelf = shelfFields(body);
         if (!shelf) return json({ error: "Invalid shelf selection." }, 400);
         const { title, author, publisher, lang } = fields;
@@ -1312,7 +1344,7 @@ export default {
         const exact = await db.prepare("SELECT id, series_only FROM books WHERE normalized_key = ?").bind(key).first();
         const existing = exact ?? await findRosterBook(db, fields);
         if (existing) {
-          const promoted = existing.series_only && await activateSeriesBook(db, existing.id, shelf);
+          const promoted = existing.series_only && await activateSeriesBook(db, existing.id, shelf, readingMetadata);
           return promoted ? json({ book: promoted }, 201) : json({ error: "Book already exists." }, 409);
         }
         const preview = await readSignedPayload(body.receipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
@@ -1334,13 +1366,14 @@ export default {
         const insert = db.prepare(
           `INSERT INTO books (
              id, normalized_key, title, author, publisher, lang, description, cover_ref, archived, reading,
-             sort_order, created_at, lookup_state
+             finished, buyer, pages, genre, sort_order, created_at, lookup_state
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, key, title, author, publisher, lang, description,
-          jpeg ? UPLOADED_COVER : discoveredCover || null, ...shelf, new Date().toISOString());
+          jpeg ? UPLOADED_COVER : discoveredCover || null, ...shelf, shelf[0] ? today() : null,
+          shelf[0] ? "him" : null, readingMetadata.pages, readingMetadata.genre, new Date().toISOString());
         const statements = [insert];
         if (jpeg) {
           statements.push(db.prepare(
@@ -1355,7 +1388,7 @@ export default {
         if (!batch[0].results.length) {
           const hidden = await db.prepare("SELECT id FROM books WHERE normalized_key = ? AND series_only = 1")
             .bind(key).first();
-          const promoted = hidden && await activateSeriesBook(db, hidden.id, shelf);
+          const promoted = hidden && await activateSeriesBook(db, hidden.id, shelf, readingMetadata);
           if (promoted) return json({ book: promoted }, 201);
           return json({ error: "Book already exists." }, 409);
         }
@@ -1382,6 +1415,19 @@ export default {
             body = await request.json();
           } catch {
             return json({ error: "Invalid request." }, 400);
+          }
+          if (body?.readingStats) {
+            const { finished, pages, minutes, genre, buyer } = body.readingStats;
+            if (!validCompletion(finished) || (pages !== null && !validCount(pages, 100000)) ||
+                (minutes !== null && !validCount(minutes, 600000)) ||
+                typeof genre !== "string" || genre.length > 100 || !["him", "her"].includes(buyer)) {
+              return json({ error: "Invalid reading data." }, 400);
+            }
+            const book = await env.CATALOGUE_DB.prepare(
+              `UPDATE books SET finished = ?, pages = ?, minutes = ?, genre = ?, buyer = ?
+               WHERE id = ? AND archived = 1 AND series_only = 0 RETURNING ${BOOK_FIELDS}`
+            ).bind(finished, pages, minutes, genre.trim() || null, buyer, id).first();
+            return book ? json({ book }) : json({ error: "Book not found." }, 404);
           }
           if (body?.activateSeries === true) {
             const shelf = shelfFields(body);
@@ -1470,8 +1516,11 @@ export default {
           const shelf = shelfFields(body, true);
           if (!shelf) return json({ error: "Invalid shelf selection." }, 400);
           const book = await env.CATALOGUE_DB.prepare(
-            `UPDATE books SET archived = ?, reading = ? WHERE id = ? AND series_only = 0 RETURNING ${BOOK_FIELDS}`
-          ).bind(...shelf, id).first();
+            `UPDATE books SET archived = ?, reading = ?,
+              finished = CASE WHEN ? = 0 THEN NULL WHEN archived = 1 THEN finished ELSE ? END,
+              buyer = CASE WHEN ? = 1 THEN COALESCE(buyer, 'him') ELSE buyer END
+              WHERE id = ? AND series_only = 0 RETURNING ${BOOK_FIELDS}`
+          ).bind(...shelf, shelf[0], today(), shelf[0], id).first();
           if (!book) return json({ error: "Book not found." }, 404);
           return json({ book });
         }
@@ -1529,7 +1578,7 @@ export default {
       const coversByBook = new Map();
       for (const { book_id, cover, lookup_state_json, ...provider } of availability) {
         if (!availabilityByBook.has(book_id)) availabilityByBook.set(book_id, []);
-        availabilityByBook.get(book_id).push(optimizer ? detailAvailability({ ...provider, lookup_state_json }) : provider);
+        availabilityByBook.get(book_id).push(optimizer || archived === "1" ? detailAvailability({ ...provider, lookup_state_json }) : provider);
         const image = provider.url && providerCoverUrl(cover, [provider.provider]);
         if (image) {
           if (!coversByBook.has(book_id)) coversByBook.set(book_id, []);
@@ -1544,7 +1593,10 @@ export default {
         const memberships = await optimizerSeriesMemberships(env.CATALOGUE_DB, picks);
         return json({ books: picks.map(book => ({ ...book, series: memberships.get(book.id) ?? null })) });
       }
-      return json({ readingShelf: true, books: books.map(book => ({
+      const goals = archived === "1" ? (await env.CATALOGUE_DB.prepare(
+        "SELECT year, goal FROM reading_goals ORDER BY year"
+      ).all()).results : undefined;
+      return json({ readingShelf: true, goals, books: books.map(book => ({
         ...book,
         availability: availabilityByBook.get(book.id) || [],
         cover_urls: coversByBook.get(book.id) || [],

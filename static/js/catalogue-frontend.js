@@ -24,6 +24,9 @@
     : { error: "Could not load the catalogue.", retry: "Retry",
         pending: "Audiobook lookup is pending.", incomplete: "Some providers could not be checked.", empty: "No books found." };
 
+  const { createTracker } = await import("./reading-tracker.mjs");
+  const tracker = createTracker({ lang, cover, bookUrl, reload: load,
+    api: (path, method, body) => request(path, sessionStorage.getItem(tokenKey), method, body) });
   let loadVersion = 0;
   const pendingShelfMoves = new Set();
 
@@ -44,6 +47,7 @@
   function selectShelf() {
     const query = new URLSearchParams(location.search);
     shelf = query.get("archived") === "1" ? "archive" : query.get("reading") === "1" ? "reading" : "active";
+    if (shelf !== "archive") tracker.hide();
     if (randomBook) randomBook.hidden = shelf !== "active";
     if (openAddBook) openAddBook.disabled = shelf === "reading";
     for (const tab of shelfTabs) {
@@ -333,6 +337,10 @@
       const updated = await request(`/catalogue/${book.id}`, sessionStorage.getItem(tokenKey), "PATCH", payload);
       if (!updated) return;
       await load();
+      if (destination === "archive" && !book.archived && updated.book?.finished) {
+        await tracker.review(updated.book, true);
+        return;
+      }
       notify(catalogueText("Moved “{title}” to {shelf}.", { title: book.title, shelf: shelves[destination] }));
     } catch (error) {
       status.textContent = error.message;
@@ -476,6 +484,7 @@
         }
 
         let added = 0;
+        let completedPart;
         let failed = 0;
         const token = sessionStorage.getItem(tokenKey);
         for (const part of parts) {
@@ -489,6 +498,7 @@
             card.append(...cardShelfButtons(result.book));
             button.remove();
             addButtons.delete(part);
+            if (destination === "archive" && result.book.finished) completedPart = result.book;
             added++;
           } catch {
             failed++;
@@ -498,6 +508,13 @@
           added ? catalogueText("{count} added", { count: added }) : "",
           failed ? catalogueText("{count} could not be added. Try again.", { count: failed }) : "",
         ].filter(Boolean).join(" · ");
+        if (completedPart) {
+          try {
+            await tracker.review(completedPart, true);
+          } catch (error) {
+            feedback.textContent = error.message;
+          }
+        }
       } finally {
         adding = false;
         addSeries.disabled = false;
@@ -584,7 +601,7 @@
     return section;
   }
 
-  function showShelf(books) {
+  function showShelf(books, payload) {
     const grid = document.querySelector(".grid");
     const search = document.getElementById("q");
     const counter = document.getElementById("n");
@@ -636,14 +653,15 @@
     function filter() {
       const query = search.value.trim().toLowerCase();
       let visible = 0;
-      for (const { card } of cards) {
-        card.hidden = !card.dataset.s.includes(query);
+      for (const { card, book } of cards) {
+        card.hidden = !card.dataset.s.includes(query) || !tracker.matches(book);
         if (!card.hidden) visible++;
       }
       counter.textContent = visible === 1 ? counter.dataset.one ?? counter.dataset.t.replace("{n}", visible)
         : counter.dataset.t.replace("{n}", visible);
       status.textContent = visible ? "" : messages.empty;
     }
+    if (shelf === "archive" && payload.goals) tracker.show(payload,filter);
     search.oninput = filter;
     filter();
   }
@@ -921,6 +939,12 @@
       }
     });
     actions.append(shelfButton(book));
+    if (book.archived && Object.hasOwn(book, "pages")) {
+      const editReading = element("button","manage-move",lang === "de" ? "Lesedaten" : "Reading data");
+      editReading.type = "button";
+      editReading.onclick = () => tracker.review({ ...book, availability });
+      actions.append(editReading);
+    }
     if (!book.series_only) actions.append(remove);
     const shelfState = element("div", "detail-shelf-state");
     shelfState.append(element("span", "detail-shelf-label",
@@ -1001,7 +1025,7 @@
           return;
         }
         const unavailable = shelf === "reading" && !data.readingShelf;
-        showShelf(unavailable ? [] : data.books);
+        showShelf(unavailable ? [] : data.books, data);
         if (openAddBook) openAddBook.disabled = unavailable;
         if (unavailable) status.textContent = catalogueText("The currently reading shelf needs a catalogue update.");
       };
@@ -1052,11 +1076,13 @@
     feedback.textContent = catalogueText("Adding books…");
     const results = [];
     let added = false;
+    const completed = [];
     try {
       for (const book of books) {
         const result = await request("/catalogue", token, "POST", { ...book, ...destination });
         if (result === null) return;
         added ||= Boolean(result);
+        if (destination.archived && result?.book?.finished) completed.push(result.book);
         results.push(`${result ? catalogueText("Added") : catalogueText("Already exists")} · ${book.title}`);
       }
       addForm.reset();
@@ -1069,7 +1095,14 @@
       feedback.textContent = results.join("\n");
       submit.disabled = false;
       addButton.disabled = false;
-      if (added) load();
+      if (added) await load();
+      for (const [index, book] of completed.entries()) {
+        try {
+          await tracker.review(book, true, completed.length - index);
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      }
     }
   });
 

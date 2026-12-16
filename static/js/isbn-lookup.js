@@ -48,6 +48,8 @@ async function fetchBookMetadataByISBN(isbn) {
 
   const metadata = {
     isbn,
+    pages: info.pageCount,
+    genre: info.categories?.[0],
     title: info.title || "",
     author: info.authors?.join(", ") || "",
     publisher: info.publisher || "",

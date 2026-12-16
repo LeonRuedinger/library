@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90">
+ <defs>
+  <linearGradient id="gold">
+   <stop stop-color="#aa5a04"/><stop offset=".22" stop-color="#ffe999"/>
+   <stop offset=".41" stop-color="#ffbf29"/><stop offset=".78" stop-color="#fff5a5"/><stop offset="1" stop-color="#af6104"/>
+  </linearGradient>
+  <path id="wing" d="M47 22L2 10L10 22L34 29L12 26L20 36L40 40L23 39L34 48L51 48Z"/>
+ </defs>
+ <g fill="url(#gold)" stroke="#83420a" stroke-width="1.8" stroke-linejoin="round">
+  <use href="#wing"/><use href="#wing" transform="translate(120) scale(-1 1)"/>
+  <path d="M56 34H64V61L78 72H42L56 61Z"/>
+  <path d="M42 8Q60 1 78 8V37Q60 54 42 37Z"/>
+  <path fill="none" d="M42 12Q60 6 78 12M42 17Q60 11 78 17"/>
+  <circle cx="60" cy="29" r="6"/>
+  <rect x="34" y="69" width="52" height="16" rx="3" fill="#452617"/>
+  <rect x="38" y="71" width="44" height="12" rx="2"/>
+ </g>
+ <text x="60" y="79.5" font-family="sans-serif" font-weight="bold" font-size="6" text-anchor="middle" fill="#502503">PISTON CUP</text>
+</svg>

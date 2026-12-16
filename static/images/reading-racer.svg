@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 104">
+ <defs>
+  <linearGradient id="green" x2="0" y2="1"><stop stop-color="#f3fa96"/><stop offset=".36" stop-color="#c1df24"/><stop offset=".83" stop-color="#80b114"/><stop offset="1" stop-color="#3b7310"/></linearGradient>
+  <radialGradient id="ruby" cx=".35" cy=".2" r=".8"><stop stop-color="#ff7450"/><stop offset=".5" stop-color="#f72614"/><stop offset="1" stop-color="#a70908"/></radialGradient>
+ </defs>
+ <g stroke="#281819" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+  <path fill="#ffc549" d="M37 68Q78 116 156 71L131 58Z"/>
+  <path fill="url(#green)" d="M118 47Q145 55 146 36C151 4 185 0 203 27L199 30Q217 30 217 46C218 68 184 75 158 63Q151 62 142 73L117 70Z"/>
+  <path fill="#fff" d="M164 23Q162 48 185 43Q190 41 190 36M195 34L200 30L204 35L195 37Z"/>
+  <path fill="#281819" d="M177 31Q177 45 185 39L186 35Z"/>
+  <path fill="none" d="M158 20Q164 17 174 26L191 36M166 49Q185 67 210 47M164 52Q164 47 170 48"/>
+  <path fill="none" stroke="#fff9ba" d="M173 14Q187 11 197 24"/>
+  <path fill="url(#ruby)" d="M9 69Q20 61 34 39C62 -6 122 -8 146 36Q152 51 164 62L153 74C121 71 116 85 77 76L19 77Z"/>
+  <path fill="none" stroke="#99110b" d="M19 66L57 53L64 25L91 14L114 25L137 21M57 53L87 68L118 58L131 42M92 14L96 6"/>
+  <path fill="none" stroke="#ffb28e" stroke-width="4" d="M44 34Q66 9 95 10M84 70L99 71"/>
+  <text x="64" y="58" transform="skewX(-17)" font-family="Arial,sans-serif" font-weight="1000" font-size="55" letter-spacing="-4" stroke-width="5" paint-order="stroke" fill="#ffdb29">95</text>
+ </g>
+</svg>
