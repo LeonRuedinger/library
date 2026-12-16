@@ -383,21 +383,23 @@
     const archive = cardShelfAction(book, "cover-archive-button", label, restore
       ? "M3 4v16m18-16v16M3 12h18M3 20h18M6 6h3v6m2-7h3v7m2-5 2-1 2 6M6 15h4v5m3-6h4v6"
       : "M3 9h18v11H3zM3 9l3-5h12l3 5m-9-5v5m-3 5h6");
-    function bindArchive(button, action) {
-      button.setAttribute("aria-haspopup", "dialog");
-      button.addEventListener("click", async () => {
-        const question = catalogueText(restore ? "Restore this book?" : "Archive this book?");
-        if (await actionDialog(question, { action })) await moveBook(book, restore ? "active" : "archive", button);
+    if (restore) {
+      archive.setAttribute("aria-haspopup", "dialog");
+      archive.addEventListener("click", async () => {
+        if (await actionDialog(catalogueText("Restore this book?"), { action: label })) {
+          await moveBook(book, "active", archive);
+        }
       });
+    } else {
+      archive.addEventListener("click", () => moveBook(book, "archive", archive));
     }
-    bindArchive(archive, label);
     if (book.reading) {
       const finishLabel = catalogueText("Mark as read");
       const finish = cardShelfAction(book, "cover-shelf-button", finishLabel,
         "M2 2h2v20H2z M4 3h18v13H4z M5 4h16v11H5z " +
         "M5 4h4v4H5z M13 4h4v4h-4z M9 8h4v3H9z M17 8h4v3h-4z M5 11h4v4H5z M13 11h4v4h-4z");
       finish.querySelector("path").setAttribute("fill-rule", "evenodd");
-      bindArchive(finish, finishLabel);
+      finish.addEventListener("click", () => moveBook(book, "archive", finish));
       return [archive, finish];
     }
     const reading = cardShelfAction(book, "cover-shelf-button",
