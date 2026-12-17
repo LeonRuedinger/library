@@ -602,6 +602,28 @@
     color: #a1d0b2;
 }
 
+.listen-plan.manual {
+    border-color: currentColor;
+    background: transparent;
+    color: var(--sky);
+}
+
+.provider-icon .listen-plan.manual {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 14px;
+    height: 14px;
+    background: #242129;
+    color: #b7daf4;
+}
+
+.provider-icon .listen-plan.manual svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.5;
+}
+
 .listen-plan.purchase {
     border-color: #6b5344;
     background: #3d302d;

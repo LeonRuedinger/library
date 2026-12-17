@@ -161,6 +161,7 @@ function detailAvailability({ lookup_state_json, ...provider }) {
     if (result.status === "unknown") return { ...provider, lookupFailed: true };
     return provider;
   }
+  if (result.status === "manual_link") return { ...provider, manual: true };
   if (!result || providerLink(provider.provider, result) !== provider.url) return provider;
   const positiveNumber = value => Number.isFinite(value) && value > 0 ? value : null;
   const series = result.series;
@@ -199,7 +200,7 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
          lookup_state_json = CASE
            WHEN excluded.url IS NULL AND book_availability.url IS NOT NULL
                 AND json_valid(book_availability.lookup_state_json)
-                AND json_extract(book_availability.lookup_state_json, '$.status') = 'found'
+                AND json_extract(book_availability.lookup_state_json, '$.status') IN ('found', 'manual_link')
            THEN book_availability.lookup_state_json ELSE excluded.lookup_state_json END
        WHERE CASE WHEN json_extract(CASE WHEN json_valid(book_availability.lookup_state_json)
                                          THEN book_availability.lookup_state_json END, '$.status') = 'manual_removed'
@@ -1590,6 +1591,7 @@ export default {
       const coversByBook = new Map();
       for (const { book_id, cover, lookup_state_json, ...provider } of availability) {
         if (!availabilityByBook.has(book_id)) availabilityByBook.set(book_id, []);
+        if (provider.url && snapshot(lookup_state_json).status === "manual_link") provider.manual = true;
         availabilityByBook.get(book_id).push(optimizer || archived === "1" ? detailAvailability({ ...provider, lookup_state_json }) : provider);
         const image = provider.url && providerCoverUrl(cover, [provider.provider]);
         if (image) {

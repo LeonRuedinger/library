@@ -576,6 +576,13 @@ test("the book editor can clear, add and replace provider links without losing a
   assert.equal((await read("bookbeat")).url, bookbeatUrl);
   assert.equal((await read("storytel")).url, correctUrl + "-alternate");
   assert.equal((await read("storytel")).status, null);
+  assert.equal((await read("storytel")).manual, true);
+  assert.equal((await read("bookbeat")).manual, true);
+  const shelf = (await json("/catalogue")).books[0].availability;
+  assert.equal(shelf.find(row => row.provider === "bookbeat").manual, true);
+  assert.equal(shelf.find(row => row.provider === "audible").manual, undefined);
+  await request(path + "/availability", "POST");
+  assert.equal((await read("bookbeat")).manual, true);
   assert.equal((await read("audible")).url, audibleUrl);
 });
 

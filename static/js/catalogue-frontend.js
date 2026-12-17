@@ -241,6 +241,8 @@
     return providerSearchTemplates[provider].replace("{q}", encodeURIComponent(title));
   }
 
+  const manualLinkText = lang === "de" ? "Link vom Nutzer manuell hinzugefügt" : "Link added manually by the user";
+
   function providerIcons(availability, title, searchUnconfirmed = false) {
     const icons = element("div", "provider-icons");
     for (const [key, name] of Object.entries(providers)) {
@@ -250,8 +252,10 @@
       if (!href && ["none", "unavailable"].includes(entry?.status)) state = "unavailable";
       if (href && ["included", "credit"].includes(entry.status)) state = "included";
       if (href && ["purchase", "buy"].includes(entry.status)) state = "purchase";
+      if (href && entry.manual) state = "manual";
       const icon = element("span", `provider-icon provider-${key} ${state}`);
       const statusText = state === "unavailable" ? strings.none_on.replace("{s}", name)
+        : state === "manual" ? `${name}: ${manualLinkText}`
         : `${name}: ${state === "included" ? strings.st_included
           : state === "purchase" ? strings.st_buy : strings.st_plan_unknown}`;
       icon.title = statusText;
@@ -261,6 +265,7 @@
       image.alt = "";
       image.loading = "lazy";
       icon.append(image);
+      if (state === "manual") icon.append(listenPlan("manual"));
       if (state === "purchase" || state === "unknown") {
         const badge = element("span", `provider-${state}-marker`, state === "purchase" ? "€" : "?");
         badge.setAttribute("aria-hidden", "true");
@@ -270,7 +275,7 @@
       if (destination) {
         const link = element("a", "provider-link");
         link.href = destination;
-        link.setAttribute("aria-label", href ? strings.listen_on.replace("{s}", name)
+        link.setAttribute("aria-label", state === "manual" ? statusText : href ? strings.listen_on.replace("{s}", name)
           : [state === "unavailable" && strings.none_on.replace("{s}", name),
             strings.search_on.replace("{s}", name)].filter(Boolean).join(". "));
         link.target = "_blank";
@@ -708,7 +713,7 @@
     svg.setAttribute("stroke-linecap", "round");
     svg.setAttribute("stroke-linejoin", "round");
     const path = document.createElementNS(svg.namespaceURI, "path");
-    path.setAttribute("d", paths[state]);
+    path.setAttribute("d", paths[state === "manual" ? "included" : state]);
     svg.append(path);
     indicator.append(svg);
     return indicator;
@@ -789,8 +794,9 @@
       const plan = entry?.status;
       const included = href && ["included", "credit"].includes(plan);
       const purchase = href && ["buy", "purchase"].includes(plan);
-      const state = included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
-      const planText = included ? (lang === "de" ? "Enthalten" : "Included")
+      const manual = href && entry.manual;
+      const state = manual ? "manual" : included ? "included" : purchase ? "purchase" : missing ? "unavailable" : "unknown";
+      const planText = manual ? manualLinkText : included ? (lang === "de" ? "Enthalten" : "Included")
         : purchase ? strings.st_buy : missing ? strings.search_on.replace("{s}", name)
         : href ? strings.st_plan_unknown
         : entry?.lookupFailed ? strings.st_check_failed : strings.st_unchecked;
