@@ -1,4 +1,5 @@
 // Read-only Google Books coverage audit. No database or catalogue credentials needed.
+import { requestBooks } from "./google-request.mjs";
 import { readFileSync } from "node:fs";
 import { catalogueRows } from "./genre-csv.mjs";
 import { fileURLToPath } from "node:url";
@@ -11,6 +12,8 @@ const limit = Number(process.argv[3] ?? 20);
 if (!Number.isInteger(limit) || limit < 1) throw Error("Expected a positive sample size");
 const n = Math.min(limit, books.length);
 const counts = {};
+const key = process.env.GOOGLE_BOOKS_API_KEY?.trim();
+console.error(key ? "Google Books API key supplied." : "No Google Books API key supplied.");
 const norm = value => String(value ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 async function lookup({title, author, lang}) {
   const url = new URL("https://www.googleapis.com/books/v1/volumes");
@@ -19,10 +22,7 @@ async function lookup({title, author, lang}) {
     fields: "totalItems,items(volumeInfo(title,authors,language,mainCategory,categories))",
     ...(lang && { langRestrict: lang })
   });
-  const response = await fetch(url, { signal: AbortSignal.timeout(10000),
-    headers: process.env.GOOGLE_BOOKS_API_KEY ? {"X-Goog-Api-Key":process.env.GOOGLE_BOOKS_API_KEY} : {} });
-  if (!response.ok) throw Error("HTTP " + response.status);
-  const data = await response.json();
+  const data = await requestBooks(url, key);
   if (data.totalItems !== 0 && !Array.isArray(data.items)) throw Error("Unexpected Google Books response");
   const matches = (data.items || []).map(item => item.volumeInfo).filter(info =>
     norm(info?.title) === norm(title) && info?.authors?.some(a => norm(a) === norm(author)) &&
