@@ -12,9 +12,17 @@ export const sql = `SELECT b.title, b.author, b.lang, b.genre,
   ON a.book_id = b.id AND a.provider = 'bookbeat'
   WHERE b.series_only = 0 ORDER BY b.id`.replace(/\s+/g, " ");
 
-function readD1() {
+export const allLinksSql = `SELECT b.id, b.title, b.author, b.lang, b.genre,
+  CASE WHEN b.archived = 1 THEN 'read' WHEN b.reading = 1 THEN 'reading' ELSE 'unread' END AS shelf,
+  MAX(CASE WHEN a.provider='bookbeat' THEN a.url END) AS bookbeat,
+  MAX(CASE WHEN a.provider='audible' THEN a.url END) AS audible,
+  MAX(CASE WHEN a.provider='storytel' THEN a.url END) AS storytel
+  FROM books b LEFT JOIN book_availability a ON b.id=a.book_id
+  WHERE b.series_only=0 GROUP BY b.id ORDER BY b.id`.replace(/\s+/g," ");
+
+export function readD1(allLinks = false) {
   // All command arguments are fixed. No user or database values enter the shell.
-  const output = execSync(`npx --yes wrangler@4 d1 execute library-catalogue-dev --remote --json --command "${sql}"`,
+  const output = execSync(`npx --yes wrangler@4 d1 execute library-catalogue-dev --remote --json --command "${allLinks ? allLinksSql : sql}"`,
     { cwd: fileURLToPath(new URL("../", import.meta.url)),
       timeout: 60000, stdio: ["ignore","pipe","inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   const [query] = JSON.parse(output.trim());
@@ -57,7 +65,7 @@ export function inspectBook(data, id) {
     providerTitle:book.title, fields, keys:Object.keys(book) };
 }
 
-async function edge(id) {
+export async function edge(id) {
   const response = await fetch("https://edge.bookbeat.com/api/books/49/" + id, {
     headers: { "User-Agent":"library-audiobook-lookup/1.0", Accept:"application/json" },
     redirect:"error", signal:AbortSignal.timeout(12000)

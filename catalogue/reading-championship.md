@@ -27,3 +27,9 @@ Review mapped titles for accuracy and inspect ambiguous and unmapped labels befo
 Run `node catalogue/maintenance/bookbeat-audit.mjs` from the repository root with Node 22+ and a signed-in Wrangler session. The script runs one SELECT on library-catalogue-dev using catalogue/wrangler.jsonc. It includes all three shelves and excludes hidden series suggestions. Only numeric BookBeat IDs are sent to the German Edge endpoint. No database changes are made.
 
 The UTF-8 file bookbeat-genres.json includes book titles, authors, shelves, existing genres and candidate category fields. Review it before sharing. The suggested genres use the preliminary Google mapping for comparison only. Missing recognized fields do not prove that the API lacks genres. Check responseKeys and fields for unfamiliar names and numeric IDs. A non-null stopped reason means the report is partial.
+
+## Combined provider audit
+
+Run `node catalogue/maintenance/provider-genres.mjs` from the repository root. It reads remote D1, reuses bookbeat-genres.json by provider ID, and checks all linked Audible and Storytel editions. Audible uses category ladders. Storytel uses title search with an exact linked ID check and tries structured book metadata on the linked page when needed. Missing search fields alone do not establish that a provider lacks genres.
+
+The UTF-8 provider-genres.json report includes shelf and title information. Re-running reuses positive results from that file. Pass --fresh to ignore that cache. The separate BookBeat report is still reused. Check stopped and the provider statuses before interpreting the totals. afterSavedAndBookbeat counts linked books still needing a suggestion. The remaining groups partition those books into single-provider suggestions, agreement, conflicts and gaps. The review list includes conflicts and gaps. All suggestions are provisional. No assignments are written to D1.

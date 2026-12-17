@@ -1,3 +1,4 @@
+import { allLinksSql } from "../maintenance/bookbeat-audit.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +16,10 @@ test("D1 audit includes all shelves and unlinked titles but excludes series sugg
   db.exec("INSERT INTO book_availability(book_id,provider,url) VALUES('read','audible','other'),('reading','bookbeat','https://www.bookbeat.com/de/book/123')");
   db.exec("PRAGMA query_only=ON");
   const rows = db.prepare(sql).all();
+  const combined = db.prepare(allLinksSql).all();
+  assert.equal(combined.length,3);
+  assert.equal(combined[0].audible,"other");
+  assert.equal(combined[1].bookbeat,"https://www.bookbeat.com/de/book/123");
   assert.deepEqual(rows.map(row => row.shelf), ["read","reading","unread"]);
   assert.equal(rows[0].url,null);
   assert.equal(bookbeatId(rows[1].url),"123");
