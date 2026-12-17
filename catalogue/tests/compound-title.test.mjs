@@ -69,3 +69,46 @@ test("manual retry preserves provider rejection reasons on the book detail page"
   assert.equal(trace("bookbeat").candidates[0].reason, "author");
   assert.equal(trace("storytel").error, "HTTP 503");
 });
+
+test("retry saves the reported German series listings and preserves a removed Audible URL", async t => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readFileSync } = await import("node:fs");
+  const { catalogueClient } = await import("./client.mjs");
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const print = "Silver & Poison - Das Elixier der Lüge";
+  db.prepare(`INSERT INTO books(id,normalized_key,title,author,publisher,lang,sort_order,lookup_state)
+    VALUES('silver','silver',?,?,'','de',1,'checked')`).run(print, author);
+  const removedUrl = "https://www.audible.de/pd/B000000001";
+  db.prepare(`INSERT INTO book_availability(book_id,provider,status,lookup_state_json)
+    VALUES('silver','audible','unavailable',?)`).run(JSON.stringify({status:"manual_removed",removedUrl}));
+  const listing = "Silver & Poison, Band 1: Das Elixier der Lügen (Silver & Poison, 1)";
+  const record = {title:listing, author, authors:[{name:author}], language:"de"};
+  t.mock.method(globalThis, "fetch", async input => {
+    const url = new URL(input);
+    switch (url.hostname) {
+      case "api.audible.de": return Response.json(url.searchParams.has("title") ?
+        {products:[{title:print, language:"german", authors:record.authors, asin:"B000000001"}]} : {product:{}});
+      case "search-api.bookbeat.com": return Response.json({_embedded:{books:[{
+        ...record, language:"German", audiobookisbn:"1", id:1, audiobooksinglesale:null,
+        shareurl:"https://www.bookbeat.com/de/book/1"}]}});
+      case "edge.bookbeat.com": return Response.json({audiobooklength:3600});
+      case "api.storytel.net": return Response.json({items:[{...record,
+        formats:[{type:"abook", availabilityInfo:[{type:"subscription"}]}],
+        shareUrl:"https://www.storytel.com/de/books/test-1"}]});
+      default: return new Response(null,{status:404});
+    }
+  });
+  const { request,json } = catalogueClient(db);
+  await request("/catalogue/silver/availability","POST");
+  const { availability } = await json("/catalogue/silver");
+  assert.deepEqual(availability.filter(row => row.url).map(row => row.provider), ["bookbeat","storytel"]);
+  const audible = availability.find(row => row.provider === "audible");
+  assert.equal(audible.url, null);
+  assert.equal(audible.removedUrl, removedUrl);
+  record.title = listing.replace("Elixier der Lügen","Feuer der Wahrheit");
+  const rejected = await lookupAvailability(title,author,"de");
+  assert.equal(rejected.storytel.status,"not_found");
+  assert.equal(rejected.bookbeat.status,"not_found");
+});

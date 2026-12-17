@@ -857,7 +857,8 @@
     const savedLinks = element("fieldset", "metadata-provider-links");
     savedLinks.append(element("legend", "", catalogueText("Audiobook links")));
     for (const [provider, name] of Object.entries(providers)) {
-      const previousUrl = availability.find(entry => entry.provider === provider)?.url ?? null;
+      const entry = availability.find(item => item.provider === provider);
+      const previousUrl = entry?.url ?? null;
       const label = element("label", "", name);
       const input = element("input");
       input.type = "url";
@@ -867,6 +868,20 @@
       input.value = previousUrl ?? "";
       label.append(input);
       savedLinks.append(label);
+      const removedUrl = httpsLink(entry?.removedUrl);
+      if (!previousUrl && removedUrl) {
+        const restore = element("button", "detail-about-lookup", lang === "de"
+          ? "Entfernten Link einfügen" : "Insert removed link");
+        restore.type = "button";
+        restore.addEventListener("click", () => {
+          if (!input.value) input.value = removedUrl;
+          restore.disabled = true;
+          input.focus();
+          input.select();
+        });
+        input.addEventListener("input", () => { restore.disabled = Boolean(input.value); });
+        savedLinks.append(restore);
+      }
       linkFields.push({ input, provider, previousUrl });
     }
     form.append(savedLinks);

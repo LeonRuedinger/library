@@ -823,19 +823,39 @@ async function volumeMatches(provider, records, title, author, language, signal,
   const full = normalizeMatch(title);
   const suffix = normalizeMatch(volume);
   const series = normalizeMatch(title.slice(0, -volume.length));
+  // Some providers repeat the series and number around the volume title.
+  // Strip only matching labels, e.g. "Series, Band 1: Title (Series, 1)".
+  function numberedVolume(m) {
+    const name = normalizeMatch(m.title).replace(/ (?:ungekürzt|vollständige lesung|das hörbuch)$/u, "");
+    if (!name.startsWith(series + " ")) return null;
+    const match = name.slice(series.length + 1).match(/^(?:band |teil )?(\d+) (.+)$/u);
+    if (!match) return null;
+    const repeated = " " + series + " " + match[1];
+    const part = match[2].endsWith(repeated) ? match[2].slice(0, -repeated.length) : match[2];
+    // Allow a final inflection such as Lüge/Lügen only on a long matching subtitle.
+    if (part === suffix || (suffix.length >= 12 && (part === suffix + "n" || suffix === part + "n"))) {
+      return part;
+    }
+    return null;
+  }
   function rejection(m) {
     if (!m.url) return "missing URL";
     if (!m.exactAuthor) return "author";
     if (AUDIOBOOK_LANGUAGES[String(m.lang).toLowerCase()] !== language) return "language";
     if (m.score < MATCH_THRESHOLD) return "score < 0.80";
     const name = normalizeMatch(m.title).replace(/ (?:ungekürzt|vollständige lesung|das hörbuch)$/u, "");
-    if (name === suffix || name === full ||
-        (name.startsWith(series + " ") && name.endsWith(" " + suffix) &&
-          /^(?:band |teil )?\d+$/.test(name.slice(series.length, -suffix.length).trim()))) return null;
+    if (name === suffix || name === full || numberedVolume(m)) return null;
     return "volume title";
   }
   function editions(items, query) {
     const scored = score(items, volume, author, language);
+    for (const m of scored) {
+      const part = numberedVolume(m);
+      if (part && m.exactAuthor && AUDIOBOOK_LANGUAGES[String(m.lang).toLowerCase()] === language) {
+        m.score = Math.max(m.score, audiobookScore(volume, author, language, part, language, "", 1));
+      }
+    }
+    scored.sort(rankMatches);
     report(query, items, scored, m => rejection(m) ?? "passed");
     return scored.filter(m => !rejection(m));
   }

@@ -547,7 +547,7 @@ test("the book editor can clear, add and replace provider links without losing a
   const read = async provider => (await json(path)).availability.find(entry => entry.provider === provider);
   assert.equal((await read("audible")).url, audibleUrl);
   assert.deepEqual(await read("storytel"), {
-    provider: "storytel", url: null, status: "unavailable", note: null,
+    provider: "storytel", url: null, status: "unavailable", note: null, removedUrl: wrongUrl,
   });
 
   let offer = wrongUrl + "?source=search";

@@ -1539,7 +1539,14 @@ export default {
         ]);
         if (!book) return json({ error: "Book not found." }, 404);
         const firstPublishedYear = await readFirstPublication(env.CATALOGUE_DB, id);
-        const providerAvailability = availability.map(detailAvailability);
+        const providerAvailability = availability.map(row => {
+          const entry = detailAvailability(row);
+          const saved = snapshot(row.lookup_state_json);
+          if (!entry.url && saved.status === "manual_removed") {
+            entry.removedUrl = providerLink(row.provider, { status: "found", url: saved.removedUrl });
+          }
+          return entry;
+        });
         const series = await seriesMembership(env.CATALOGUE_DB, book, providerAvailability);
         return json({
           book: { ...book, series, first_published_year: firstPublishedYear ?? null,
