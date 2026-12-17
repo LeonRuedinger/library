@@ -745,7 +745,7 @@
       const path = `/catalogue/${book.id}`;
       const token = sessionStorage.getItem(tokenKey);
       try {
-        if (!await request(path + "/availability", token, "POST")) return;
+        if (!await request(path + "/availability?force=1", token, "POST")) return;
         sessionStorage.setItem(key, String(Date.now() + 60000));
         // The Worker acknowledges the request before it saves provider results.
         for (let attempt = 0; attempt < 16; attempt++) {
@@ -756,7 +756,7 @@
           if (!update.book.checked_at || update.book.checked_at === book.checked_at) continue;
           showBook(update);
           const note = marker.querySelector(".detail-listening [role=status]");
-          if (note) note.textContent = update.book.lookup_state === "pending"
+          if (note && !update.availability.some(item => httpsLink(item.url))) note.textContent = update.book.lookup_state === "pending"
             ? messages.incomplete : catalogueText("No audiobook links found.");
           return;
         }
@@ -1043,8 +1043,14 @@
     shelfState.append(element("span", "detail-shelf-label",
       book.series_only ? catalogueText("Series book") : shelves[bookShelf(book)]), actions);
     const audio = listening(availability, book.title);
-    if (!availability.some(item => providers[item.provider] && httpsLink(item.url))) {
+    if (!availability.some(item => providers[item.provider] && httpsLink(item.url)) ||
+        availability.some(item => item.manual || item.removedUrl)) {
       appendAudioRetry(audio, book);
+      if (availability.some(item => item.manual || item.removedUrl)) {
+        audio.append(element("p", "foot", lang === "de"
+          ? "Die Suche ersetzt gespeicherte Links und kann entfernte Links wiederherstellen."
+          : "Searching replaces saved links and can restore removed links."));
+      }
       if (lookupDetails?.length) {
         const details = element("details", "foot");
         const report = element("pre", "", JSON.stringify(lookupDetails, null, 2));

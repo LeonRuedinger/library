@@ -107,6 +107,9 @@ test("retry saves the reported German series listings and preserves a removed Au
   const audible = availability.find(row => row.provider === "audible");
   assert.equal(audible.url, null);
   assert.equal(audible.removedUrl, removedUrl);
+  await request("/catalogue/silver/availability?force=1", "POST");
+  const refreshed = await json("/catalogue/silver");
+  assert.equal(refreshed.availability.find(row => row.provider === "audible").url, removedUrl);
   record.title = listing.replace("Elixier der Lügen","Feuer der Wahrheit");
   const rejected = await lookupAvailability(title,author,"de");
   assert.equal(rejected.storytel.status,"not_found");

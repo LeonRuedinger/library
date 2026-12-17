@@ -551,8 +551,10 @@ test("the book editor can clear, add and replace provider links without losing a
   });
 
   let offer = wrongUrl + "?source=search";
+  let outage = false;
   t.mock.method(globalThis, "fetch", async input => {
     const { hostname } = new URL(input);
+    if (outage && hostname === "api.audible.de") return new Response(null, {status:503});
     if (hostname === "api.storytel.net") return Response.json({ items: [{
       title, language: "en", shareUrl: offer, authors: [{ name: author }],
       formats: [{ type: "abook", availabilityInfo: [{ type: "subscription" }] }],
@@ -583,6 +585,15 @@ test("the book editor can clear, add and replace provider links without losing a
   assert.equal(shelf.find(row => row.provider === "audible").manual, undefined);
   await request(path + "/availability", "POST");
   assert.equal((await read("bookbeat")).manual, true);
+  assert.equal((await read("audible")).url, audibleUrl);
+  await json(path, "PATCH", { metadata, providerLinks: [
+    { provider: "storytel", previousUrl: correctUrl, url: correctUrl + "-manual" },
+  ] });
+  outage = true;
+  await request(path + "/availability?force=1", "POST");
+  assert.equal((await read("bookbeat")).url, null);
+  assert.equal((await read("storytel")).url, correctUrl);
+  assert.equal((await read("storytel")).manual, undefined);
   assert.equal((await read("audible")).url, audibleUrl);
 });
 

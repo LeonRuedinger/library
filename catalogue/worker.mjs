@@ -176,7 +176,7 @@ function detailAvailability({ lookup_state_json, ...provider }) {
   };
 }
 
-function availabilityStatements(db, bookId, results, attemptedAt) {
+function availabilityStatements(db, bookId, results, attemptedAt, force = false) {
   let incomplete = false;
 
   const updates = Object.entries(results).map(([provider, result]) => {
@@ -186,10 +186,11 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
     const status = url && PROVIDER_STATUSES.has(result.availability) ? result.availability
       : ["not_found", "review"].includes(result.status) ? "none" : null;
 
-    return db.prepare(
-      `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
-       SELECT id, ?, ?, ?, ?, ? FROM books WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)
-       ON CONFLICT (book_id, provider) DO UPDATE SET
+    // Only an explicit retry can supersede a manual removal. A provider
+    // outage supplies no replacement result, so retain any saved link.
+    const update = force && !failed ? `
+         url = excluded.url, status = excluded.status, note = excluded.note,
+         lookup_state_json = excluded.lookup_state_json` : `
          url = COALESCE(excluded.url, book_availability.url),
          status = CASE WHEN excluded.url IS NULL
                             AND (book_availability.url IS NOT NULL OR book_availability.status = 'unavailable')
@@ -207,7 +208,12 @@ function availabilityStatements(db, bookId, results, attemptedAt) {
                   THEN excluded.url IS NOT NULL AND
                        substr(excluded.url || '?', 1, instr(excluded.url || '?', '?') - 1) !=
                        json_extract(book_availability.lookup_state_json, '$.removedUrl')
-                  ELSE 1 END`
+                  ELSE 1 END`;
+    return db.prepare(
+      `INSERT INTO book_availability (book_id, provider, url, status, note, lookup_state_json)
+       SELECT id, ?, ?, ?, ?, ? FROM books WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)
+       ON CONFLICT (book_id, provider) DO UPDATE SET
+         ${update}`
     ).bind(provider, url, status, url ? result.note ?? null : null,
       JSON.stringify({ ...result, ts: attemptedAt }), bookId, attemptedAt);
   });
@@ -432,11 +438,11 @@ async function bibliographyStatements(db, book, results, isbnDescription) {
   return statements;
 }
 
-async function refreshAvailability(db, book, isbnDescription, diagnostics) {
+async function refreshAvailability(db, book, isbnDescription, diagnostics, force) {
   const attemptedAt = new Date().toISOString();
   const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase(), {}, diagnostics);
   const bibliography = await bibliographyStatements(db, book, results, isbnDescription);
-  await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt)]);
+  await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt, force)]);
   await saveDiscoveredSeries(db, book, results);
 }
 
@@ -927,8 +933,8 @@ async function refreshScheduledBook(db, book, now) {
   return outcomes;
 }
 
-function scheduleAvailability(ctx, db, book, isbnDescription, diagnostics = false) {
-  ctx.waitUntil(refreshAvailability(db, book, isbnDescription, diagnostics).catch(error => {
+function scheduleAvailability(ctx, db, book, isbnDescription, diagnostics = false, force = false) {
+  ctx.waitUntil(refreshAvailability(db, book, isbnDescription, diagnostics, force).catch(error => {
     console.error("Could not save catalogue availability", book.id, error.message);
   }));
 }
@@ -1305,7 +1311,7 @@ export default {
           "SELECT id, title, author, lang, description FROM books WHERE id = ?"
         ).bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
-        scheduleAvailability(ctx, env.CATALOGUE_DB, book, undefined, true);
+        scheduleAvailability(ctx, env.CATALOGUE_DB, book, undefined, true, url.searchParams.get("force") === "1");
         return json({ id }, 202);
       }
 
