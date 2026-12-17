@@ -21,3 +21,9 @@ Review mapped titles for accuracy and inspect ambiguous and unmapped labels befo
 - Use the completion month. At month end choose a favorite, advance a sole book automatically and skip empty months. Allow catch-up and undo.
 - The first monthly pick becomes champion. Each subsequent pick faces the reigning champion. Track defenses and a timeline of results. Award an annual trophy and keep past champions in a Hall of Fame.
 - Show both book covers with arms and boxing gloves. The selected book lands the knockout punch. The other tumbles to the canvas and remains down with comic stars circling overhead. The turtle mascot races in as referee and raises the winning book’s arm. Mirror the choreography for either winner and provide a reduced-motion result.
+
+## BookBeat Edge audit against remote D1
+
+Run `node catalogue/maintenance/bookbeat-audit.mjs` from the repository root with Node 22+ and a signed-in Wrangler session. The script runs one SELECT on library-catalogue-dev using catalogue/wrangler.jsonc. It includes all three shelves and excludes hidden series suggestions. Only numeric BookBeat IDs are sent to the German Edge endpoint. No database changes are made.
+
+The UTF-8 file bookbeat-genres.json includes book titles, authors, shelves, existing genres and candidate category fields. Review it before sharing. The suggested genres use the preliminary Google mapping for comparison only. Missing recognized fields do not prove that the API lacks genres. Check responseKeys and fields for unfamiliar names and numeric IDs. A non-null stopped reason means the report is partial.
