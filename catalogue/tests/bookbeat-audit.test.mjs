@@ -33,3 +33,13 @@ test("Edge audit handles duplicates, missing links, multiple categories and rate
   assert.equal(inspectBook({genreIds:[1,2]},"12").status,"fields_without_labels");
   assert.equal(inspectBook({id:13},"12").status,"id_mismatch");
 });
+
+test("checkpoints retain completed results before the next request", async () => {
+  const rows = [1,2].map(id => ({lang:"de", url:"https://www.bookbeat.com/de/book/"+id}));
+  const saved = [];
+  await audit(rows, async () => ({status:"mapped"}), async () => {}, report => saved.push(report));
+  assert.deepEqual(saved.map(r => r.summary.attempted), [0,1,2]);
+  assert.equal(saved[1].summary.stopped, "in_progress");
+  assert.deepEqual(saved[1].books.map(b => b.status), ["mapped","not_checked"]);
+  assert.equal(saved[2].summary.stopped, null);
+});

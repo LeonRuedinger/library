@@ -1,6 +1,6 @@
 // Run from any directory with Node 22+ and a logged-in Wrangler session.
 import { execSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -14,9 +14,9 @@ export const sql = `SELECT b.title, b.author, b.lang, b.genre,
 
 function readD1() {
   // All command arguments are fixed. No user or database values enter the shell.
-  const output = execSync(`npx wrangler d1 execute library-catalogue-dev --remote --json --command "${sql}"`,
+  const output = execSync(`npx --yes wrangler@4 d1 execute library-catalogue-dev --remote --json --command "${sql}"`,
     { cwd: fileURLToPath(new URL("../", import.meta.url)),
-      stdio: ["inherit","pipe","inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+      timeout: 60000, stdio: ["ignore","pipe","inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   const [query] = JSON.parse(output.trim());
   if (!query?.success || !Array.isArray(query.results)) throw Error("Unexpected Wrangler D1 response");
   return query.results;
@@ -66,10 +66,11 @@ async function edge(id) {
   return inspectBook(await response.json(), id);
 }
 
-export async function audit(rows, lookup = edge, pause = delay) {
+export async function audit(rows, lookup = edge, pause = delay, save) {
   const ids = [...new Set(rows.map(row => bookbeatId(row.url)).filter(Boolean))];
   const results = new Map();
   let stopped = null;
+  if (save && ids.length) save(reportFor(rows, ids, results, "in_progress"));
   for (const id of ids) {
     if (results.size) await pause(500);
     try {
@@ -80,8 +81,15 @@ export async function audit(rows, lookup = edge, pause = delay) {
       stopped = error.cause?.code || error.name;
       results.set(id, {status:"request_failed"});
     }
+    if (save && !stopped && results.size < ids.length) save(reportFor(rows, ids, results, "in_progress"));
     if (stopped) break;
   }
+  const report = reportFor(rows, ids, results, stopped);
+  save?.(report);
+  return report;
+}
+
+function reportFor(rows, ids, results, stopped) {
   const counts = {}, languages = Object.create(null), labels = Object.create(null), keys = new Set();
   const books = rows.map(({url,...book}) => {
     const id = bookbeatId(url);
@@ -100,11 +108,23 @@ export async function audit(rows, lookup = edge, pause = delay) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const rows = readD1();
-  console.error(`Read ${rows.length} catalogue books from remote D1. Checking BookBeat…`);
-  const report = await audit(rows);
   const output = resolve("bookbeat-genres.json");
-  writeFileSync(output, JSON.stringify(report,null,2), "utf8");
+  console.error("Starting Wrangler and reading remote D1 (60 second timeout)…");
+  let rows;
+  try {
+    rows = readD1();
+  } catch (error) {
+    console.error("D1 read failed:", error.code ?? error.message.split("\n")[0]);
+    console.error("Run npx wrangler@4 whoami and, if signed out, npx wrangler@4 login. Then retry.");
+    process.exit(1);
+  }
+  console.error(`Read ${rows.length} books. Saving progress to ${output}`);
+  const report = await audit(rows, edge, delay, snapshot => {
+    const temp = output + ".tmp";
+    writeFileSync(temp, JSON.stringify(snapshot, null, 2), "utf8");
+    renameSync(temp, output);
+    console.error(`BookBeat ${snapshot.summary.attempted}/${snapshot.summary.distinctIds} saved`);
+  });
   console.log(report.summary, output);
   if (report.summary.stopped) process.exitCode = 1;
 }
