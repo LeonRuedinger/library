@@ -40,3 +40,32 @@ for (const valid of [true, false]) {
     }
   });
 }
+
+test("manual retry preserves provider rejection reasons on the book detail page", async t => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readFileSync } = await import("node:fs");
+  const { catalogueClient } = await import("./client.mjs");
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  db.prepare(`INSERT INTO books(id,normalized_key,title,author,publisher,lang,sort_order,lookup_state)
+    VALUES('silver','silver',?,?,'','de',1,'checked')`).run(title, author);
+  t.mock.method(globalThis, "fetch", async input => {
+    const url = new URL(input);
+    if (url.hostname === "api.audible.de") return Response.json({ products: [] });
+    if (url.hostname === "api.storytel.net") return new Response(null, {status: 503});
+    if (url.hostname === "search-api.bookbeat.com") return Response.json({ _embedded: { books: [
+      { title: subtitle, language: "de", author: "Another Author", audiobookisbn: "1",
+        shareurl: "https://www.bookbeat.com/de/book/1" }
+    ] } });
+    return new Response(null, {status: 404});
+  });
+  const { request,json } = catalogueClient(db);
+  assert.equal((await request("/catalogue/silver/availability","POST")).status,202);
+  const { lookupDetails } = await json("/catalogue/silver");
+  const trace = key => lookupDetails.find(row => row.provider === key).trace.at(-1);
+  assert.equal(trace("audible").query, subtitle);
+  assert.equal(trace("audible").returned, 0);
+  assert.equal(trace("bookbeat").candidates[0].reason, "author");
+  assert.equal(trace("storytel").error, "HTTP 503");
+});

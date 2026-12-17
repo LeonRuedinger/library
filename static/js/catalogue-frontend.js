@@ -956,7 +956,7 @@
     });
   }
 
-  function showBook({ book, availability }) {
+  function showBook({ book, availability, lookupDetails }) {
     const hero = document.querySelector(".hero");
     const heading = hero.querySelector("h1");
     hero.querySelector(".cover")?.remove();
@@ -1024,6 +1024,13 @@
     const audio = listening(availability, book.title);
     if (!availability.some(item => providers[item.provider] && httpsLink(item.url))) {
       appendAudioRetry(audio, book);
+      if (lookupDetails?.length) {
+        const details = element("details", "foot");
+        const report = element("pre", "", JSON.stringify(lookupDetails, null, 2));
+        report.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;text-align:left";
+        details.append(element("summary", "", lang === "de" ? "Suchdetails" : "Search details"), report);
+        audio.append(details);
+      }
     }
     marker.append(shelfState, audio);
     if (book.checked_at) marker.append(element("p", "foot", strings.checked.replace("{d}", formatDate(book.checked_at))));

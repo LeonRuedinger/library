@@ -803,9 +803,18 @@ function audibleTitleAlias(title) {
 }
 
 // Print metadata can join a series name and its volume title without punctuation.
-async function volumeMatches(provider, records, title, author, language, signal) {
+async function volumeMatches(provider, records, title, author, language, signal, trace) {
+  function report(query, rows, scored, reason) {
+    trace?.push({ query, returned: rows.length, scored: scored.length,
+      candidates: scored.slice(0, 3).map(m => ({
+        title: String(m.title).slice(0, 160), language: m.lang, score: +m.score.toFixed(3),
+        exactAuthor: m.exactAuthor, reason: reason(m)
+      })) });
+  }
   const [search, score] = SERIES_SEARCH[provider];
   const matches = score(records, title, author, language);
+  report(title, records, matches, m => m.authorMatches === false ? "author" :
+    m.score < MATCH_THRESHOLD ? "score < 0.80" : "passed");
   if (language !== "de" || !author || matches.some(m =>
     m.score >= MATCH_THRESHOLD && m.authorMatches !== false)) return matches;
 
@@ -814,25 +823,31 @@ async function volumeMatches(provider, records, title, author, language, signal)
   const full = normalizeMatch(title);
   const suffix = normalizeMatch(volume);
   const series = normalizeMatch(title.slice(0, -volume.length));
-  function editions(items) {
-    return score(items, volume, author, language).filter(m => {
-      const name = normalizeMatch(m.title).replace(/ (?:ungekürzt|vollständige lesung|das hörbuch)$/u, "");
-      return m.url && m.exactAuthor && m.score >= MATCH_THRESHOLD &&
-        AUDIOBOOK_LANGUAGES[String(m.lang).toLowerCase()] === language &&
-        (name === suffix || name === full ||
-          (name.startsWith(series + " ") && name.endsWith(" " + suffix) &&
-            /^(?:band |teil )?\d+$/.test(name.slice(series.length, -suffix.length).trim())));
-    });
+  function rejection(m) {
+    if (!m.url) return "missing URL";
+    if (!m.exactAuthor) return "author";
+    if (AUDIOBOOK_LANGUAGES[String(m.lang).toLowerCase()] !== language) return "language";
+    if (m.score < MATCH_THRESHOLD) return "score < 0.80";
+    const name = normalizeMatch(m.title).replace(/ (?:ungekürzt|vollständige lesung|das hörbuch)$/u, "");
+    if (name === suffix || name === full ||
+        (name.startsWith(series + " ") && name.endsWith(" " + suffix) &&
+          /^(?:band |teil )?\d+$/.test(name.slice(series.length, -suffix.length).trim()))) return null;
+    return "volume title";
   }
-  const existing = editions(records);
-  const found = existing.length ? existing : editions(await search(volume, signal));
+  function editions(items, query) {
+    const scored = score(items, volume, author, language);
+    report(query, items, scored, m => rejection(m) ?? "passed");
+    return scored.filter(m => !rejection(m));
+  }
+  const existing = editions(records, volume + " (rescore)");
+  const found = existing.length ? existing : editions(await search(volume, signal), volume);
   return [...found, ...matches];
 }
 
-async function lookupAudible(title, author, expectedLanguage, signal) {
+async function lookupAudible(title, author, expectedLanguage, signal, trace) {
   try {
     const products = await audibleApiProducts(title, signal);
-    const matches = await volumeMatches("audible", products, title, author, expectedLanguage, signal);
+    const matches = await volumeMatches("audible", products, title, author, expectedLanguage, signal, trace);
 
     let best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
     let matchedAlias = false;
@@ -891,6 +906,8 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
       };
     }
   } catch (error) {
+    trace?.push({ error: signal.aborted ? "timeout" :
+      String(error?.message).match(/HTTP [0-9]{3}/)?.[0] ?? "request or response error" });
     console.error("Audible availability lookup failed:", error?.message || String(error));
     return {
       status: "unknown",
@@ -899,10 +916,10 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
   }
 }
 
-async function lookupStorytel(title, author, expectedLanguage, signal) {
+async function lookupStorytel(title, author, expectedLanguage, signal, trace) {
   try {
     const items = await storytelApiBooks(title, signal);
-    const matches = await volumeMatches("storytel", items, title, author, expectedLanguage, signal);
+    const matches = await volumeMatches("storytel", items, title, author, expectedLanguage, signal, trace);
 
     const best = matches.find(match => match.authorMatches && match.score >= MATCH_THRESHOLD);
     if (!best) {
@@ -932,6 +949,8 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
       };
     }
   } catch (error) {
+    trace?.push({ error: signal.aborted ? "timeout" :
+      String(error?.message).match(/HTTP [0-9]{3}/)?.[0] ?? "request or response error" });
     console.error("Storytel availability lookup failed:", error?.message || String(error));
     return {
       status: "unknown",
@@ -940,10 +959,10 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
   }
 }
 
-async function lookupBookbeat(title, author, expectedLanguage, signal) {
+async function lookupBookbeat(title, author, expectedLanguage, signal, trace) {
   try {
     const books = await bookbeatApiBooks(title, signal);
-    const matches = await volumeMatches("bookbeat", books, title, author, expectedLanguage, signal);
+    const matches = await volumeMatches("bookbeat", books, title, author, expectedLanguage, signal, trace);
 
     const best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
 
@@ -984,6 +1003,8 @@ async function lookupBookbeat(title, author, expectedLanguage, signal) {
       };
     }
   } catch (error) {
+    trace?.push({ error: signal.aborted ? "timeout" :
+      String(error?.message).match(/HTTP [0-9]{3}/)?.[0] ?? "request or response error" });
     console.error("BookBeat availability lookup failed:", error?.message || String(error));
     return {
       status: "unknown",
@@ -1025,17 +1046,22 @@ export async function lookupSeriesEdition(provider, book, expectedSeries, signal
   return null;
 }
 
-export async function lookupAvailability(title, author, language, seriesMatches = {}) {
+export async function lookupAvailability(title, author, language, seriesMatches = {}, diagnostics = false) {
   const expectedLanguage = Object.hasOwn(AUDIOBOOK_LANGUAGES, language)
     ? AUDIOBOOK_LANGUAGES[language] : null;
   const lookupTitle = audiobookTitle(title, author, expectedLanguage);
   const signal = AbortSignal.timeout(22000);
+  const traces = diagnostics ? { audible: [], storytel: [], bookbeat: [] } : {};
   const [audible, storytel, bookbeat] = await Promise.all([
-    seriesMatches.audible ?? lookupAudible(lookupTitle, author, expectedLanguage, signal),
-    seriesMatches.storytel ?? lookupStorytel(lookupTitle, author, expectedLanguage, signal),
-    seriesMatches.bookbeat ?? lookupBookbeat(lookupTitle, author, expectedLanguage, signal),
+    seriesMatches.audible ?? lookupAudible(lookupTitle, author, expectedLanguage, signal, traces.audible),
+    seriesMatches.storytel ?? lookupStorytel(lookupTitle, author, expectedLanguage, signal, traces.storytel),
+    seriesMatches.bookbeat ?? lookupBookbeat(lookupTitle, author, expectedLanguage, signal, traces.bookbeat),
   ]);
-  return { audible, storytel, bookbeat };
+  const results = { audible, storytel, bookbeat };
+  for (const [key, trace] of Object.entries(traces)) {
+    if (results[key].status !== "found") results[key].trace = trace;
+  }
+  return results;
 }
 
 function seriesId(value) {

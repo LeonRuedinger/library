@@ -431,9 +431,9 @@ async function bibliographyStatements(db, book, results, isbnDescription) {
   return statements;
 }
 
-async function refreshAvailability(db, book, isbnDescription) {
+async function refreshAvailability(db, book, isbnDescription, diagnostics) {
   const attemptedAt = new Date().toISOString();
-  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase());
+  const results = await lookupAvailability(book.title, book.author, book.lang.toLowerCase(), {}, diagnostics);
   const bibliography = await bibliographyStatements(db, book, results, isbnDescription);
   await db.batch([...bibliography, ...availabilityStatements(db, book.id, results, attemptedAt)]);
   await saveDiscoveredSeries(db, book, results);
@@ -926,8 +926,8 @@ async function refreshScheduledBook(db, book, now) {
   return outcomes;
 }
 
-function scheduleAvailability(ctx, db, book, isbnDescription) {
-  ctx.waitUntil(refreshAvailability(db, book, isbnDescription).catch(error => {
+function scheduleAvailability(ctx, db, book, isbnDescription, diagnostics = false) {
+  ctx.waitUntil(refreshAvailability(db, book, isbnDescription, diagnostics).catch(error => {
     console.error("Could not save catalogue availability", book.id, error.message);
   }));
 }
@@ -1304,7 +1304,7 @@ export default {
           "SELECT id, title, author, lang, description FROM books WHERE id = ?"
         ).bind(id).first();
         if (!book) return json({ error: "Book not found." }, 404);
-        scheduleAvailability(ctx, env.CATALOGUE_DB, book);
+        scheduleAvailability(ctx, env.CATALOGUE_DB, book, undefined, true);
         return json({ id }, 202);
       }
 
@@ -1545,6 +1545,11 @@ export default {
           book: { ...book, series, first_published_year: firstPublishedYear ?? null,
             cover_urls: availability.map(row => savedCover(row.provider, row.url, row.lookup_state_json)).filter(Boolean) },
           availability: providerAvailability,
+          lookupDetails: availability.filter(row => !row.url).map(row => {
+            const result = snapshot(row.lookup_state_json);
+            return { provider: row.provider, status: result.status, score: result.score,
+              checked: result.ts, trace: result.trace };
+          }),
         });
       }
 
