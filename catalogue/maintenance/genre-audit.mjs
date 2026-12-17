@@ -1,15 +1,12 @@
 // Read-only Google Books coverage audit. No database or catalogue credentials needed.
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { catalogueRows } from "./genre-csv.mjs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { googleGenre } from "../../static/js/google-genres.mjs";
 
 const source = process.argv[2] || fileURLToPath(new URL("advent-books-2026.csv", import.meta.url));
-const books = JSON.parse(execFileSync("python3", ["-c", `
-import csv,json,sys
-with open(sys.argv[1], encoding="utf-8-sig", newline="") as f:
- print(json.dumps([{k:r[k] for k in ("title","author","lang")} for r in csv.DictReader(f)]))
-`, source]));
+const books = catalogueRows(readFileSync(source, "utf8"));
 const limit = Number(process.argv[3] ?? 20);
 if (!Number.isInteger(limit) || limit < 1) throw Error("Expected a positive sample size");
 const n = Math.min(limit, books.length);

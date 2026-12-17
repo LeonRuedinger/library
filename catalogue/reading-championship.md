@@ -4,7 +4,7 @@
 
 New ISBN scans use Google Books mainCategory and categories from exact ISBN-13 matches. The preliminary German genre list lives in static/js/google-genres.mjs. Only one clear result populates the editable genre field. Broad, conflicting or missing evidence leaves it blank. A romance and fantasy label on separate records alone cannot establish Romantasy. The app saves the chosen genre only. Existing books remain untouched.
 
-From the repository root, run the read-only sample with Node 22+ and Python 3.
+From the repository root, run the read-only sample with Node 22+ alone.
 
 ```sh
 node catalogue/maintenance/genre-audit.mjs > genre-sample.jsonl
