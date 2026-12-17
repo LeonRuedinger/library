@@ -1,3 +1,4 @@
+import { genreField, genres } from "./genres.mjs";
 // Use the same calendar as the Worker, including when a device is travelling.
 export function calendarDay(now = new Date()) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(now);
@@ -256,7 +257,8 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     function favorite(key, label) {
       const best = top(selected, key);
       const cell = node("div", "", label + " · ");
-      cell.append(best ? button(best, () => setFilter(best, b => b[key] === best)) : "—");
+      const display = key === "genre" && lang !== "de" && Object.hasOwn(genres,best) ? genres[best] : best;
+      cell.append(best ? button(display, () => setFilter(display, b => b[key] === best)) : "—");
       return cell;
     }
     table.append(node("div", "", num(pages) + t(" Seiten"," pages")), favorite("author", t("Top-Autorin","Top author")),
@@ -393,7 +395,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     hours.setAttribute("aria-label",t("Stunden","Hours"));
     mins.setAttribute("aria-label",t("Minuten","Minutes"));
     length.append(hours,"h",mins,"min");
-    field("genre","Genre",book.genre).maxLength = 100;
+    fields.append(genreField(book,lang));
     const buyer = node("div","rt-buyers",bought);
     const toggle = node("div","rt-switch");
     for (const who of ["him","her"]) {
@@ -410,12 +412,13 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     submitForm(dialog,form,async values => {
       const minutes = +values.get("hours") * 60 + +values.get("mins");
       const readingStats = {finished:values.get("finished") || book.finished, pages:+values.get("pages") || null,
-        genre:values.get("genre"), minutes:minutes || null, buyer:values.get("buyer")};
+        genre:values.get("genre"), genreChanged:values.get("genre") !== (book.genre || ""), minutes:minutes || null, buyer:values.get("buyer")};
       await api("/catalogue/" + book.id, "PATCH", {readingStats});
       await reload();
     });
     if (celebrate) {
-      panel.append(node("summary","",edit),form);
+      const currentGenre = lang !== "de" && Object.hasOwn(genres,book.genre) ? genres[book.genre] : book.genre;
+      panel.append(node("summary","",edit + " · " + (currentGenre || t("Genre auswählen","Choose a genre"))),form);
       const done = button(t("Fertig","Done"),() => dialog.close());
       panel.ontoggle = () => {
         if (panel.open) dialog.querySelector(".rt-confetti")?.remove();

@@ -46,11 +46,9 @@ async function fetchBookMetadataByISBN(isbn) {
 
   const info = book.volumeInfo || {};
 
-  const { isbnGenre } = await import("./google-genres.mjs");
   const metadata = {
     isbn,
     pages: info.pageCount,
-    genre: isbnGenre(data.items, isbn).genre,
     title: info.title || "",
     author: info.authors?.join(", ") || "",
     publisher: info.publisher || "",

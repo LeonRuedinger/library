@@ -1,3 +1,5 @@
+import { chooseGenre } from "./genres.mjs";
+import { genres } from "../static/js/genres.mjs";
 import { discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { deleteCatalogueBook, findRosterBook, loadSeriesRoster, optimizerSeriesMemberships, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
@@ -118,7 +120,7 @@ async function requireAdmin(request, env) {
 }
 
 const BOOK_FIELDS = `
-  id, title, author, publisher, lang, description, finished, pages, minutes, genre, buyer,
+  id, title, author, publisher, lang, description, finished, pages, minutes, genre, genre_source, buyer,
   cover_ref, archived, reading, series_only, checked_at, lookup_state
 `;
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
@@ -230,6 +232,25 @@ function availabilityStatements(db, bookId, results, attemptedAt, force = false)
     ).bind(bookId, JSON.stringify(rejectedStorytelUrls), bookId, attemptedAt));
   }
 
+  // A manual selection (including a deliberate blank) wins over later checks.
+  const verified = Object.fromEntries(Object.entries(results).filter(([key,item]) => item && providerLink(key,item)));
+  const choice = chooseGenre(verified);
+  const ids = verified.bookbeat?.genreIds;
+  if (choice || ids?.length) {
+    // A lower-priority fallback must not displace a saved primary during an outage.
+    const eligible = choice?.source === "bookbeat" ? "(genre_source IN ('bookbeat','audible','storytel') OR (genre_source IS NULL AND genre IS NULL))"
+      : choice?.source === "audible" ? "(genre_source IN ('audible','storytel') OR (genre_source IS NULL AND genre IS NULL))"
+      : "(genre_source = 'storytel' OR (genre_source IS NULL AND genre IS NULL))";
+    updates.push(db.prepare(
+      `UPDATE books SET bookbeat_genre_ids = COALESCE(?,bookbeat_genre_ids),
+       genre = CASE WHEN ${eligible} THEN COALESCE(?,genre) ELSE genre END,
+       genre_source = CASE WHEN ${eligible} THEN COALESCE(?,genre_source) ELSE genre_source END
+       WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)
+       AND (? IS NULL OR EXISTS (SELECT 1 FROM book_availability WHERE book_id = books.id AND provider = ? AND url = ?))`
+    ).bind(ids?.length ? JSON.stringify(ids) : null, choice?.genre ?? null, choice?.source ?? null,
+      bookId,attemptedAt,choice?.source ?? null,choice?.source ?? null,
+      choice ? providerLink(choice.source,verified[choice.source]) : null));
+  }
   updates.push(db.prepare(
     `UPDATE books SET checked_at = ?, lookup_state = ?
      WHERE id = ? AND (checked_at IS NULL OR checked_at <= ?)`
@@ -1431,9 +1452,12 @@ export default {
               return json({ error: "Invalid reading data." }, 400);
             }
             const book = await env.CATALOGUE_DB.prepare(
-              `UPDATE books SET finished = ?, pages = ?, minutes = ?, genre = ?, buyer = ?
+              `UPDATE books SET finished = ?, pages = ?, minutes = ?,
+                genre_source = CASE WHEN ? THEN 'manual' ELSE genre_source END,
+                genre = CASE WHEN ? THEN ? ELSE genre END, buyer = ?
                WHERE id = ? AND archived = 1 AND series_only = 0 RETURNING ${BOOK_FIELDS}`
-            ).bind(finished, pages, minutes, genre.trim() || null, buyer, id).first();
+            ).bind(finished, pages, minutes, Number(body.readingStats.genreChanged !== false),
+              Number(body.readingStats.genreChanged !== false), genre.trim() || null, buyer, id).first();
             return book ? json({ book }) : json({ error: "Book not found." }, 404);
           }
           if (body?.activateSeries === true) {
@@ -1455,6 +1479,9 @@ export default {
               }
               fields[field] = value.trim();
             }
+            const selectedGenre = body.metadata.genre;
+            if (selectedGenre !== undefined && (typeof selectedGenre !== "string" ||
+                (selectedGenre && !Object.hasOwn(genres, selectedGenre)))) return json({error:"Invalid genre."},400);
             const { title, author, publisher, lang, description } = fields;
             const key = bookKey(title, author);
             const db = env.CATALOGUE_DB;
@@ -1486,9 +1513,11 @@ export default {
             const eligible = "id = ? AND NOT EXISTS (SELECT 1 FROM books WHERE normalized_key = ? AND id != ?)";
             const update = db.prepare(
               `UPDATE books SET title = ?, author = ?, publisher = ?, lang = ?, description = ?, normalized_key = ?,
+                                genre = CASE WHEN ? THEN ? ELSE genre END,
+                                genre_source = CASE WHEN ? THEN 'manual' ELSE genre_source END,
                                 cover_ref = COALESCE(?, cover_ref)
                WHERE ${eligible} RETURNING ${BOOK_FIELDS}`
-            ).bind(title, author, publisher, lang, description || null, key, jpeg ? UPLOADED_COVER : null, id, key, id);
+            ).bind(title, author, publisher, lang, description || null, key, Number(selectedGenre !== undefined), selectedGenre || null, Number(selectedGenre !== undefined), jpeg ? UPLOADED_COVER : null, id, key, id);
             const editedAt = new Date().toISOString();
             const changes = [...links].filter(([, { previousUrl, url }]) => previousUrl !== url)
               .map(([provider, { previousUrl, url }]) => {

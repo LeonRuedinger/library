@@ -1,3 +1,4 @@
+import { genreData, chooseGenre, storytelGenres } from "./genres.mjs";
 import { audiobookTitle } from "../static/js/audiobook-title.mjs";
 
 const MATCH_THRESHOLD = 0.80;
@@ -84,7 +85,7 @@ async function audibleApiProducts(title, signal) {
 
 async function audibleApiProductData(asin, signal) {
   const params = new URLSearchParams({
-    response_groups: API_GROUPS.join(",")
+    response_groups: [...API_GROUPS, "category_ladders"].join(",")
   });
 
   const response = await fetch(
@@ -120,6 +121,8 @@ async function audibleApiProductDetails(asin, signal) {
       sequence: series.sequence ?? null,
       asin: series.asin || null,
     } : null,
+    genreLabels: genreData((Array.isArray(product?.category_ladders) ? product.category_ladders : [])
+      .flatMap(group => group?.ladder ?? [])).genreLabels,
     description: providerDescription(product),
   };
 }
@@ -723,6 +726,7 @@ async function bookbeatApiBookDetails(id, signal) {
   const data = await response.json();
 
   return {
+    ...genreData(data.genres ?? data.book?.genres),
     cover: coverFrom("bookbeat", data),
     description: providerDescription(data, data.book),
     durationMinutes: Number(data.audiobooklength) > 0
@@ -895,11 +899,13 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace) {
       };
 
     } else {
+      let genreLabels;
       let series = best.series;
       let description = best.description;
 
       try {
         const details = await audibleApiProductDetails(best.asin, signal);
+        genreLabels = details.genreLabels;
         series = details.series || series;
         description = details.description || description;
       } catch (error) {
@@ -910,6 +916,7 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace) {
       }
       return {
         status: "found",
+        genreLabels,
         exactMatch: matchedAlias || (best.exactTitle && best.exactAuthor),
         title: best.title,
         language: best.lang,
@@ -993,11 +1000,13 @@ async function lookupBookbeat(title, author, expectedLanguage, signal, trace) {
         message: best ? "No candidate met the match threshold." : "No candidates found."
       };
     } else {
+      let genreIds, genreLabels;
       let durationMinutes = best.durationMinutes;
       let cover = best.cover;
       let description = best.description;
       try {
         const details = await bookbeatApiBookDetails(best.id, signal);
+        ({genreIds, genreLabels} = details);
         durationMinutes = details.durationMinutes ?? durationMinutes;
         cover ||= details.cover;
         description = details.description || description;
@@ -1009,6 +1018,7 @@ async function lookupBookbeat(title, author, expectedLanguage, signal, trace) {
       }
       return {
         status: "found",
+        genreIds, genreLabels,
         exactMatch: best.exactTitle && best.exactAuthor,
         title: best.title,
         language: best.lang,
@@ -1078,6 +1088,9 @@ export async function lookupAvailability(title, author, language, seriesMatches 
     seriesMatches.bookbeat ?? lookupBookbeat(lookupTitle, author, expectedLanguage, signal, traces.bookbeat),
   ]);
   const results = { audible, storytel, bookbeat };
+  if (storytel.status === "found" && chooseGenre({bookbeat}) === null) {
+    storytel.genreLabels = await storytelGenres(storytel.url,signal).catch(() => []);
+  }
   for (const [key, trace] of Object.entries(traces)) {
     if (results[key].status !== "found") results[key].trace = trace;
   }

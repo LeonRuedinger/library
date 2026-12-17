@@ -1,22 +1,31 @@
 # Buch des Jahres
 
-## Phase 1 — Google Books coverage
+## Phase 2 — Provider genres
 
-New ISBN scans use Google Books mainCategory and categories from exact ISBN-13 matches. The preliminary German genre list lives in static/js/google-genres.mjs. Only one clear result populates the editable genre field. Broad, conflicting or missing evidence leaves it blank. A romance and fantasy label on separate records alone cannot establish Romantasy. The app saves the chosen genre only. Existing books remain untouched.
+Google Books still supplies ISBN metadata and page counts. Genre selection uses BookBeat Edge IDs, Audible category ladders and Storytel book metadata. A manual selection or clear survives subsequent checks. Genre is optional. Use Edit on any book or the reading data dialog on Gelesen. A review flag protects uncertain historical matches until edited.
 
-From the repository root, run the read-only sample with Node 22+ alone.
+Run from the repository root with a signed-in Wrangler session and the completed bookbeat-genres.json and provider-genres.json files. Generate the preview locally first.
 
-```sh
-node catalogue/maintenance/genre-audit.mjs > genre-sample.jsonl
+```powershell
+node catalogue/maintenance/backfill-genres.mjs
 ```
 
-By default the audit sends 20 evenly spaced title, author and language queries from the 144-row advent-books-2026.csv snapshot to Google Books. Supply a CSV path and sample size as arguments to change the selection. GOOGLE_BOOKS_API_KEY is optional. The audit prints one JSON record per completed query and a summary on stderr. A network or quota error stops the run with a nonzero exit code. Exclude unfinished runs from coverage estimates.
+Check genre-review.json before applying. Run migration 0005 once on the existing D1 database before deploying the Worker. Fresh databases initialized from schema.sql already have these columns. The optional backfill only writes to matching titles, authors, languages and provider links and preserves existing genre selections. Deploy the frontend after the Worker.
 
-Review mapped titles for accuracy and inspect ambiguous and unmapped labels before finalizing genre choices. Missing means Google returned matching metadata without category labels. No exact match means the audit could not verify the title, credited author and language. This measures title-based lookup for existing books, not ISBN scan coverage or the live database.
+```powershell
+npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.jsonc --remote --file catalogue/migrations/0005_genre_sources.sql
+npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.jsonc --remote --file genre-backfill.sql
+npx wrangler@4 deploy --config catalogue/wrangler.jsonc
+```
+
+The generated files contain private library data and are ignored by Git. Check the applied counts with this D1 query.
+
+```sql
+SELECT genre_source, COUNT(*) FROM books WHERE series_only=0 GROUP BY genre_source;
+```
 
 ## Agreed next phases
 
-- Finalize a controlled genre list, offer manual corrections, and backfill without overwriting user choices.
 - Default to one overall competition. Offer independent opt-in genre competitions. Books without a genre remain eligible overall.
 - Use the completion month. At month end choose a favorite, advance a sole book automatically and skip empty months. Allow catch-up and undo.
 - The first monthly pick becomes champion. Each subsequent pick faces the reigning champion. Track defenses and a timeline of results. Award an annual trophy and keep past champions in a Hall of Fame.

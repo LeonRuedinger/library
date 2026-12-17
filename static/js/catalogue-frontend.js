@@ -24,6 +24,7 @@
     : { error: "Could not load the catalogue.", retry: "Retry",
         pending: "Audiobook lookup is pending.", incomplete: "Some providers could not be checked.", empty: "No books found." };
 
+  const { genreField, genres } = await import("./genres.mjs");
   const { createTracker } = await import("./reading-tracker.mjs");
   const tracker = createTracker({ lang, cover, bookUrl, reload: load,
     api: (path, method, body) => request(path, sessionStorage.getItem(tokenKey), method, body) });
@@ -859,6 +860,7 @@
     coverPreview.hidden = true;
     coverLabel.append(coverInput);
     form.append(coverLabel, coverPreview);
+    form.append(genreField(book,lang));
     const linkFields = [];
     const savedLinks = element("fieldset", "metadata-provider-links");
     savedLinks.append(element("legend", "", catalogueText("Audiobook links")));
@@ -953,6 +955,7 @@
       event.preventDefault();
       if (save.disabled || (coverInput.files.length && !newCover)) return;
       const metadata = Object.fromEntries(new FormData(form));
+      if (metadata.genre === (book.genre || "")) delete metadata.genre;
       const providerLinks = linkFields.map(({ input, provider, previousUrl }) =>
         ({ provider, previousUrl, url: input.value.trim() || null }))
         .filter(({ previousUrl, url }) => previousUrl !== url);
@@ -1002,6 +1005,8 @@
       publication.push(lang === "de" ? `Erstveröffentlichung ${book.first_published_year}`
         : `First published ${book.first_published_year}`);
     }
+    if (book.genre) publication.push(lang === "de" || !Object.hasOwn(genres,book.genre) ? book.genre : genres[book.genre]);
+    else if (book.genre_source === "review") publication.push(lang === "de" ? "Genre prüfen" : "Review genre");
     if (publication.length) heading.parentElement.append(element("p", "detail-publication", publication.join(" · ")));
     const back = document.querySelector(".detail-back");
     if (back) back.href = shelfUrl(bookShelf(book));

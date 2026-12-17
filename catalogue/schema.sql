@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS books (
     pages INTEGER CHECK (pages BETWEEN 1 AND 100000),
     minutes INTEGER CHECK (minutes BETWEEN 1 AND 600000),
     genre TEXT,
+    genre_source TEXT,
+    bookbeat_genre_ids TEXT,
     buyer TEXT CHECK (buyer IN ('him','her')),
     cover_ref TEXT,
     archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
