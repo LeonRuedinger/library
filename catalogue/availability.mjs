@@ -802,15 +802,37 @@ function audibleTitleAlias(title) {
   return alias.length >= 8 && alias.includes(" ") ? alias : null;
 }
 
+// Print metadata can join a series name and its volume title without punctuation.
+async function volumeMatches(provider, records, title, author, language, signal) {
+  const [search, score] = SERIES_SEARCH[provider];
+  const matches = score(records, title, author, language);
+  if (language !== "de" || !author || matches.some(m =>
+    m.score >= MATCH_THRESHOLD && m.authorMatches !== false)) return matches;
+
+  const volume = title.match(/^.+\s&\s.+?\s(?:[-–—:]\s*)?((?:Das|Der|Die)\s+\S+\s+.+)$/u)?.[1];
+  if (!volume) return matches;
+  const full = normalizeMatch(title);
+  const suffix = normalizeMatch(volume);
+  const series = normalizeMatch(title.slice(0, -volume.length));
+  function editions(items) {
+    return score(items, volume, author, language).filter(m => {
+      const name = normalizeMatch(m.title).replace(/ (?:ungekürzt|vollständige lesung|das hörbuch)$/u, "");
+      return m.url && m.exactAuthor && m.score >= MATCH_THRESHOLD &&
+        AUDIOBOOK_LANGUAGES[String(m.lang).toLowerCase()] === language &&
+        (name === suffix || name === full ||
+          (name.startsWith(series + " ") && name.endsWith(" " + suffix) &&
+            /^(?:band |teil )?\d+$/.test(name.slice(series.length, -suffix.length).trim())));
+    });
+  }
+  const existing = editions(records);
+  const found = existing.length ? existing : editions(await search(volume, signal));
+  return [...found, ...matches];
+}
+
 async function lookupAudible(title, author, expectedLanguage, signal) {
   try {
     const products = await audibleApiProducts(title, signal);
-    const matches = audibleApiScored(
-      products,
-      title,
-      author,
-      expectedLanguage
-    );
+    const matches = await volumeMatches("audible", products, title, author, expectedLanguage, signal);
 
     let best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
     let matchedAlias = false;
@@ -880,12 +902,7 @@ async function lookupAudible(title, author, expectedLanguage, signal) {
 async function lookupStorytel(title, author, expectedLanguage, signal) {
   try {
     const items = await storytelApiBooks(title, signal);
-    const matches = storytelApiScored(
-      items,
-      title,
-      author,
-      expectedLanguage
-    );
+    const matches = await volumeMatches("storytel", items, title, author, expectedLanguage, signal);
 
     const best = matches.find(match => match.authorMatches && match.score >= MATCH_THRESHOLD);
     if (!best) {
@@ -926,12 +943,7 @@ async function lookupStorytel(title, author, expectedLanguage, signal) {
 async function lookupBookbeat(title, author, expectedLanguage, signal) {
   try {
     const books = await bookbeatApiBooks(title, signal);
-    const matches = bookbeatApiScored(
-      books,
-      title,
-      author,
-      expectedLanguage
-    );
+    const matches = await volumeMatches("bookbeat", books, title, author, expectedLanguage, signal);
 
     const best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
 
