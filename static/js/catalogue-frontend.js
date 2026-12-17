@@ -714,6 +714,56 @@
     return indicator;
   }
 
+  function appendAudioRetry(section, book) {
+    const key = `audio-retry:${book.id}`;
+    const button = element("button", "detail-about-lookup", catalogueText("Search for audiobooks again"));
+    button.type = "button";
+    const feedback = element("div", "foot");
+    feedback.setAttribute("role", "status");
+    section.append(button, feedback);
+
+    function cooldown() {
+      const remaining = Number(sessionStorage.getItem(key)) - Date.now();
+      button.disabled = remaining > 0;
+      if (button.disabled) setTimeout(cooldown, remaining);
+      else sessionStorage.removeItem(key);
+    }
+    cooldown();
+    if (isLookingUp(book)) {
+      button.disabled = true;
+      setTimeout(cooldown, 34000);
+    }
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      feedback.textContent = messages.pending;
+      const path = `/catalogue/${book.id}`;
+      const token = sessionStorage.getItem(tokenKey);
+      try {
+        if (!await request(path + "/availability", token, "POST")) return;
+        sessionStorage.setItem(key, String(Date.now() + 60000));
+        // The Worker acknowledges the request before it saves provider results.
+        for (let attempt = 0; attempt < 16; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          if (!section.isConnected) return;
+          const update = await request(path, token);
+          if (!update || !section.isConnected) return;
+          if (!update.book.checked_at || update.book.checked_at === book.checked_at) continue;
+          showBook(update);
+          const note = marker.querySelector(".detail-listening [role=status]");
+          if (note) note.textContent = update.book.lookup_state === "pending"
+            ? messages.incomplete : catalogueText("No audiobook links found.");
+          return;
+        }
+        feedback.textContent = catalogueText("Search is taking longer than expected. Reload the page later.");
+      } catch {
+        feedback.textContent = catalogueText("Audiobook search failed. Please try again later.");
+      } finally {
+        if (section.isConnected) cooldown();
+      }
+    });
+  }
+
   function listening(availability, title) {
     const section = element("div", "detail-listening");
     const buttons = element("div", "btns");
@@ -971,7 +1021,11 @@
     const shelfState = element("div", "detail-shelf-state");
     shelfState.append(element("span", "detail-shelf-label",
       book.series_only ? catalogueText("Series book") : shelves[bookShelf(book)]), actions);
-    marker.append(shelfState, listening(availability, book.title));
+    const audio = listening(availability, book.title);
+    if (!availability.some(item => providers[item.provider] && httpsLink(item.url))) {
+      appendAudioRetry(audio, book);
+    }
+    marker.append(shelfState, audio);
     if (book.checked_at) marker.append(element("p", "foot", strings.checked.replace("{d}", formatDate(book.checked_at))));
     const about = element("section", "detail-description");
     about.append(element("h2", "", lang === "de" ? "Über das Buch" : "About the book"));
