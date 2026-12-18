@@ -33,7 +33,18 @@ npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.json
 npx wrangler@4 deploy --config catalogue/wrangler.jsonc
 ```
 
-Open Gelesen, select a year and choose Buch des Monats. The picker opens on the earliest undecided month. A month closes at midnight in Berlin on the first day of the following month. Opening or saving a competition reconciles its D1 picks with current archive membership, completion dates and genres. Automatic picks reopen if a second book is added. Explicit picks remain editable. The first nonempty month supplies the yearly favorite until duels are implemented.
+Open Gelesen, select a year and choose Buch des Monats. The picker opens on the earliest undecided month. A month closes at midnight in Berlin on the first day of the following month. Opening or saving a competition reconciles its D1 picks with current archive membership, completion dates and genres. Automatic picks reopen if a second book is added. Explicit picks remain editable. The first nonempty month supplies the initial yearly favorite.
+
+## Phase 4 — Buchduell
+
+After migration 0006, run the following from the repository root and then publish the frontend.
+
+```powershell
+npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.jsonc --remote --file catalogue/migrations/0007_reading_duels.sql
+npx wrangler@4 deploy --config catalogue/wrangler.jsonc
+```
+
+The next eligible monthly pick faces the current favorite automatically, including previously saved and single-book picks. Use Zur Monatsauswahl to return to the month and genre selectors. Ergebnis anzeigen on the latest played month reopens its result. Rückgängig removes the latest decision in that competition and restores its matchup. Reconciliation preserves the uninterrupted sequence of valid matchups and clears subsequent decisions when the contenders change. Monthly selections remain independent of duel outcomes.
 
 ## Competition rules and next phases
 

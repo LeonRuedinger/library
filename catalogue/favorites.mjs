@@ -32,18 +32,53 @@ export async function favorites(db, body, today, json) {
       AND (SELECT count(*) FROM eligible WHERE period=?4)>1
     ON CONFLICT(scope,month) DO UPDATE SET book_id=excluded.book_id,automatic=0 RETURNING book_id`, month, bookId));
 
-  // Until duels are introduced, only the earliest nonempty month can seed the year.
+  // Follow only contiguous decisions with the same two contenders. A missing
+  // monthly choice or a changed matchup ends the valid prefix of the season.
+  const chain = `, rounds AS (
+    SELECT period, row_number() OVER (ORDER BY period) AS n, m.book_id AS pick
+    FROM (SELECT DISTINCT period FROM eligible)
+    LEFT JOIN monthly_favorites m ON m.scope=?1 AND m.month=period
+  ), played(n,period,champion,since) AS (
+    SELECT n,period,pick,period FROM rounds WHERE n=1 AND pick IS NOT NULL
+    UNION ALL
+    SELECT r.n,r.period,d.winner,
+      CASE WHEN d.winner=p.champion THEN p.since ELSE r.period END
+    FROM played p JOIN rounds r ON r.n=p.n+1
+    JOIN reading_duels d ON d.scope=?1 AND d.month=r.period
+      AND d.incumbent=p.champion AND d.challenger=r.pick
+  ), current AS (SELECT * FROM played ORDER BY n DESC LIMIT 1) `;
+  statements.push(query(chain + `DELETE FROM reading_duels WHERE scope=?1 AND substr(month,1,4)=?2
+    AND month NOT IN (SELECT period FROM played WHERE n>1)`));
+
+  const {duel} = body;
+  if (duel !== undefined) {
+    if (month || !duel || ![duel.period,duel.incumbent,duel.challenger,duel.winner].every(v => typeof v === "string" && v)
+        || ![duel.incumbent,duel.challenger].includes(duel.winner)
+        || (duel.undo !== undefined && typeof duel.undo !== "boolean")) {
+      return json({error:"Invalid duel."},400);
+    }
+    const action = duel.undo
+      ? `DELETE FROM reading_duels WHERE scope=?1 AND month=?4 AND incumbent=?5 AND challenger=?6
+          AND winner=?7 AND month=(SELECT period FROM current) RETURNING month`
+      : `INSERT INTO reading_duels(scope,month,incumbent,challenger,winner)
+          SELECT ?1,r.period,c.champion,r.pick,?7 FROM current c JOIN rounds r ON r.n=c.n+1
+          WHERE r.period=?4 AND c.champion=?5 AND r.pick=?6 RETURNING month`;
+    statements.push(query(chain + action, duel.period,duel.incumbent,duel.challenger,duel.winner));
+  }
   statements.push(
-    query(`DELETE FROM yearly_favorites WHERE scope=?1 AND year=?2 AND NOT EXISTS
-      (SELECT 1 FROM monthly_favorites m WHERE m.scope=?1 AND m.month=(SELECT min(period) FROM eligible)
-       AND m.month=yearly_favorites.month AND m.book_id=yearly_favorites.book_id)`),
-    query(`INSERT OR IGNORE INTO yearly_favorites(scope,year,month,book_id)
-      SELECT scope,?2,month,book_id FROM monthly_favorites WHERE scope=?1 AND month=(SELECT min(period) FROM eligible)`),
-    query(`SELECT e.period,e.id,m.book_id AS winner,y.book_id AS favorite,y.month AS since
-      FROM eligible e LEFT JOIN monthly_favorites m ON m.scope=?1 AND m.month=e.period
-      LEFT JOIN yearly_favorites y ON y.scope=?1 AND y.year=?2 ORDER BY e.period,e.id`)
+    query(chain + `DELETE FROM yearly_favorites WHERE scope=?1 AND year=?2
+      AND NOT EXISTS (SELECT 1 FROM current WHERE champion=book_id AND since=month)`),
+    query(chain + `INSERT OR IGNORE INTO yearly_favorites(scope,year,month,book_id)
+      SELECT ?1,?2,since,champion FROM current`),
+    query(chain + `SELECT e.period,e.id,r.pick AS winner,c.champion AS favorite,c.since, prev.since AS previousSince,
+      r.n=c.n+1 AND r.pick IS NOT NULL AS pending, d.winner AS decided
+      FROM eligible e JOIN rounds r ON r.period=e.period LEFT JOIN current c ON 1 LEFT JOIN played prev ON prev.n=r.n-1
+      LEFT JOIN reading_duels d ON d.scope=?1 AND d.month=e.period ORDER BY e.period,e.id`),
+    query(chain + `SELECT month AS period,incumbent,challenger,winner FROM reading_duels
+      WHERE scope=?1 AND month=(SELECT period FROM current)`)
   );
   const results = await db.batch(statements);
   if (month && !results[2].results.length) return json({error:"Ineligible book."}, 409);
-  return json({entries:results.at(-1).results});
+  if (duel && !results[3].results.length) return json({error:"Stale duel."},409);
+  return json({entries:results.at(-2).results,last:results.at(-1).results[0] ?? null});
 }

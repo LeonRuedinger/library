@@ -2243,3 +2243,28 @@
     .fav-card:only-child {grid-column:1/-1}
     .rt-modal .fav-card {padding:8px}
 }
+
+.rt-favorites .fav-filters[hidden] {display:none}
+.rt-favorites h2:focus {outline:none}
+.duel-date {color:var(--blue); font-weight:700; letter-spacing:.08em; text-transform:uppercase}
+.fav-layout.duel-result {grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); align-items:center}
+.duel-book {font:bold clamp(1.5rem,4vw,2rem) Georgia,serif; overflow-wrap:anywhere}
+.duel-prize {position:relative; width:min(100%,360px,44vh); margin:auto; color:#966312}
+:root[data-theme="dark"] .duel-prize {color:#efc361}
+.duel-prize .cover {width:76%; aspect-ratio:2/3; height:auto; margin:0 auto; border-radius:10px; overflow:hidden}
+.duel-prize img {width:100%; height:100%; object-fit:contain}
+.duel-prize svg {display:block; position:relative; width:100%; margin-top:-39%; fill:currentColor}
+.duel-prize path:first-child {fill:none; stroke:currentColor; stroke-width:1.25}
+@media (prefers-reduced-motion:no-preference) {
+    .duel-prize .cover {animation:duel-arrive .36s ease-out both}
+    .duel-prize path:first-child {stroke-dasharray:1; animation:duel-grow .72s .12s linear both}
+    .duel-prize path:not(:first-child) {animation:duel-leaf .2s ease-out both}
+}
+@keyframes duel-arrive {from {transform:scale(.78); opacity:.5}}
+@keyframes duel-grow {from {stroke-dashoffset:1} to {stroke-dashoffset:0}}
+@keyframes duel-leaf {from {opacity:0} to {opacity:1}}
+@media(max-width:700px) {
+    .fav-layout.duel-result {grid-template-columns:1fr; gap:10px}
+    .duel-prize {width:min(72%,32vh)}
+    .duel-result .fav-side {gap:8px}
+}

@@ -37,3 +37,40 @@ test("closed months, catch-up, independent genres and corrected completions", as
   assert.equal((await request("/reading-favorites","POST",body,false)).status,401);
   assert.equal((await json("/reading-favorites","POST",body)).entries[0].favorite,"f");
 });
+
+test("duels advance in order, defend, undo, and reconcile changed opponents", async t => {
+  const sql = new DatabaseSync(":memory:");
+  t.after(() => sql.close());
+  for (const path of ["schema.sql","migrations/0007_reading_duels.sql"])
+    sql.exec(readFileSync(new URL("../"+path,import.meta.url),"utf8"));
+  for (const [id,date] of [["a","01"],["b","03"],["c","04"],["d","06"],["e","01"]])
+    sql.prepare(`INSERT INTO books(id,normalized_key,title,author,publisher,lang,sort_order,finished,genre,archived,lookup_state)
+      VALUES(?,?,'Title','Author','','de',0,?,'Fantasy',1,'pending')`).run(id,id,"2024-"+date);
+  const {request} = catalogueClient(sql);
+  async function play(body={},status=200) {
+    const response = await request("/reading-favorites","POST",{year:2024,scope:"",...body});
+    assert.equal(response.status,status);
+    return response.json();
+  }
+  const first = {period:"2024-03",incumbent:"a",challenger:"b",winner:"a"};
+  const second = {period:"2024-04",incumbent:"a",challenger:"c",winner:"c"};
+  await play({duel:first},409);
+  const start = await play({month:"2024-01",bookId:"a"});
+  assert.equal(start.entries.find(e=>e.pending).id,"b");
+  await play({duel:second},409);
+  await play({duel:{...first,winner:"d"}},400);
+  assert.deepEqual((await play({duel:first})).last,first);
+  await play({duel:first},409);
+  assert.equal((await play()).entries[0].since,"2024-01");
+  assert.equal((await play({duel:second})).entries[0].favorite,"c");
+  assert.equal((await play({scope:"Fantasy"})).last,null);
+  await play({duel:{...first,undo:true}},409);
+  assert.deepEqual((await play({duel:{...second,undo:true}})).last,first);
+  await play({duel:second});
+  await play({duel:{period:"2024-06",incumbent:"c",challenger:"d",winner:"c"}});
+  assert.equal(sql.prepare("SELECT month FROM yearly_favorites WHERE scope=''").get().month,"2024-04");
+  const reset = await play({month:"2024-01",bookId:"e"});
+  assert.equal(reset.last,null);
+  assert.equal(reset.entries[0].favorite,"e");
+  assert.equal(sql.prepare("SELECT count(*) n FROM reading_duels").get().n,0);
+});
