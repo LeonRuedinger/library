@@ -140,7 +140,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     const existingRace = data && card.querySelector(".rt-track");
     data = payload;
     refresh = onFilter;
-    goals = new Map(data.goals.map(g => [g.year, g.goal]));
+    goals = new Map((data.goals ?? []).map(g => [g.year, g.goal]));
     years = [...new Set([current(), ...goals.keys(), ...data.books.map(b => +b.finished?.slice(0,4))
       .filter(y => y >= 1000 && y <= current())])].sort();
     years.push(null);
@@ -213,7 +213,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
 
   const favoriteTitle = t("Buch des Monats", "Book of the month");
   function openFavorites() {
-    const season = year;
+    const season = year ?? current();
     const library = new Map(data.books.map(b => [b.id,b]));
     const dialog = modal(favoriteTitle);
     dialog.classList.add("rt-favorites");
@@ -439,7 +439,8 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       track.onclick = () => toggle.click();
       card.append(track);
     }
-    if (year) card.append(button(favoriteTitle, openFavorites, "rt-pill fav-open"));
+    const caption = year ? favoriteTitle : favoriteTitle + " · " + current();
+    card.append(button(caption, openFavorites, "rt-pill fav-open"));
     card.append(body);
     update();
   }

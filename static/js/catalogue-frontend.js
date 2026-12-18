@@ -1,6 +1,8 @@
 (async () => {
   const { worker, tokenKey, strings, covers, coverAliases = {}, unifiedShelf, shelves } = window.catalogueConfig;
-  const root = new URL("../../", document.currentScript.src);
+  // Dynamic imports do not inherit the release version from the entry script.
+  const entry = new URL(document.currentScript.src);
+  const root = new URL("../../", entry);
   const { bookKey } = await import("./book-key.mjs");
   const coverIds = new Set(covers);
   const providers = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" };
@@ -25,7 +27,7 @@
         pending: "Audiobook lookup is pending.", incomplete: "Some providers could not be checked.", empty: "No books found." };
 
   const { genreField, genres } = await import("./genres.mjs");
-  const { createTracker } = await import("./reading-tracker.mjs");
+  const { createTracker } = await import("./reading-tracker.mjs" + entry.search);
   const tracker = createTracker({ lang, cover, bookUrl, reload: load,
     api: (path, method, body) => request(path, sessionStorage.getItem(tokenKey), method, body) });
   let loadVersion = 0;
@@ -689,7 +691,7 @@
         : counter.dataset.t.replace("{n}", visible);
       status.textContent = visible ? "" : messages.empty;
     }
-    if (shelf === "archive" && payload.goals) tracker.show(payload,filter);
+    if (shelf === "archive") tracker.show(payload,filter);
     search.oninput = filter;
     filter();
   }
