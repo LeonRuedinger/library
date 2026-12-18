@@ -1,3 +1,4 @@
+import { favorites } from "./favorites.mjs";
 import { chooseGenre } from "./genres.mjs";
 import { genres } from "../static/js/genres.mjs";
 import { discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
@@ -1160,6 +1161,7 @@ export default {
       return json({ success: true, token, expiresIn });
     }
 
+    const favoriteRoute = url.pathname === "/reading-favorites";
     const goalRoute = url.pathname === "/reading-goals";
     const series = url.pathname.match(/^\/catalogue\/([^/]+)\/series$/);
     const detail = url.pathname.match(/^\/catalogue\/([^/]+)$/);
@@ -1171,14 +1173,14 @@ export default {
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
     const missingVolume = url.pathname === "/availability/missing-volume";
-    if (!goalRoute && url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
+    if (!favoriteRoute && !goalRoute && url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
       return json({ error: "Login required." }, 401);
     }
     const methods = detail ? ["GET", "PATCH", "DELETE"]
-      : goalRoute || refresh || canonicalTitle || about || standalone || missingVolume ? ["POST"]
+      : favoriteRoute || goalRoute || refresh || canonicalTitle || about || standalone || missingVolume ? ["POST"]
       : series ? ["GET", "POST"]
       : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
@@ -1219,6 +1221,7 @@ export default {
     }
 
     try {
+      if (favoriteRoute) return await favorites(env.CATALOGUE_DB, await request.json().catch(() => null), today(), json);
       if (goalRoute) {
         const { year, goal } = await request.json().catch(() => null) ?? {};
         if (!validCount(year, 9999) || year < 1000 || !validCount(goal, 9999)) {

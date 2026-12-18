@@ -182,6 +182,124 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     input.focus();
   }
 
+  const favoriteTitle = t("Buch des Monats", "Book of the month");
+  function openFavorites() {
+    const season = year;
+    const library = new Map(data.books.map(b => [b.id,b]));
+    const dialog = modal(favoriteTitle);
+    dialog.classList.add("rt-favorites");
+    const filters = node("div","fav-filters");
+    const scope = node("select");
+    scope.setAttribute("aria-label", t("Wertung","Competition"));
+    scope.add(new Option(t("Gesamtwertung","Overall"), ""));
+    const categories = node("optgroup");
+    categories.label = t("Nach Genre","By genre");
+    const dated = [...library.values()].filter(b => b.finished?.startsWith(season + "-") &&
+      b.finished.slice(0,7) < calendarDay().slice(0,7));
+    for (const genre of [...new Set(dated.map(b => b.genre).filter(Boolean))].sort()) {
+      const label = lang === "en" && Object.hasOwn(genres,genre) ? genres[genre] : genre;
+      categories.append(new Option(label,genre));
+    }
+    if (categories.childElementCount) scope.append(categories);
+    const month = node("select");
+    month.setAttribute("aria-label", t("Monat","Month"));
+    filters.append(scope,month);
+    const content = node("div");
+    const status = node("p","fav-status");
+    status.role = "status";
+    dialog.append(node("h2","",favoriteTitle + " · " + season),filters,content,status);
+    const monthName = key => new Date(key + "-01T12:00:00Z").toLocaleString(lang,{month:"long",timeZone:"UTC"});
+    let groups;
+
+    function render() {
+      content.replaceChildren();
+      status.textContent = "";
+      const entries = groups.get(month.value);
+      if (!entries) {
+        status.textContent = t("Noch keine Bücher aus abgeschlossenen Monaten.", "No books from completed months yet.");
+        return;
+      }
+      const {winner, favorite, since} = entries[0];
+      let selected = winner;
+      const single = entries.length === 1;
+      const grid = node("div","fav-grid");
+      const savePick = button(t("Auswahl bestätigen","Confirm selection"), () =>
+        sync({month:month.value,bookId:selected}), "rt-primary");
+      savePick.disabled = true;
+      function choose(id) {
+        selected = id;
+        savePick.disabled = selected === winner;
+        for (const item of grid.children) item.setAttribute("aria-pressed", String(item.dataset.id === id));
+      }
+      for (const {id} of entries) {
+        const book = library.get(id);
+        const card = button("", () => choose(id), "fav-card");
+        card.dataset.id = id;
+        card.disabled = single;
+        card.append(cover(book),node("strong","",book.title),node("span","",book.author));
+        grid.append(card);
+      }
+      choose(winner);
+      const side = node("div","fav-side");
+      if (favorite) {
+        const book = library.get(favorite);
+        const summary = node("div","rt-summary");
+        const info = node("div");
+        info.append(node("strong","",t("Aktueller Favorit","Current favorite")),
+          node("div","",book.title + t(" · seit "," · since ") + monthName(since)));
+        summary.append(cover(book),info);
+        side.append(summary);
+      }
+      side.append(single ? node("p","",t("Automatisch gewählt · einziges Buch im Monat",
+        "Selected automatically · only book this month")) : savePick);
+      const next = [...groups].find(([key,rows]) => key !== month.value && !rows[0].winner);
+      if (winner && next) side.append(button(t("Nächster offener Monat","Next open month"), () => {
+        month.value = next[0];
+        render();
+        month.focus();
+      }));
+      if (winner && !next) side.append(button(t("Fertig","Done"), () => dialog.close()));
+      const layout = node("div","fav-layout");
+      layout.append(grid,side);
+      content.append(node("p","",single ? monthName(month.value) :
+        t("Welches Buch war dein Favorit?","Which book was your favorite?")),layout);
+    }
+
+    async function sync(pick) {
+      scope.disabled = month.disabled = content.inert = true;
+      status.textContent = pick ? t("Speichert …","Saving …") : t("Lädt …","Loading …");
+      if (!pick) content.replaceChildren();
+      try {
+        const result = await api("/reading-favorites","POST",{year:season,scope:scope.value,...pick});
+        if (!result || result.entries.some(row => !library.has(row.id))) throw new Error();
+        groups = new Map();
+        for (const row of result.entries) {
+          if (!groups.has(row.period)) groups.set(row.period,[]);
+          groups.get(row.period).push(row);
+        }
+        month.replaceChildren();
+        for (const [key,rows] of groups) {
+          month.add(new Option(monthName(key) + (rows[0].winner ? " ✓" : ""),key));
+        }
+        month.hidden = !groups.size;
+        month.value = pick?.month ?? [...groups].find(([,rows]) => !rows[0].winner)?.[0] ?? [...groups.keys()].at(-1);
+        render();
+        if (pick) status.textContent = t("Monatsfavorit gespeichert.","Monthly favorite saved.");
+      } catch {
+        content.replaceChildren();
+        month.hidden = true;
+        status.textContent = t("Favoriten konnten nicht geladen oder gespeichert werden. Bitte lade die Seite neu.",
+          "Could not load or save favorites. Please reload the page.");
+      } finally {
+        scope.disabled = month.disabled = content.inert = false;
+      }
+    }
+    scope.onchange = () => sync();
+    month.onchange = render;
+    dialog.showModal();
+    sync();
+  }
+
   function draw() {
     const goal = goals.get(year);
     const stats = period(data.books, year, goal);
@@ -225,6 +343,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       track.onclick = () => toggle.click();
       card.append(track);
     }
+    if (year) card.append(button(favoriteTitle, openFavorites, "rt-pill fav-open"));
     card.append(body);
     update();
   }

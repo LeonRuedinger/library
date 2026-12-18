@@ -2217,3 +2217,29 @@
     border-radius:7px; font:inherit; font-size:16px;
 }
 .genre-field small { color:var(--muted); font-weight:400; line-height:1.35 }
+
+.rt .fav-open {margin-top:14px; font-weight:600}
+.rt-modal.rt-favorites {width:min(920px,96vw)}
+.fav-filters {display:flex; gap:10px; justify-content:center}
+.fav-filters select {min-width:0; max-width:55%; padding:9px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:9px}
+.fav-layout {display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:22px; align-items:start}
+.fav-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr)); gap:10px; justify-items:center}
+.rt-modal .fav-card {position:relative; width:100%; max-width:230px; padding:12px; color:var(--text); border:1px solid var(--line); border-radius:13px; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:6px; align-items:center}
+.fav-card strong {font:bold 1.15rem Georgia,serif}
+.fav-card .cover {width:100%; aspect-ratio:2/3; height:auto; border-radius:7px; overflow:hidden; margin:0}
+.fav-card img {width:100%; height:100%; object-fit:contain}
+.rt-modal .fav-card[aria-pressed=true] {border-color:var(--blue); box-shadow:0 0 0 1px var(--blue)}
+.fav-card[aria-pressed=true]::after {content:"✓"; position:absolute; top:5px; right:5px; background:var(--btn); color:var(--btn-text); border:2px solid var(--surface); width:28px; border-radius:50%; font:bold 18px/28px system-ui}
+.fav-side {display:grid; gap:14px; position:sticky; top:10px; align-self:center}
+.fav-side .rt-summary {border:1px solid var(--line); border-radius:12px; padding:12px; justify-content:start}
+.fav-side .rt-summary strong {font-size:1.05rem}
+.fav-side .rt-primary {margin:0; padding:12px}
+.fav-side .rt-primary:disabled {opacity:.5; cursor:default}
+.fav-status:empty {display:none}
+@media(max-width:700px) {
+    .fav-layout {grid-template-columns:1fr}
+    .fav-side {position:static}
+    .fav-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .fav-card:only-child {grid-column:1/-1}
+    .rt-modal .fav-card {padding:8px}
+}

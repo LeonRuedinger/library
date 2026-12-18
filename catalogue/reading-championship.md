@@ -24,12 +24,23 @@ The generated files contain private library data and are ignored by Git. Check t
 SELECT genre_source, COUNT(*) FROM books WHERE series_only=0 GROUP BY genre_source;
 ```
 
-## Agreed next phases
+## Phase 3 — Monthly favorites
+
+Apply the migration to the existing D1 database before deploying the Worker, then publish the frontend.
+
+```powershell
+npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.jsonc --remote --file catalogue/migrations/0006_reading_favorites.sql
+npx wrangler@4 deploy --config catalogue/wrangler.jsonc
+```
+
+Open Gelesen, select a year and choose Buch des Monats. The picker opens on the earliest undecided month. A month closes at midnight in Berlin on the first day of the following month. Opening or saving a competition reconciles its D1 picks with current archive membership, completion dates and genres. Automatic picks reopen if a second book is added. Explicit picks remain editable. The first nonempty month supplies the yearly favorite until duels are implemented.
+
+## Competition rules and next phases
 
 - Default to one overall competition. Offer independent opt-in genre competitions. Books without a genre remain eligible overall.
 - Use the completion month. At month end choose a favorite, advance a sole book automatically and skip empty months. Allow catch-up and undo.
 - The first monthly pick becomes champion. Each subsequent pick faces the reigning champion. Track defenses and a timeline of results. Award an annual trophy and keep past champions in a Hall of Fame.
-- Show both book covers with arms and boxing gloves. The selected book lands the knockout punch. The other tumbles to the canvas and remains down with comic stars circling overhead. The turtle mascot races in as referee and raises the winning book’s arm. Mirror the choreography for either winner and provide a reduced-motion result.
+- Show covers side by side with the current favorite card. After confirmation, enlarge the winning cover and reveal a small gold laurel wreath around its base. Respect reduced motion.
 
 ## BookBeat Edge audit against remote D1
 

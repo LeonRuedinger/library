@@ -1,0 +1,39 @@
+import { catalogueClient, localD1 } from "./client.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { favorites } from "../favorites.mjs";
+
+test("closed months, catch-up, independent genres and corrected completions", async t => {
+  const sql = new DatabaseSync(":memory:");
+  for (const path of ["schema.sql","migrations/0006_reading_favorites.sql"])
+    sql.exec(readFileSync(new URL("../"+path,import.meta.url),"utf8"));
+  t.after(() => sql.close());
+  const db = localD1(sql);
+  const pick = (scope="",month,bookId,year=2026) =>
+    favorites(db,{year,scope,month,bookId},"2026-05-01",(body,status)=>status || body.entries);
+  for (const [id,date,genre,archived=1] of [
+    ["a","2026-01","Fantasy"],["b","2026-01-31",null],["c","2026-03","Fantasy"],
+    ["d","2026-05-01",null],["e","2026-02",null,0],["f","2025-12",null],
+    ["g","2026-02-31",null],["h",null,null]
+  ]) sql.prepare(`INSERT INTO books(id,normalized_key,title,author,publisher,lang,sort_order,finished,genre,archived,lookup_state)
+    VALUES(?,?,'Title','Author','','de',0,?,?,?,'pending')`).run(id,id,date,genre,archived);
+  assert.deepEqual((await pick()).map(r=>[r.id,r.winner,r.favorite]),[["a",null,null],["b",null,null],["c","c",null]]);
+  assert.equal((await pick("Fantasy"))[0].favorite,"a");
+  assert.equal(await pick("Fantasy","2026-01","b"),409);
+  assert.equal(await pick("","2026-05","d"),400);
+  assert.equal(await pick("","2026-01","c"),409);
+  assert.equal((await pick("","2026-01","b"))[0].favorite,"b");
+  assert.equal((await pick())[0].favorite,"b");
+  assert.equal((await pick("","2026-01","a"))[0].favorite,"a");
+  assert.equal((await pick("",undefined,undefined,2025))[0].favorite,"f");
+  sql.exec("UPDATE books SET finished='2026-03' WHERE id='a'");
+  assert.deepEqual((await pick()).map(r=>r.winner),["b",null,null]);
+  assert.equal((await pick())[0].favorite,"b");
+  assert.equal((await pick("Fantasy"))[0].favorite,null);
+  const {request,json} = catalogueClient(sql);
+  const body = {year:2025,scope:""};
+  assert.equal((await request("/reading-favorites","POST",body,false)).status,401);
+  assert.equal((await json("/reading-favorites","POST",body)).entries[0].favorite,"f");
+});

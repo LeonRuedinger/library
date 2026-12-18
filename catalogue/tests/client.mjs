@@ -6,7 +6,12 @@ export function localD1(sqlite) {
   function prepare(sql, args = []) {
     const statement = sqlite.prepare(sql);
     return {
-      bind: (...values) => prepare(sql, values),
+      bind: (...values) => {
+        // node:sqlite treats numbered D1 placeholders as named parameters.
+        if (!/\?\d+/.test(sql)) return prepare(sql, values);
+        const params = Object.fromEntries(values.map((value,i) => ["?" + (i+1),value]));
+        return prepare(sql, [params]);
+      },
       first: async () => statement.get(...args) ?? null,
       all: async () => ({ results: statement.all(...args) }),
       run: async () => ({ meta: statement.run(...args) }),
