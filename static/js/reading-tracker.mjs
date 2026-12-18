@@ -276,12 +276,39 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       const next = pending || [...groups.values()].find(rows => !rows[0].winner)?.[0];
       if (next) side.append(button(t("Weiter zu ","Continue to ") + monthName(next.period), () => {
         month.value = next.period;
-        render(Boolean(pending));
+        if (pending) introduceDuel();
+        else render();
       },"rt-primary"));
       side.append(button(t("Fertig","Done"), () => dialog.close(),next ? "rt-link" : "rt-primary"),undoButton());
       layout.append(prize,side);
       content.replaceChildren(node("p","duel-date",monthName(period) + " " + season),layout);
       status.textContent = "";
+      dialog.scrollTop = 0;
+      heading.focus();
+    }
+
+    function introduceDuel(savedMonth) {
+      month.value = pending.period;
+      filters.hidden = true;
+      status.textContent = "";
+      const name = monthName(pending.period);
+      const chosen = library.get(pending.winner);
+      const opponent = library.get(pending.favorite);
+      heading.textContent = t("Dein Buch im " + name, "Your book for " + name);
+      const intro = node("div","duel-intro");
+      const automatic = groups.get(pending.period).length === 1;
+      const note = automatic ? t("Einziges Buch · automatisch gewählt","Only book · selected automatically")
+        : t("Monatsfavorit","Monthly favorite");
+      intro.append(node("span","duel-date", [scope.value,season].filter(Boolean).join(" · ")),
+        cover(chosen), node("strong","duel-book",chosen.title), node("span","",chosen.author),
+        node("span","fav-note",note), node("h3","",t("Jetzt geht’s um deinen Jahresfavoriten","Now choose your favorite of the year")),
+        node("p","",t(`Im Buchduell vergleichst du „${chosen.title}“ mit deinem bisherigen Favoriten „${opponent.title}“.`,
+          `In the book duel, compare “${chosen.title}” with your current favorite, “${opponent.title}”.`)),
+        button(t("Zum Buchduell →","Start book duel →"), () => render(true),"rt-primary"),
+        button(t("Zur Monatsauswahl","Monthly choices"), () => render()));
+      if (savedMonth) intro.prepend(node("span","fav-saved",
+        t("✓ Monatsfavorit gespeichert · ","✓ Monthly favorite saved · ") + monthName(savedMonth)));
+      content.replaceChildren(intro);
       dialog.scrollTop = 0;
       heading.focus();
     }
@@ -304,7 +331,9 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       const choices = dueling ? [{id:favorite},{id:winner}] : entries;
       const single = choices.length === 1;
       const grid = node("div","fav-grid");
-      const savePick = button(t("Auswahl bestätigen","Confirm selection"), () => {
+      const action = dueling ? t("Jahresfavoriten bestätigen","Confirm yearly favorite")
+        : t("Monatsfavoriten speichern","Save monthly favorite");
+      const savePick = button(action, () => {
         if (dueling) return sync({duel:{period:month.value,incumbent:favorite,challenger:winner,winner:selected}});
         if (winner && last && month.value <= last.period && !window.confirm(t(
           "Damit werden die Duelle ab diesem Monat neu geöffnet. Fortfahren?",
@@ -322,6 +351,9 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         const card = button("", () => choose(id), "fav-card");
         card.dataset.id = id;
         card.disabled = single;
+        if (dueling) card.append(node("span","duel-role",id === favorite
+          ? t("Bisheriger Jahresfavorit","Current yearly favorite")
+          : t("Monatsfavorit · ","Monthly favorite · ") + monthName(month.value)));
         card.append(cover(book),node("strong","",book.title),node("span","",book.author));
         grid.append(card);
       }
@@ -335,7 +367,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         const layout = node("div","fav-layout");
         layout.append(grid,side);
         content.append(node("p","duel-date",[scope.value,monthName(month.value),season].filter(Boolean).join(" ")),
-          node("p","",t("Welches Buch hat dir besser gefallen?","Which book did you like better?")),layout);
+          node("p","",t("Welches Buch ist dein bisheriger Favorit des Jahres?","Which book is your favorite of the year so far?")),layout);
         return;
       }
       if (pending) side.append(button(duelTitle + " · " + monthName(pending.period), () => {
@@ -379,6 +411,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         month.hidden = !groups.size;
         month.value = pending?.period ?? pick?.duel?.period ?? pick?.month ?? [...groups].find(([,rows]) => !rows[0].winner)?.[0] ?? [...groups.keys()].at(-1);
         if (pick?.duel && !pick.duel.undo) return showResult();
+        if (pending && !pick?.duel?.undo) return introduceDuel(pick?.month);
         render(Boolean(pending));
         if (pick?.month && !pending) status.textContent = t("Monatsfavorit gespeichert.","Monthly favorite saved.");
       } catch {
@@ -440,7 +473,11 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       card.append(track);
     }
     const caption = year ? favoriteTitle : favoriteTitle + " · " + current();
-    card.append(button(caption, openFavorites, "rt-pill fav-open"));
+    const open = button(caption, openFavorites, "rt-pill fav-open");
+    const wreath = laurel();
+    wreath.setAttribute("viewBox","0 0 300 180");
+    open.prepend(wreath);
+    card.append(open);
     card.append(body);
     update();
   }

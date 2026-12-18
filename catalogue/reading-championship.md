@@ -44,7 +44,7 @@ npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.json
 npx wrangler@4 deploy --config catalogue/wrangler.jsonc
 ```
 
-The next eligible monthly pick faces the current favorite automatically, including previously saved and single-book picks. Use Zur Monatsauswahl to return to the month and genre selectors. Ergebnis anzeigen on the latest played month reopens its result. Rückgängig removes the latest decision in that competition and restores its matchup. Reconciliation preserves the uninterrupted sequence of valid matchups and clears subsequent decisions when the contenders change. Monthly selections remain independent of duel outcomes.
+The next eligible monthly pick appears with its upcoming opponent, including previously saved and single-book picks. Choose Zum Buchduell to compare them for the year. Use Zur Monatsauswahl to return to the month and genre selectors. Ergebnis anzeigen on the latest played month reopens its result. Rückgängig removes the latest decision in that competition and restores its matchup. Reconciliation preserves the uninterrupted sequence of valid matchups and clears subsequent decisions when the contenders change. Monthly selections remain independent of duel outcomes.
 
 ## Competition rules and next phases
 

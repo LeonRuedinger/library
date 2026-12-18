@@ -2218,7 +2218,30 @@
 }
 .genre-field small { color:var(--muted); font-weight:400; line-height:1.35 }
 
-.rt .fav-open {margin-top:14px; font-weight:600}
+.rt button.rt-pill.fav-open {
+    display:flex; margin:18px auto 0; align-items:center; justify-content:center;
+    padding:9px 20px; gap:10px; min-height:46px; max-width:100%;
+    font:bold 1.15rem Georgia,serif; border:1px solid var(--line);
+    color:var(--text); background:var(--chip);
+}
+.rt .fav-open:hover,.rt .fav-open:focus-visible {border-color:var(--blue)}
+.fav-open svg {width:40px; flex:none; color:#895b10; fill:currentColor}
+:root[data-theme="dark"] .fav-open svg {color:#efc361}
+.fav-open path {stroke:currentColor; stroke-width:4; stroke-linejoin:round}
+.fav-open path:first-child {fill:none; stroke:currentColor; stroke-width:6}
+.duel-intro {display:grid; justify-items:center; gap:8px; max-width:32rem; margin:auto; overflow-wrap:anywhere}
+.duel-intro .cover {width:min(135px,19vh); height:auto; aspect-ratio:2/3; margin:4px auto; border-radius:7px; overflow:hidden}
+.duel-intro img {width:100%; height:100%; object-fit:contain}
+.duel-intro h3 {border-top:1px solid var(--line); padding-top:16px; margin:10px 0 0; width:100%; font:bold 1.3rem Georgia,serif; color:var(--text)}
+.duel-intro p {line-height:1.5; margin:0}
+.duel-intro .rt-primary {margin:6px 0}
+.fav-saved,.duel-role {font-weight:600; color:var(--chip-text); background:var(--chip); border-radius:12px; padding:5px 10px}
+.fav-note {color:var(--muted); font-size:.9rem}
+.duel-role {font-size:.85rem; min-height:2.5em; display:grid; align-items:center; width:100%; box-sizing:border-box}
+@media(max-width:700px) {
+    .duel-role {min-height:3.4em; padding:4px; font-size:.8rem}
+    .rt button.rt-pill.fav-open {font-size:1.05rem; padding:8px 12px}
+}
 .rt-modal.rt-favorites {width:min(920px,96vw)}
 .fav-filters {display:flex; gap:10px; justify-content:center}
 .fav-filters select {min-width:0; max-width:55%; padding:9px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:9px}
