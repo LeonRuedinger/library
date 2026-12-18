@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS books (
     lang TEXT NOT NULL,
     description TEXT,
     finished TEXT,
+    isbn TEXT CHECK (isbn IS NULL OR (length(isbn)=13 AND isbn NOT GLOB '*[^0-9]*')),
     pages INTEGER CHECK (pages BETWEEN 1 AND 100000),
     minutes INTEGER CHECK (minutes BETWEEN 1 AND 600000),
     genre TEXT,

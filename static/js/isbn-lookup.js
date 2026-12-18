@@ -38,17 +38,14 @@ async function fetchBookMetadataByISBN(isbn) {
     throw new Error(catalogueText("No book found for this ISBN."));
   }
 
-  const book = data.items.find(item =>
-    item.volumeInfo?.industryIdentifiers?.some(id =>
-      id.type === "ISBN_13" && id.identifier === isbn
-    )
-  ) || data.items[0];
+  const {exactEdition, editionPages} = await import("./isbn-pages.mjs");
+  const book = data.items.find(item => exactEdition(item.volumeInfo,isbn)) || data.items[0];
 
   const info = book.volumeInfo || {};
 
   const metadata = {
     isbn,
-    pages: info.pageCount,
+    pages: editionPages(data.items,isbn),
     title: info.title || "",
     author: info.authors?.join(", ") || "",
     publisher: info.publisher || "",
@@ -95,7 +92,8 @@ async function lookupISBN() {
       renderManualBookLookup(
         info.isbn,
         info.language,
-        info.cover
+        info.cover,
+        info.pages
       );
       barcodeMessage.textContent =
         catalogueText("ISBN found, but metadata is incomplete. Enter the title and author.");
@@ -475,7 +473,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails, 
   }
 }
 
-function renderManualBookLookup(isbn, language, cover) {
+function renderManualBookLookup(isbn, language, cover, pages) {
   barcodePreview.innerHTML = "";
 
   const card = createElement("div", "barcode-book-card");
@@ -525,6 +523,7 @@ function renderManualBookLookup(isbn, language, cover) {
 
     currentBookMetadata = {
       isbn,
+      pages,
       title,
       author,
       publisher: "",
@@ -637,6 +636,7 @@ async function addBookToForm(book, activeLookup = book) {
 
   if (window.catalogueConfig) {
     setEntryCollapsed(target, true);
+    setEntryEdition(target, book);
     applyEntryLookup(target, book);
     book.availabilityCheck?.then(data => {
       if (data && availabilityPreviews.get(target) === book) {

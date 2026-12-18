@@ -1,3 +1,23 @@
+// Edition metadata belongs to the scan, independently of audiobook searches.
+const scannedEditions = new WeakMap();
+function setEntryEdition(entry, book) {
+  scannedEditions.delete(entry);
+  entry.querySelector(".scanned-edition")?.remove();
+  if (!book?.isbn) return;
+  const {isbn, pages} = book;
+  scannedEditions.set(entry,{isbn,...(pages && {pages})});
+  const label = document.createElement("div");
+  label.className = "scanned-edition";
+  const de = document.documentElement.lang === "de";
+  label.textContent = "ISBN " + isbn + (pages ? " · " + pages + (de ? " Seiten" : " pages") : "");
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.textContent = de ? "ISBN entfernen" : "Remove ISBN";
+  clear.onclick = () => setEntryEdition(entry,null);
+  label.append(clear);
+  entry.querySelector(".book-entry-fields").prepend(label);
+}
+
 const availabilityPreviews = new WeakMap();
 const coverSearches = new WeakMap();
 
@@ -239,6 +259,7 @@ function resetBookEntries() {
     .forEach(entry => entry.remove());
 
   const first = entries.querySelector(".book-entry");
+  setEntryEdition(first,null);
   resetEntryLookup(first);
   resetOnlineCoverSearch(first);
   clearCoverPreview(first);
@@ -256,7 +277,7 @@ function collectBooks() {
       publisher: entry.querySelector('[name="publisher"]').value.trim(),
       lang: entry.querySelector('[name="lang"]').value,
       cover: entry.dataset.compressedCover || null,
-      ...(preview?.pages && { pages: preview.pages }),
+      ...scannedEditions.get(entry),
       ...(receipt && { receipt }),
       ...(preview?.description && { description: preview.description }),
     };
@@ -271,6 +292,7 @@ addButton.addEventListener("click", () => {
 
   newEntry.querySelectorAll("input").forEach(input => { input.value = ""; });
   newEntry.querySelector("select").value = "de";
+  setEntryEdition(newEntry,null);
   clearCoverPreview(newEntry);
   newEntry.classList.remove("collapsed");
 

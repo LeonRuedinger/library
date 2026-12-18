@@ -1,3 +1,4 @@
+import { validISBN, editionPages } from "../static/js/isbn-pages.mjs";
 import { favorites } from "./favorites.mjs";
 import { chooseGenre } from "./genres.mjs";
 import { genres } from "../static/js/genres.mjs";
@@ -121,7 +122,7 @@ async function requireAdmin(request, env) {
 }
 
 const BOOK_FIELDS = `
-  id, title, author, publisher, lang, description, finished, pages, minutes, genre, genre_source, buyer,
+  id, title, author, publisher, lang, description, finished, isbn, pages, minutes, genre, genre_source, buyer,
   cover_ref, archived, reading, series_only, checked_at, lookup_state
 `;
 const BOOK_INPUT = { title: 250, author: 200, publisher: 200, lang: 20 };
@@ -507,11 +508,12 @@ function validCount(n, max) {
 async function activateSeriesBook(db, id, shelf, metadata = {}) {
   return db.prepare(
     `UPDATE books SET series_only = 0, archived = ?, reading = ?,
-                      finished = ?, buyer = ?, pages = COALESCE(pages, ?), genre = COALESCE(genre, ?),
+                      finished = ?, buyer = ?, pages = COALESCE(pages, CASE WHEN isbn IS NULL OR isbn = ? THEN ? END),
+                      isbn = COALESCE(isbn, ?), genre = COALESCE(genre, ?),
                       sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books)
      WHERE id = ? AND series_only = 1 RETURNING ${BOOK_FIELDS}`
   ).bind(...shelf, shelf[0] ? today() : null, shelf[0] ? "him" : null,
-    metadata.pages ?? null, metadata.genre ?? null, id).first();
+    metadata.isbn ?? null, metadata.pages ?? null, metadata.isbn ?? null, metadata.genre ?? null, id).first();
 }
 
 function snapshot(value) {
@@ -1356,7 +1358,9 @@ export default {
           }
           fields[field] = value.trim();
         }
+        if (body.isbn != null && !validISBN(body.isbn)) return json({error:"Invalid ISBN-13."},400);
         const readingMetadata = {
+          isbn: body.isbn ?? null,
           pages: validCount(body?.pages, 100000) ? body.pages : null,
           genre: typeof body?.genre === "string" ? body.genre.trim().slice(0, 100) || null : null,
         };
@@ -1374,6 +1378,14 @@ export default {
         const key = bookKey(title, author);
         const exact = await db.prepare("SELECT id, series_only FROM books WHERE normalized_key = ?").bind(key).first();
         const existing = exact ?? await findRosterBook(db, fields);
+        // Some proxy responses omit pageCount. Never block saving on a failed lookup.
+        if (readingMetadata.isbn && !readingMetadata.pages && (!existing || existing.series_only)) {
+          const url = new URL("https://www.googleapis.com/books/v1/volumes");
+          url.search = new URLSearchParams({q:"isbn:" + readingMetadata.isbn,
+            fields:"items(volumeInfo(industryIdentifiers,pageCount))"});
+          const data = await metadataResponse(url);
+          readingMetadata.pages = editionPages(data?.items,readingMetadata.isbn);
+        }
         if (existing) {
           const promoted = existing.series_only && await activateSeriesBook(db, existing.id, shelf, readingMetadata);
           return promoted ? json({ book: promoted }, 201) : json({ error: "Book already exists." }, 409);
@@ -1397,14 +1409,14 @@ export default {
         const insert = db.prepare(
           `INSERT INTO books (
              id, normalized_key, title, author, publisher, lang, description, cover_ref, archived, reading,
-             finished, buyer, pages, genre, sort_order, created_at, lookup_state
+             finished, buyer, isbn, pages, genre, sort_order, created_at, lookup_state
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM books), ?, 'pending')
            ON CONFLICT (normalized_key) DO NOTHING
            RETURNING ${BOOK_FIELDS}`
         ).bind(id, key, title, author, publisher, lang, description,
           jpeg ? UPLOADED_COVER : discoveredCover || null, ...shelf, shelf[0] ? today() : null,
-          shelf[0] ? "him" : null, readingMetadata.pages, readingMetadata.genre, new Date().toISOString());
+          shelf[0] ? "him" : null, readingMetadata.isbn, readingMetadata.pages, readingMetadata.genre, new Date().toISOString());
         const statements = [insert];
         if (jpeg) {
           statements.push(db.prepare(

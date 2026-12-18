@@ -5,3 +5,7 @@ provider-genres.json
 provider-genres.json.tmp
 genre-review.json
 genre-backfill.sql
+page-review.json
+page-review.json.tmp
+page-backfill.sql
+page-review.html

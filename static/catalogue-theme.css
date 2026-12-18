@@ -2321,3 +2321,6 @@
     .history-prize .duel-prize {width:145px}
     .history-prize button {margin:12px auto 0}
 }
+
+.scanned-edition {grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--muted)}
+.book-entry .scanned-edition button {background:none; color:var(--blue); border:0; text-decoration:underline; cursor:pointer}
