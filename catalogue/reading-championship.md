@@ -33,7 +33,7 @@ npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.json
 npx wrangler@4 deploy --config catalogue/wrangler.jsonc
 ```
 
-Open Gelesen, select a year and choose Buch des Monats. The picker opens on the earliest undecided month. A month closes at midnight in Berlin on the first day of the following month. Opening or saving a competition reconciles its D1 picks with current archive membership, completion dates and genres. Automatic picks reopen if a second book is added. Explicit picks remain editable. The first nonempty month supplies the initial yearly favorite.
+Open Gelesen, expand the tracker and choose Schatzis Hall of Fame → Buch des Monats & Buchduell. The picker opens on the earliest undecided month. A month closes at midnight in Berlin on the first day of the following month. Opening or saving a competition reconciles its D1 picks with current archive membership, completion dates and genres. Automatic picks reopen if a second book is added. Explicit picks remain editable. The first nonempty month supplies the initial yearly favorite.
 
 ## Phase 4 — Buchduell
 
@@ -54,9 +54,13 @@ Deploy the Worker before publishing the frontend. The tables from migrations 000
 npx wrangler@4 deploy --config catalogue/wrangler.jsonc
 ```
 
-Open Jahresübersicht below Buch des Monats to review the selected year or resume outstanding decisions. The genre filter applies to both the timeline and Ruhmeshalle. A defense counts when the incumbent wins a duel. The first selection and a change of favorite start at zero.
+Open Jahresübersicht in Schatzis Hall of Fame to review the selected year or resume outstanding decisions. The genre filter applies to both the timeline and Ruhmeshalle. A defense counts when the incumbent wins a duel. The first selection and a change of favorite start at zero.
 
 Ruhmeshalle lists fully decided years after the Berlin calendar year ends. A single eligible book can win without a duel. The read-only history request reconstructs results from current archive eligibility, monthly picks and matching duels in one D1 query. Undoing or invalidating a decision removes the award until the year is complete again.
+
+## Trophäenschrank
+
+Expand the tracker on Gelesen and open Schatzis Hall of Fame → Trophäenschrank. The cabinet shows lifetime totals and a shelf for each year with a reading goal. The Piston Cup marks a completed annual goal. Each monthly trophy shows cumulative books read and the target for that month. The current month can qualify early. Future months are excluded. Changing goals or completion dates recalculates the collection from the same data as the chart.
 
 ## Competition rules
 

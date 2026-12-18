@@ -35,6 +35,19 @@ export function period(books, year, goal, today = calendarDay()) {
     needed: goal && year === current ? Math.ceil(goal * month / 12) - selected.length : null };
 }
 
+export function trophyCabinet(books, goals, today = calendarDay()) {
+  const seasons = [...goals].filter(([year,goal]) => year <= Number(today.slice(0,4)) && goal > 0)
+    .sort(([a],[b]) => b - a).map(([season,goal]) => {
+      const {selected,points} = period(books,season,goal,today);
+      const months = points.filter(p => p.won).map(p => ({
+        n:p.n, total:p.total, target:Math.ceil(goal * p.n / 12)
+      }));
+      return {season,goal,count:selected.length,won:selected.length >= goal,months};
+    });
+  return {seasons,cups:seasons.filter(s => s.won).length,
+    trophies:seasons.reduce((total,s) => total + s.months.length,0)};
+}
+
 function top(books, key) {
   const counts = new Map();
   for (const b of books) if (b[key]) counts.set(b[key], (counts.get(b[key]) || 0) + 1);
@@ -229,11 +242,97 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     return scope;
   }
 
+  const hubTitle = "Schatzis Hall of Fame";
+  function collectionDialog(label) {
+    const dialog = modal(label);
+    dialog.append(button("‹ " + hubTitle, () => {
+      dialog.close();
+      openHub();
+    },"collection-back"));
+    return dialog;
+  }
+
+  function openHub() {
+    const dialog = modal(hubTitle);
+    const menu = node("div","collection-menu");
+    function destination(label,description,action) {
+      const item = button("",() => {
+        dialog.close();
+        action();
+      },"collection-item");
+      const text = node("span");
+      text.append(node("strong","",label),node("small","",description));
+      const arrow = node("span","","›");
+      arrow.setAttribute("aria-hidden","true");
+      item.append(text,arrow);
+      menu.append(item);
+    }
+    const season = year ?? current();
+    destination(favoriteTitle + " & " + t("Buchduell","Book duel"),
+      t(`Wähle deine Favoriten für ${season}.`,`Choose your favorites for ${season}.`), () => openFavorites());
+    destination(overviewTitle,t("Monatsfavoriten, Duelle und Titelverteidigungen","Monthly picks, duels and title defenses"),
+      () => openHistory());
+    destination(hallTitle,t("Deine Bücher des Jahres","Your books of the year"),() => openHistory(true));
+    destination(cabinetTitle,t("Monatspokale und Piston Cups","Monthly trophies and Piston Cups"),openCabinet);
+    dialog.append(node("h2","",hubTitle),menu);
+    dialog.showModal();
+  }
+
+  const cabinetTitle = t("Trophäenschrank","Trophy cabinet");
+  function openCabinet() {
+    const dialog = collectionDialog(cabinetTitle);
+    dialog.classList.add("rt-cabinet");
+    dialog.append(node("h2","",cabinetTitle));
+    const {seasons,cups,trophies} = trophyCabinet(data.books,goals);
+    if (!seasons.length) {
+      dialog.append(node("p","",t("Lege ein Jahresziel fest, um deine ersten Pokale zu sammeln.",
+        "Set a yearly reading goal to start collecting trophies.")));
+      if (year) dialog.append(button(t("Leseziel festlegen","Set reading goal"), () => {
+        dialog.close();
+        editGoal();
+      },"rt-primary"));
+    } else {
+      const totals = node("div","cabinet-totals");
+      totals.append(node("strong","",num(cups) + (cups === 1 ? " Piston Cup" : " Piston Cups")),
+        node("strong","",num(trophies) + " " + (trophies === 1 ? t("Monatspokal","monthly trophy") :
+          t("Monatspokale","monthly trophies"))));
+      dialog.append(totals,node("p","cabinet-note",t(
+        "Für jeden Monat, in dem du mit deinem Jahresziel im Plan liegst, bekommst du einen Pokal. Dein Vorsprung zählt mit.",
+        "Earn a trophy each month you’re on track for your yearly goal. Reading ahead counts.")));
+    }
+    for (const {season,goal,count,won,months} of seasons) {
+      const shelf = node("section","cabinet-shelf");
+      const header = node("div","cabinet-year");
+      const info = node("div");
+      info.append(node("h3","",season),node("span","",t(
+        `${num(count)} von ${num(goal)} Büchern`,`${num(count)} of ${num(goal)} books`)));
+      header.append(info);
+      if (won) header.append(node("strong","cabinet-cup","Piston Cup"));
+      shelf.append(header);
+      const list = node("ul","cabinet-months");
+      for (const month of months) {
+        const award = node("li");
+        const icon = node("span","", "🏆");
+        icon.setAttribute("aria-hidden","true");
+        const name = monthName(season + "-" + String(month.n).padStart(2,"0"));
+        award.append(icon,node("strong","",name));
+        const score = node("small","",num(month.total) + " / " + num(month.target));
+        score.title = t("Gelesen seit Januar / Monatsziel","Read since January / target");
+        award.append(score);
+        list.append(award);
+      }
+      shelf.append(months.length ? list : node("p","cabinet-note",t(
+        "In diesem Jahr hast du noch keinen Monatspokal gesammelt.","No monthly trophies earned this year yet.")));
+      dialog.append(shelf);
+    }
+    dialog.showModal();
+  }
+
   const overviewTitle = t("Jahresübersicht","Year in review");
   const hallTitle = t("Ruhmeshalle","Hall of Fame");
   function openHistory(hall = false, initialYear = year ?? current(), initialScope = "") {
     const library = new Map(data.books.map(b => [b.id,b]));
-    const dialog = modal(overviewTitle + " · " + hallTitle);
+    const dialog = collectionDialog(overviewTitle + " · " + hallTitle);
     dialog.classList.add("rt-favorites","rt-history");
     const heading = node("h2");
     heading.tabIndex = -1;
@@ -361,7 +460,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
 
   function openFavorites(season = year ?? current(), initialScope = "") {
     const library = new Map(data.books.map(b => [b.id,b]));
-    const dialog = modal(favoriteTitle);
+    const dialog = collectionDialog(favoriteTitle);
     dialog.classList.add("rt-favorites");
     const filters = node("div","fav-filters");
     const scope = competition([...library.values()].filter(b => b.finished?.startsWith(season + "-")));
@@ -601,7 +700,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       toggle.setAttribute("aria-expanded", expanded);
       body.hidden = !expanded;
       if (expanded && !body.childElementCount) {
-        body.append(open,historyNav);
+        body.append(open);
         details(body, stats, goal);
       }
     }
@@ -614,13 +713,10 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       track.onclick = () => toggle.click();
       card.append(track);
     }
-    const caption = "Schatzis Hall of Fame";
-    const open = button(caption, () => openFavorites(), "rt-pill fav-open");
+    const open = button(hubTitle, openHub, "rt-pill fav-open");
     const wreath = laurel();
     wreath.setAttribute("viewBox","0 0 300 180");
     open.prepend(wreath);
-    const historyNav = node("div","history-nav");
-    historyNav.append(button(overviewTitle, () => openHistory()),button(hallTitle, () => openHistory(true)));
     card.append(body);
     update();
   }

@@ -2292,9 +2292,6 @@
     .duel-result .fav-side {gap:8px}
 }
 
-.history-nav {display:flex; justify-content:center; flex-wrap:wrap; gap:4px 20px; margin-top:5px}
-.rt .history-nav button {padding:8px 0; font-weight:600; font-size:.94rem}
-.history-nav button:hover {text-decoration:underline}
 .rt-history .rt-link {margin:12px auto}
 .history-prize,.history-rounds {max-width:620px; margin:10px auto; text-align:left; overflow-wrap:anywhere}
 .history-prize {display:grid; grid-template-columns:38% minmax(0,1fr); align-items:center; gap:16px;
@@ -2324,3 +2321,34 @@
 
 .scanned-edition {grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--muted)}
 .book-entry .scanned-edition button {background:none; color:var(--blue); border:0; text-decoration:underline; cursor:pointer}
+
+.rt-modal.rt-cabinet {width:min(720px,95vw)}
+.cabinet-totals {display:flex; flex-wrap:wrap; justify-content:center; gap:8px}
+.cabinet-totals strong {background:var(--chip); color:var(--chip-text); padding:7px 12px; border-radius:20px}
+.cabinet-note {color:var(--muted); line-height:1.5; max-width:52ch; margin:14px auto}
+.cabinet-shelf {background:var(--bg); border:1px solid var(--line); border-radius:14px; padding:16px; margin-top:16px}
+.cabinet-year {display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left}
+.cabinet-year h3 {margin:0 0 4px; font:bold 1.65rem Georgia,serif; color:var(--text)}
+.cabinet-cup {font:bold 1rem Georgia,serif; color:#895b10; white-space:nowrap; text-align:center}
+:root[data-theme="dark"] .cabinet-cup {color:#efc361}
+.cabinet-cup::before {content:""; display:block; width:90px; height:68px; margin:auto; background:url(images/reading-cup.svg) center/contain no-repeat}
+.cabinet-months {list-style:none; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; padding:0; margin:14px 0 0}
+.cabinet-months li {display:grid; gap:4px; padding:10px 0; background:var(--surface); border-radius:9px; border-bottom:2px solid var(--line); font-size:.82rem}
+.cabinet-months span {font-size:1.65rem}
+.cabinet-months small {font-size:.76rem; color:var(--muted); font-variant-numeric:tabular-nums}
+@media (max-width:640px) {
+    .cabinet-shelf {padding:10px}
+    .cabinet-months {grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+}
+@media (max-width:350px) {
+    .cabinet-months {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.rt-modal .collection-back {display:block; text-align:left; margin:0 32px 10px 0; padding:5px 0; font-weight:600}
+.collection-menu {display:grid; gap:10px}
+.rt-modal .collection-item {display:flex; align-items:center; justify-content:space-between; gap:8px;
+    background:var(--bg); border:1px solid var(--line); border-radius:12px; text-align:left; padding:15px 18px}
+.rt-modal .collection-item:is(:hover,:focus-visible) {background:var(--chip); border-color:var(--blue)}
+.collection-item strong {font:bold 1.2rem Georgia,serif; color:var(--text)}
+.collection-item small {display:block; margin-top:5px; color:var(--muted); font-size:.9rem}
+.collection-item span:last-child {font-size:1.55rem}

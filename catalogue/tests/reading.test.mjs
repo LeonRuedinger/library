@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { catalogueClient } from "./client.mjs";
-import { calendarDay, period, runtime } from "../../static/js/reading-tracker.mjs";
+import { calendarDay, period, runtime, trophyCabinet } from "../../static/js/reading-tracker.mjs";
 
 const sql = name => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 
@@ -92,4 +92,19 @@ test("new books added directly to Gelesen are dated and counted only once",async
   assert.deepEqual([book.finished,book.pages,book.genre,book.buyer],[calendarDay(),231,"Novel","him"]);
   assert.equal((await request("/catalogue","POST",fields)).status,409);
   assert.equal((await json("/catalogue?archived=1")).books.length,1);
+});
+
+test("cabinet follows cumulative targets across years and excludes future months",()=>{
+  const books = ["2024-12","2025-01","2025-01","2025-04","2026-01","2026-01",null]
+    .map(finished=>({finished}));
+  const goals = new Map([[2024,1],[2025,12],[2026,2],[2027,1]]);
+  const result = trophyCabinet(books,goals,"2026-03-10");
+  assert.deepEqual(result.seasons.map(s=>s.season),[2026,2025,2024]);
+  assert.equal(result.cups,2);
+  assert.equal(result.trophies,6);
+  assert.deepEqual(result.seasons[0].months.map(m=>m.n),[1,2,3]);
+  assert.deepEqual(result.seasons[1].months,[{n:1,total:2,target:1},{n:2,total:2,target:2}]);
+  goals.set(2026,30);
+  assert.equal(trophyCabinet(books,goals,"2026-03-10").cups,1);
+  assert.deepEqual(trophyCabinet(books,new Map()),{seasons:[],cups:0,trophies:0});
 });
