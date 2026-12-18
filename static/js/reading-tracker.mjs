@@ -600,7 +600,10 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       toggle.textContent = expanded ? "⌃" : "⌄";
       toggle.setAttribute("aria-expanded", expanded);
       body.hidden = !expanded;
-      if (expanded && !body.childElementCount) details(body, stats, goal);
+      if (expanded && !body.childElementCount) {
+        body.append(open,historyNav);
+        details(body, stats, goal);
+      }
     }
     toggle.setAttribute("aria-label", t("Statistik","Statistics"));
     head.append(nav, center, toggle);
@@ -618,7 +621,6 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     open.prepend(wreath);
     const historyNav = node("div","history-nav");
     historyNav.append(button(overviewTitle, () => openHistory()),button(hallTitle, () => openHistory(true)));
-    card.append(open,historyNav);
     card.append(body);
     update();
   }

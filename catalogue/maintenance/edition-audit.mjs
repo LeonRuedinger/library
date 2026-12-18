@@ -169,7 +169,7 @@ function reader(provider) {
   let next = 0;
   return async (url,allowMissing=false) => {
     await delay(Math.max(0,next-Date.now()));
-    next = Date.now()+1100;
+    next = Date.now() + (provider === "dnb" ? 2500 : 1100);
     const response = await fetch(url,{headers:{"User-Agent":"LibraryEditionAudit/1.0 (https://github.com/LeonRuedinger/library)"},
       signal:AbortSignal.timeout(15000)});
     if (allowMissing && response.status===404) return null;
