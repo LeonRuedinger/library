@@ -99,7 +99,7 @@ update();
 </script></html>`;
 }
 
-function snapshot() {
+export function snapshot() {
   // Only fixed SQL enters the shell. Both queries work before migration 0008.
   function query(sql) {
     const raw = execSync(`npx --yes wrangler@4 d1 execute library-catalogue-dev --remote --json --command "${sql}"`,

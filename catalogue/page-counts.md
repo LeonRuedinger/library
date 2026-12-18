@@ -39,3 +39,17 @@ Choose SQL herunterladen and save the download as page-backfill.sql in the repos
 npx wrangler@4 d1 execute library-catalogue-dev --config catalogue/wrangler.jsonc --remote --file .\page-backfill.sql
 node catalogue/maintenance/page-audit.mjs --coverage
 ```
+
+## Compare DNB and Open Library
+
+Run from the repository root in the same folder as your optional Google page-review.json.
+
+```powershell
+node catalogue/maintenance/edition-audit.mjs
+```
+
+This reads all visible D1 shelves and sends ISBN or title and author queries to DNB and Open Library. It makes no Google requests and writes no SQL. The local edition-audit.json contains private book data. Share just the printed summary. Run the same command again after interruption to reuse completed lookups for unchanged books. Move the file aside to start fresh.
+
+The all and missing sections describe the entire library and books without a saved count. Each provider percentage uses its checked books as denominator. Missing Google rows and failed requests are untested. The overlap groups show which sources returned usable candidates. additionalToGoogle counts books with a saved Google miss that gained a candidate. highConfidence counts exact ISBN matches or agreement on ISBN and count between sources after both new providers completed, excluding conflicts. These are estimates for review, not automatic changes.
+
+DNB checks up to 30 MARC records. Open Library searches up to five works and checks up to four edition records per title. Work-level median counts are excluded. Explicit digital/audio formats are filtered, but missing format metadata and publisher variations still need review.
