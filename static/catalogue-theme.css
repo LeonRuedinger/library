@@ -2291,3 +2291,28 @@
     .duel-prize {width:min(72%,32vh)}
     .duel-result .fav-side {gap:8px}
 }
+
+.history-nav {display:flex; justify-content:center; flex-wrap:wrap; gap:4px 20px; margin-top:5px}
+.rt .history-nav button {padding:8px 0; font-weight:600; font-size:.94rem}
+.history-nav button:hover {text-decoration:underline}
+.rt-history .rt-link {margin:12px auto}
+.history-prize,.history-rounds {max-width:620px; margin:10px auto; text-align:left; overflow-wrap:anywhere}
+.history-prize {display:grid; grid-template-columns:38% minmax(0,1fr); align-items:center; gap:16px;
+  padding:18px; border:1px solid var(--line); background:var(--bg); border-radius:16px}
+.history-prize h3 {margin:6px 0; font:bold clamp(1.35rem,4vw,2rem) Georgia,serif; color:var(--text)}
+.history-prize .fav-saved {display:inline-block}
+.history-prize button {display:block; margin-top:16px}
+.history-prize .duel-prize svg {stroke:currentColor; stroke-width:2}
+.history-year {display:block; text-align:center; font:bold 1.15rem Georgia,serif; letter-spacing:.12em; margin-top:4px}
+.history-rounds {list-style:none; padding:0}
+.history-rounds li {display:flex; gap:14px; align-items:center; padding:14px 6px; border-top:1px solid var(--line)}
+.history-rounds li>div:last-child {display:grid; min-width:0; gap:4px; color:var(--muted)}
+.history-rounds strong {font:bold 1.15rem Georgia,serif; color:var(--text)}
+.history-rounds .cover {flex:none; width:52px; height:78px; border-radius:5px; overflow:hidden; margin:0}
+.history-rounds img {width:100%; height:100%; object-fit:contain}
+.rt-history .duel-date {font-size:.8rem}
+@media(max-width:520px) {
+    .history-prize {grid-template-columns:1fr; text-align:center; padding:14px; gap:8px}
+    .history-prize .duel-prize {width:145px}
+    .history-prize button {margin:12px auto 0}
+}

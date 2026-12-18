@@ -1,3 +1,49 @@
+const eligible = `WITH eligible AS (
+    SELECT id, substr(finished,1,7) AS period FROM books
+    WHERE archived=1 AND series_only=0 AND (?1='' OR genre=?1)
+      AND substr(finished,1,4)>='1000' AND (?2='' OR substr(finished,1,4)=?2) AND substr(finished,1,7) < ?3
+      AND length(finished) IN (7,10)
+      AND date(substr(finished,1,7)||'-01','+0 days')=substr(finished,1,7)||'-01'
+      AND (length(finished)=7 OR date(finished,'+0 days')=finished)
+  ) `;
+
+// Read all seasons in one snapshot. Recheck contenders against the archive
+// without writing picks or initializing unvisited genre competitions.
+async function history(db, scope, cutoff) {
+  const {results} = await db.prepare(eligible + `  SELECT period, CASE WHEN count(*)=1 THEN min(id)
+    ELSE max(CASE WHEN m.automatic=0 AND m.book_id=id THEN id END) END AS pick,
+    d.incumbent,d.challenger,d.winner
+  FROM eligible LEFT JOIN monthly_favorites m ON m.scope=?1 AND m.month=period
+    LEFT JOIN reading_duels d ON d.scope=?1 AND d.month=period
+  GROUP BY period ORDER BY period`).bind(scope,"",cutoff).all();
+  const seasons = [];
+  for (const {period,pick,incumbent,challenger,winner} of results) {
+    const year = Number(period.slice(0,4));
+    let season = seasons.at(-1);
+    if (season?.year !== year) {
+      season = {year, rounds:[], favorite:null, since:null, defenses:0, complete:true};
+      seasons.push(season);
+    }
+    const previous = season.favorite;
+    const valid = pick && incumbent === previous && challenger === pick;
+    let champion = null;
+    if (season.complete && pick) {
+      if (!previous) champion = pick;
+      else if (valid) champion = winner;
+    }
+    season.rounds.push({period,pick,opponent:season.complete ? previous : null,champion});
+    if (!champion) season.complete = false;
+    else if (champion === previous) season.defenses++;
+    else {
+      season.favorite = champion;
+      season.since = period;
+      season.defenses = 0;
+    }
+  }
+  for (const season of seasons) season.awarded = season.complete && season.year < Number(cutoff.slice(0,4));
+  return {seasons:seasons.reverse()};
+}
+
 // An empty scope is the overall competition. Opening a genre initializes only that genre.
 export async function favorites(db, body, today, json) {
   const { year, scope, month, bookId } = body ?? {};
@@ -10,15 +56,12 @@ export async function favorites(db, body, today, json) {
     return json({error:"Invalid favorite."}, 400);
   }
 
+  if (body.history === true) {
+    if (month || body.duel !== undefined) return json({error:"Read-only history."},400);
+    return json(await history(db,scope,cutoff));
+  }
+
   // Reconcile edits to dates, shelves and genres in the same transaction as the pick.
-  const eligible = `WITH eligible AS (
-    SELECT id, substr(finished,1,7) AS period FROM books
-    WHERE archived=1 AND series_only=0 AND (?1='' OR genre=?1)
-      AND substr(finished,1,4)=?2 AND substr(finished,1,7) < ?3
-      AND length(finished) IN (7,10)
-      AND date(substr(finished,1,7)||'-01','+0 days')=substr(finished,1,7)||'-01'
-      AND (length(finished)=7 OR date(finished,'+0 days')=finished)
-  ) `;
   const query = (sql, ...args) => db.prepare(eligible + sql).bind(scope, String(year), cutoff, ...args);
   const statements = [
     query(`DELETE FROM monthly_favorites WHERE scope=?1 AND substr(month,1,4)=?2

@@ -46,7 +46,19 @@ npx wrangler@4 deploy --config catalogue/wrangler.jsonc
 
 The next eligible monthly pick appears with its upcoming opponent, including previously saved and single-book picks. Choose Zum Buchduell to compare them for the year. Use Zur Monatsauswahl to return to the month and genre selectors. Ergebnis anzeigen on the latest played month reopens its result. Rückgängig removes the latest decision in that competition and restores its matchup. Reconciliation preserves the uninterrupted sequence of valid matchups and clears subsequent decisions when the contenders change. Monthly selections remain independent of duel outcomes.
 
-## Competition rules and next phases
+## Phase 5 — Jahresübersicht and Ruhmeshalle
+
+Deploy the Worker before publishing the frontend. The tables from migrations 0006 and 0007 are sufficient.
+
+```powershell
+npx wrangler@4 deploy --config catalogue/wrangler.jsonc
+```
+
+Open Jahresübersicht below Buch des Monats to review the selected year or resume outstanding decisions. The genre filter applies to both the timeline and Ruhmeshalle. A defense counts when the incumbent wins a duel. The first selection and a change of favorite start at zero.
+
+Ruhmeshalle lists fully decided years after the Berlin calendar year ends. A single eligible book can win without a duel. The read-only history request reconstructs results from current archive eligibility, monthly picks and matching duels in one D1 query. Undoing or invalidating a decision removes the award until the year is complete again.
+
+## Competition rules
 
 - Default to one overall competition. Offer independent opt-in genre competitions. Books without a genre remain eligible overall.
 - Use the completion month. At month end choose a favorite, advance a sole book automatically and skip empty months. Allow catch-up and undo.

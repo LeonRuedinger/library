@@ -212,24 +212,147 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
   }
 
   const favoriteTitle = t("Buch des Monats", "Book of the month");
-  function openFavorites() {
-    const season = year ?? current();
-    const library = new Map(data.books.map(b => [b.id,b]));
-    const dialog = modal(favoriteTitle);
-    dialog.classList.add("rt-favorites");
-    const filters = node("div","fav-filters");
+  const monthName = key => new Date(key + "-01T12:00:00Z").toLocaleString(lang,{month:"long",timeZone:"UTC"});
+  function competition(books) {
     const scope = node("select");
     scope.setAttribute("aria-label", t("Wertung","Competition"));
     scope.add(new Option(t("Gesamtwertung","Overall"), ""));
     const categories = node("optgroup");
     categories.label = t("Nach Genre","By genre");
-    const dated = [...library.values()].filter(b => b.finished?.startsWith(season + "-") &&
-      b.finished.slice(0,7) < calendarDay().slice(0,7));
+    const cutoff = calendarDay().slice(0,7);
+    const dated = books.filter(b => b.finished?.slice(0,7) < cutoff);
     for (const genre of [...new Set(dated.map(b => b.genre).filter(Boolean))].sort()) {
       const label = lang === "en" && Object.hasOwn(genres,genre) ? genres[genre] : genre;
       categories.append(new Option(label,genre));
     }
     if (categories.childElementCount) scope.append(categories);
+    return scope;
+  }
+
+  const overviewTitle = t("Jahresübersicht","Year in review");
+  const hallTitle = t("Ruhmeshalle","Hall of Fame");
+  function openHistory(hall = false, initialYear = year ?? current(), initialScope = "") {
+    const library = new Map(data.books.map(b => [b.id,b]));
+    const dialog = modal(overviewTitle + " · " + hallTitle);
+    dialog.classList.add("rt-favorites","rt-history");
+    const heading = node("h2");
+    heading.tabIndex = -1;
+    const filters = node("div","fav-filters");
+    const season = node("select");
+    season.setAttribute("aria-label",t("Jahr","Year"));
+    for (const y of years.filter(Boolean).reverse()) season.add(new Option(String(y),String(y)));
+    season.value = String(initialYear);
+    const scope = competition([...library.values()]);
+    scope.value = initialScope;
+    const toggle = button("",() => {
+      hall = !hall;
+      show();
+    },"rt-link");
+    const content = node("div");
+    content.setAttribute("aria-live","polite");
+    filters.append(season,scope);
+    dialog.append(heading,filters,toggle,content);
+    let seasons = [];
+    function prize(result) {
+      const book = library.get(result.favorite);
+      const item = node("section","history-prize");
+      const art = node("div","duel-prize");
+      art.append(cover(book));
+      if (result.awarded) art.append(laurel(),node("strong","history-year",result.year));
+      const info = node("div");
+      const label = result.awarded ? t("Buch des Jahres","Book of the year") :
+        t("Bisheriger Favorit","Leading favorite");
+      const n = result.defenses;
+      info.append(node("span","duel-date",label),node("h3","",book.title),node("span","",book.author),
+        node("p","",t("Favorit seit ","Favorite since ") + monthName(result.since)),
+        node("strong","fav-saved", n === 1 ? t("1 Titelverteidigung","1 title defense") :
+          t(n+" Titelverteidigungen",n+" title defenses")));
+      if (hall) info.append(button(overviewTitle + " →",() => {
+        season.value = String(result.year);
+        hall = false;
+        show();
+      }));
+      item.append(art,info);
+      return item;
+    }
+    function show() {
+      dialog.scrollTop = 0;
+      heading.textContent = hall ? hallTitle : overviewTitle + " · " + season.value;
+      heading.focus();
+      toggle.textContent = hall ? overviewTitle : hallTitle;
+      season.hidden = hall;
+      content.replaceChildren();
+      if (hall) {
+        const awards = seasons.filter(s => s.awarded);
+        if (!awards.length) content.append(node("p","",t(
+          "Hier erscheinen deine Bücher des Jahres, sobald das Jahr vorbei ist und alle Duelle entschieden sind.",
+          "Books of the year appear here once the year ends and all decisions are complete.")));
+        for (const result of awards) content.append(prize(result));
+        return;
+      }
+      const result = seasons.find(s => s.year === Number(season.value));
+      if (!result) {
+        content.append(node("p","",t("Noch keine Bücher aus abgeschlossenen Monaten.","No books from completed months yet.")));
+        return;
+      }
+      if (result.favorite) content.append(prize(result));
+      const resume = button(result.complete ? t("Auswahl ansehen","Review choices") :
+        t("Auswahl fortsetzen","Continue choosing"), () => {
+        dialog.close();
+        openFavorites(result.year,scope.value);
+      },result.complete ? "rt-link" : "rt-primary");
+      content.append(resume,node("h3","",t("Monatsfavoriten & Duelle","Monthly favorites & duels")));
+      const list = node("ol","history-rounds");
+      for (const {period,pick,opponent,champion} of result.rounds) {
+        const row = node("li");
+        const info = node("div");
+        info.append(node("span","duel-date",monthName(period)));
+        if (pick) {
+          const book = library.get(pick);
+          row.append(cover(book));
+          info.append(node("strong","",book.title));
+        }
+        let note = t("Monatswahl offen","Monthly pick pending");
+        if (champion && !opponent) note = t("Erster Favorit","First favorite");
+        else if (champion === opponent && champion) note = t(
+          "Titel verteidigt · ","Title defended · ") + library.get(champion).title;
+        else if (champion) note = t("Löst „","Replaces “") + library.get(opponent).title + t("“ ab","”");
+        else if (pick) note = t("Duell offen","Duel pending");
+        info.append(node("span","",note));
+        row.append(info);
+        list.append(row);
+      }
+      content.append(list);
+    }
+    async function loadHistory() {
+      heading.textContent = hall ? hallTitle : overviewTitle;
+      content.textContent = t("Lädt …","Loading …");
+      season.disabled = scope.disabled = toggle.disabled = true;
+      try {
+        const result = await api("/reading-favorites","POST",{history:true,year:initialYear,scope:scope.value});
+        seasons = result.seasons;
+        show();
+        season.disabled = toggle.disabled = false;
+      } catch {
+        content.textContent = t("Übersicht konnte nicht geladen werden. Bitte lade die Seite neu.",
+          "Could not load history. Please reload.");
+      } finally {
+        scope.disabled = false;
+      }
+    }
+    season.onchange = show;
+    scope.onchange = loadHistory;
+    dialog.showModal();
+    loadHistory();
+  }
+
+  function openFavorites(season = year ?? current(), initialScope = "") {
+    const library = new Map(data.books.map(b => [b.id,b]));
+    const dialog = modal(favoriteTitle);
+    dialog.classList.add("rt-favorites");
+    const filters = node("div","fav-filters");
+    const scope = competition([...library.values()].filter(b => b.finished?.startsWith(season + "-")));
+    scope.value = initialScope;
     const month = node("select");
     month.setAttribute("aria-label", t("Monat","Month"));
     filters.append(scope,month);
@@ -237,7 +360,6 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     const status = node("p","fav-status");
     status.role = "status";
     dialog.append(node("h2","",favoriteTitle + " · " + season),filters,content,status);
-    const monthName = key => new Date(key + "-01T12:00:00Z").toLocaleString(lang,{month:"long",timeZone:"UTC"});
     let groups, last, pending;
     const heading = dialog.querySelector("h2");
     heading.tabIndex = -1;
@@ -280,6 +402,10 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         else render();
       },"rt-primary"));
       side.append(button(t("Fertig","Done"), () => dialog.close(),next ? "rt-link" : "rt-primary"),undoButton());
+      if (!next) side.append(button(season < current() ? t("Zum Buch des Jahres","View book of the year") : overviewTitle, () => {
+        dialog.close();
+        openHistory(false,season,scope.value);
+      }));
       layout.append(prize,side);
       content.replaceChildren(node("p","duel-date",monthName(period) + " " + season),layout);
       status.textContent = "";
@@ -473,11 +599,13 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       card.append(track);
     }
     const caption = year ? favoriteTitle : favoriteTitle + " · " + current();
-    const open = button(caption, openFavorites, "rt-pill fav-open");
+    const open = button(caption, () => openFavorites(), "rt-pill fav-open");
     const wreath = laurel();
     wreath.setAttribute("viewBox","0 0 300 180");
     open.prepend(wreath);
-    card.append(open);
+    const historyNav = node("div","history-nav");
+    historyNav.append(button(overviewTitle, () => openHistory()),button(hallTitle, () => openHistory(true)));
+    card.append(open,historyNav);
     card.append(body);
     update();
   }

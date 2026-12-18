@@ -74,3 +74,40 @@ test("duels advance in order, defend, undo, and reconcile changed opponents", as
   assert.equal(reset.entries[0].favorite,"e");
   assert.equal(sql.prepare("SELECT count(*) n FROM reading_duels").get().n,0);
 });
+
+test("history awards only closed, decided years and counts defenses for each reign", async t => {
+  const sql = new DatabaseSync(":memory:");
+  t.after(() => sql.close());
+  sql.exec(readFileSync(new URL("../schema.sql",import.meta.url),"utf8"));
+  for (const [id,date] of [["a","2024-01"],["b","2024-03"],["c","2024-04"],["d","2024-12"],
+    ["e","2025-01"],["f","2025-04"],["g","2023-02"],["h","2023-02"]])
+    sql.prepare(`INSERT INTO books(id,normalized_key,title,author,publisher,lang,sort_order,finished,genre,archived,lookup_state)
+      VALUES(?,?,'Title','Author','','de',0,?,'Fantasy',1,'pending')`).run(id,id,date);
+  const db = localD1(sql);
+  const run = (body={}) => favorites(db,{year:2024,scope:"",...body},"2025-04-15",x=>x);
+  const read = async (scope="") => (await run({history:true,scope})).seasons;
+  const [active,open,missing] = await read();
+  assert.equal(active.awarded,false);
+  assert.equal(active.rounds.length,1);
+  assert.equal(open.awarded,false);
+  assert.equal(missing.rounds[0].pick,null);
+  assert.equal(sql.prepare("SELECT count(*) n FROM monthly_favorites").get().n,0);
+  const play = (month,incumbent,challenger,winner,undo=false) =>
+    run({duel:{period:"2024-"+month,incumbent,challenger,winner,undo}});
+  await play("03","a","b","a");
+  assert.equal((await read())[1].defenses,1);
+  await play("04","a","c","c");
+  assert.equal((await read())[1].defenses,0);
+  await play("12","c","d","c");
+  const season = (await read())[1];
+  assert.equal(season.awarded,true);
+  assert.equal(season.since,"2024-04");
+  assert.equal(season.defenses,1);
+  assert.deepEqual(season.rounds.map(r=>r.champion),["a","a","c","c"]);
+  assert.equal((await read("Fantasy"))[1].awarded,false);
+  await play("12","c","d","c",true);
+  assert.equal((await read())[1].awarded,false);
+  await play("12","c","d","c");
+  sql.exec("UPDATE books SET finished='2024-02' WHERE id='e'");
+  assert.equal((await read())[1].awarded,false);
+});
