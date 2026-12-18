@@ -94,17 +94,31 @@ test("new books added directly to Gelesen are dated and counted only once",async
   assert.equal((await json("/catalogue?archived=1")).books.length,1);
 });
 
-test("cabinet follows cumulative targets across years and excludes future months",()=>{
+test("cabinet counts independent monthly trophies and cumulative annual cups",()=>{
   const books = ["2024-12","2025-01","2025-01","2025-04","2026-01","2026-01",null]
     .map(finished=>({finished}));
   const goals = new Map([[2024,1],[2025,12],[2026,2],[2027,1]]);
   const result = trophyCabinet(books,goals,"2026-03-10");
   assert.deepEqual(result.seasons.map(s=>s.season),[2026,2025,2024]);
   assert.equal(result.cups,2);
-  assert.equal(result.trophies,6);
-  assert.deepEqual(result.seasons[0].months.map(m=>m.n),[1,2,3]);
-  assert.deepEqual(result.seasons[1].months,[{n:1,total:2,target:1},{n:2,total:2,target:2}]);
+  assert.equal(result.trophies,4);
+  assert.deepEqual(result.seasons[0].months.map(m=>m.n),[1]);
+  assert.deepEqual(result.seasons[1].months,[{n:1,count:2,target:1},{n:4,count:1,target:1}]);
   goals.set(2026,30);
   assert.equal(trophyCabinet(books,goals,"2026-03-10").cups,1);
   assert.deepEqual(trophyCabinet(books,new Map()),{seasons:[],cups:0,trophies:0});
+});
+
+test("month trophies ignore annual surplus and deficit, while the pace reflects both",()=>{
+  const feb = january => period([...Array(january).fill({finished:"2026-01"}),
+    {finished:"2026-02"}],2026,24,"2026-02-20");
+  assert.equal(feb(5).points[1].won,false);
+  assert.equal(feb(5).needed,-2);
+  assert.equal(feb(0).needed,3);
+  const behind = period(Array(2).fill({finished:"2026-02"}),2026,24,"2026-02-20");
+  assert.equal(behind.points[1].won,true);
+  assert.equal(behind.needed,2);
+  const targets = period([],2026,30,"2026-12-31").points.map(p=>p.target);
+  assert.deepEqual(targets,[3,2,3,2,3,2,3,2,3,2,3,2]);
+  assert.equal(period([],2026,1,"2026-12-31").points.some(p=>p.won),false);
 });

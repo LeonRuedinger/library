@@ -25,14 +25,18 @@ export function period(books, year, goal, today = calendarDay()) {
     const count = dated.filter(b => year ? +b.finished.slice(0, 4) === year && +b.finished.slice(5, 7) === n
       : +b.finished.slice(0, 4) === n).length;
     total += count;
-    const future = year === current && n > month;
-    return { n, count, total, future, won: Boolean(year && goal && !future && total >= Math.ceil(goal * n / 12)) };
+    const future = year > current || (year === current && n > month);
+    // Distribute fractional monthly shares without carrying actual reading surplus forward.
+    const pace = year && goal ? Math.ceil(goal * n / 12) : null;
+    const target = pace === null ? null : Math.max(1, pace - Math.ceil(goal * (n - 1) / 12));
+    return { n, count, total, future, target, pace,
+      won: target !== null && !future && count >= target };
   });
   const previous = dated.filter(b => +b.finished.slice(0, 4) === year - 1 &&
     (year !== current || b.finished.slice(5) <= today.slice(5)));
   return { selected, points, missing: books.length - dated.length,
     delta: years.includes(year - 1) ? selected.length - previous.length : null,
-    needed: goal && year === current ? Math.ceil(goal * month / 12) - selected.length : null };
+    needed: goal && year === current ? points[month-1].pace - points[month-1].total : null };
 }
 
 export function trophyCabinet(books, goals, today = calendarDay()) {
@@ -40,7 +44,7 @@ export function trophyCabinet(books, goals, today = calendarDay()) {
     .sort(([a],[b]) => b - a).map(([season,goal]) => {
       const {selected,points} = period(books,season,goal,today);
       const months = points.filter(p => p.won).map(p => ({
-        n:p.n, total:p.total, target:Math.ceil(goal * p.n / 12)
+        n:p.n, count:p.count, target:p.target
       }));
       return {season,goal,count:selected.length,won:selected.length >= goal,months};
     });
@@ -297,8 +301,8 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         node("strong","",num(trophies) + " " + (trophies === 1 ? t("Monatspokal","monthly trophy") :
           t("Monatspokale","monthly trophies"))));
       dialog.append(totals,node("p","cabinet-note",t(
-        "Für jeden Monat, in dem du mit deinem Jahresziel im Plan liegst, bekommst du einen Pokal. Dein Vorsprung zählt mit.",
-        "Earn a trophy each month you’re on track for your yearly goal. Reading ahead counts.")));
+        "Für den Monatspokal zählen nur die Bücher dieses Monats. Für den Piston Cup zählt das ganze Jahr.",
+        "Only books finished that month count toward its trophy. The Piston Cup counts the whole year.")));
     }
     for (const {season,goal,count,won,months} of seasons) {
       const shelf = node("section","cabinet-shelf");
@@ -316,8 +320,8 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         icon.setAttribute("aria-hidden","true");
         const name = monthName(season + "-" + String(month.n).padStart(2,"0"));
         award.append(icon,node("strong","",name));
-        const score = node("small","",num(month.total) + " / " + num(month.target));
-        score.title = t("Gelesen seit Januar / Monatsziel","Read since January / target");
+        const score = node("small","",num(month.count) + " / " + num(month.target));
+        score.title = t("Diesen Monat gelesen / Monatsziel","Read this month / monthly target");
         award.append(score);
         list.append(award);
       }
@@ -722,22 +726,13 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
   }
 
   function details(body, stats, goal) {
-    const { selected, points, needed, delta, missing } = stats;
+    const { selected, points, delta, missing } = stats;
     if (delta !== null) {
       const comparison = year === current() ? t("zum Vorjahreszeitpunkt","vs this time last year")
         : t("zum Vorjahr","vs last year");
       body.append(node("small", "rt-comparison", (delta > 0 ? "+" : "") + delta + t(" Bücher "," books ") + comparison));
     }
-    if (needed !== null) {
-      const month = new Date(calendarDay()).toLocaleString(lang, {month:"long", timeZone:"UTC"});
-      const pace = selected.length >= goal ? t("Geschafft! Der Piston Cup gehört dir!", "You won the Piston Cup!")
-        : needed > 0 ? t(`Noch ${needed === 1 ? "ein Buch" : needed + " Bücher"} bis Ende ${month}, dann liegst du im Plan.`,
-          `Finish ${needed} more book${needed === 1 ? "" : "s"} by the end of ${month} to stay on track.`)
-        : needed === 0 ? t("Du liegst genau im Plan, Bebi!", "Right on track, Bebi!")
-        : t(`Du bist ${-needed} ${needed === -1 ? "Buch" : "Bücher"} voraus!`, `You're ${-needed} book${needed === -1 ? "" : "s"} ahead!`);
-      body.append(node("p", "rt-pace", pace));
-    }
-    if (points.length) body.append(chart(points));
+    if (points.length) body.append(chart(points,goal));
     if (goal && selected.length >= goal) body.append(node("p", "rt-cup", "Piston Cup · " + year));
     if (!year && missing) {
       body.append(button(t(`Ohne Datum: ${missing}`, `Undated: ${missing}`),
@@ -781,8 +776,38 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     body.append(buyers);
   }
 
-  function chart(points) {
+  function monthProgress(point, goal) {
+    const {n,count,target,total,pace,won} = point;
+    const name = monthName(year + "-" + String(n).padStart(2,"0"));
+    const remaining = amount => amount === 1 ? t("Noch ein Buch","One more book") :
+      t(`Noch ${num(amount)} Bücher`,`${num(amount)} more books`);
+    const section = node("div","rt-month-progress");
+    function metric(label,value,detail) {
+      const cell = node("div");
+      cell.append(node("span","",label),node("strong","",value),node("small","",detail));
+      section.append(cell);
+    }
+    const ratio = (value,limit) => num(value) + " / " + num(limit);
+    metric(name + t(" · Monatspokal"," · Monthly trophy"),ratio(count,target),
+      won ? t("🏆 Monatsziel erreicht!","🏆 Monthly goal reached!") : remaining(target-count));
+    const gap = pace-total;
+    const status = total >= goal ? t("Piston Cup gewonnen!","Piston Cup won!") :
+      gap > 0 ? remaining(gap) + t(" bis zum Soll"," to stay on track") :
+      gap === 0 ? t("Genau im Plan, Bebi!","Right on track, Bebi!") :
+      t(`${num(-gap)} ${gap === -1 ? "Buch" : "Bücher"} voraus`,`${num(-gap)} book${gap === -1 ? "" : "s"} ahead`);
+    metric(t("Jahresplan bis Ende ","Yearly pace through ") + name,ratio(total,pace),status);
+    return section;
+  }
+
+  function chart(points,goal) {
     const box = node("div","rt-chart");
+    const report = node("div");
+    report.setAttribute("aria-live","polite");
+    if (year && goal) {
+      const latest = points.findLast(p=>!p.future);
+      if (latest) report.append(monthProgress(latest,goal));
+      box.append(report);
+    }
     const legend = node("small","rt-legend",year ? t("Bücher pro Monat","Books per month") : t("Bücher pro Jahr","Books per year"));
     legend.append(node("span","",t("Gesamt","Total")));
     const scroll = node("div","rt-scroll");
@@ -793,7 +818,11 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
     const line = [];
     for (const {n, count, total:sum, future, won} of points) {
       const label = year ? new Date(2024,n-1,1).toLocaleString(lang,{month:"short"}).replace(".","").slice(0,3) : String(n);
-      const column = button("", () => year ? setFilter(label, b => +b.finished?.slice(5,7) === n) : changeYear(n), "rt-col");
+      const column = button("", () => {
+        if (!year) return changeYear(n);
+        if (goal) report.replaceChildren(monthProgress(points[n-1],goal));
+        setFilter(label, b => +b.finished?.slice(5,7) === n);
+      }, "rt-col");
       column.disabled = future;
       column.setAttribute("aria-label", label + (future ? "" : " · " + count + " · " + legend.lastChild.textContent + " " + sum));
       const bar = node("span","rt-bar",count || "");
@@ -843,9 +872,10 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       if (goal) {
         dialog.append(race(n,goal,before),node("strong","",t(`${n} von ${goal} Büchern`,`${n} of ${goal} books`)));
         const month = +calendarDay().slice(5,7);
-        const threshold = Math.ceil(goal * month / 12);
+        const point = stats.points[month-1];
+        const monthlyCount = point.count - batchSize + 1;
         if (n === goal) dialog.append(node("p","rt-cup","Piston Cup · " + y));
-        else if (n >= threshold && before < threshold) {
+        if (book.finished?.startsWith(calendarDay().slice(0,7)) && monthlyCount === point.target) {
           dialog.append(node("p","rt-pace",t("🏆 Monatsziel erreicht!","🏆 Monthly goal reached!")));
         }
       } else {

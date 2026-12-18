@@ -60,7 +60,7 @@ Ruhmeshalle lists fully decided years after the Berlin calendar year ends. A sin
 
 ## Trophäenschrank
 
-Expand the tracker on Gelesen and open Schatzis Hall of Fame → Trophäenschrank. The cabinet shows lifetime totals and a shelf for each year with a reading goal. The Piston Cup marks a completed annual goal. Each monthly trophy shows cumulative books read and the target for that month. The current month can qualify early. Future months are excluded. Changing goals or completion dates recalculates the collection from the same data as the chart.
+Expand the tracker on Gelesen and open Schatzis Hall of Fame → Trophäenschrank. The cabinet shows lifetime totals and a shelf for each year with a reading goal. The Piston Cup marks a completed annual goal. Each monthly trophy counts only books finished that month. The monthly target is the difference between successive rounded-up annual pace targets, with a minimum of one book. A goal of 30 alternates between three and two. Select a chart month to compare its count with the cumulative annual pace through that month. The current month can qualify early. Future months are excluded. Changing goals or completion dates recalculates the collection from the same data as the chart.
 
 ## Competition rules
 

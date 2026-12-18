@@ -2352,3 +2352,9 @@
 .collection-item strong {font:bold 1.2rem Georgia,serif; color:var(--text)}
 .collection-item small {display:block; margin-top:5px; color:var(--muted); font-size:.9rem}
 .collection-item span:last-child {font-size:1.55rem}
+
+.rt-month-progress {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0}
+.rt-month-progress>div {display:grid; grid-template-rows:1fr auto 1fr; align-items:center; gap:5px; background:var(--chip); color:var(--chip-text); border-radius:12px; padding:12px 6px; text-align:center; overflow-wrap:anywhere}
+.rt-month-progress span {font-weight:600; font-size:.9rem}
+.rt-month-progress strong {font:bold 1.5rem Georgia,serif; color:var(--text)}
+.rt-month-progress small {font-size:.84rem}
