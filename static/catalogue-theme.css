@@ -2304,9 +2304,14 @@
 .history-prize button {display:block; margin-top:16px}
 .history-prize .duel-prize svg {stroke:currentColor; stroke-width:2}
 .history-year {display:block; text-align:center; font:bold 1.15rem Georgia,serif; letter-spacing:.12em; margin-top:4px}
+.history-columns {max-width:620px; margin:0 auto; display:flex; justify-content:space-between; color:var(--muted); font-size:.85rem; font-weight:600}
+.history-leader {flex:none; margin-left:auto; padding-inline:10px; border-left:1px solid var(--line)}
 .history-rounds {list-style:none; padding:0}
-.history-rounds li {display:flex; gap:14px; align-items:center; padding:14px 6px; border-top:1px solid var(--line)}
-.history-rounds li>div:last-child {display:grid; min-width:0; gap:4px; color:var(--muted)}
+@media(max-width:520px) {
+    .history-leader {padding-inline:7px}
+}
+.history-rounds li {display:flex; gap:clamp(8px,2vw,14px); align-items:center; padding:14px 6px; border-top:1px solid var(--line)}
+.history-info {display:grid; min-width:0; gap:4px; color:var(--muted)}
 .history-rounds strong {font:bold 1.15rem Georgia,serif; color:var(--text)}
 .history-rounds .cover {flex:none; width:52px; height:78px; border-radius:5px; overflow:hidden; margin:0}
 .history-rounds img {width:100%; height:100%; object-fit:contain}

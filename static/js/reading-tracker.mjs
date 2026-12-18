@@ -302,10 +302,14 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         openFavorites(result.year,scope.value);
       },result.complete ? "rt-link" : "rt-primary");
       content.append(resume,node("h3","",t("Monatsfavoriten & Duelle","Monthly favorites & duels")));
+      const labels = node("div","history-columns");
+      const leadLabel = t("Jahresfavorit","Yearly favorite");
+      labels.append(node("span","",t("Monatsfavorit","Monthly favorite")),node("span","",leadLabel));
+      content.append(labels);
       const list = node("ol","history-rounds");
       for (const {period,pick,opponent,champion} of result.rounds) {
         const row = node("li");
-        const info = node("div");
+        const info = node("div","history-info");
         info.append(node("span","duel-date",monthName(period)));
         if (pick) {
           const book = library.get(pick);
@@ -320,6 +324,15 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
         else if (pick) note = t("Duell offen","Duel pending");
         info.append(node("span","",note));
         row.append(info);
+        if (champion) {
+          const leader = library.get(champion);
+          const slot = node("div","history-leader");
+          slot.title = leadLabel + " · " + leader.title;
+          slot.setAttribute("role","img");
+          slot.setAttribute("aria-label",slot.title);
+          slot.append(cover(leader));
+          row.append(slot);
+        }
         list.append(row);
       }
       content.append(list);
@@ -598,7 +611,7 @@ export function createTracker({ lang, cover, bookUrl, api, reload }) {
       track.onclick = () => toggle.click();
       card.append(track);
     }
-    const caption = year ? favoriteTitle : favoriteTitle + " · " + current();
+    const caption = "Schatzis Hall of Fame";
     const open = button(caption, () => openFavorites(), "rt-pill fav-open");
     const wreath = laurel();
     wreath.setAttribute("viewBox","0 0 300 180");
