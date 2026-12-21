@@ -203,8 +203,9 @@ function setupEntryDetails(entry) {
   entry.querySelector(".entry-done")?.remove();
   const fields = entry.querySelector(".book-entry-fields");
   fields.before(createElement("div", "entry-details entry-lookup"));
-  const done = createElement("button", "entry-action entry-done", germanEntry ? "Fertig" : "Done");
+  const done = createElement("button", "entry-done", germanEntry ? "Fertig" : "Done");
   done.type = "button";
+  done.prepend(scanIcon("tick"));
   done.onclick = () => {
     if (![...fields.querySelectorAll("input")].every(input => input.reportValidity())) return;
     entry.classList.remove("editing");
@@ -215,14 +216,12 @@ function setupEntryDetails(entry) {
 }
 
 function resetEntryLookup(entry) {
-  const panel = entry.querySelector(".book-entry-fields .entry-lookup");
-  if (!panel) return;
-  availabilityPreviews.delete(entry);
   const button = entry.querySelector(".entry-run-lookup");
+  if (!button) return;
+  availabilityPreviews.delete(entry);
   button.hidden = false;
   button.disabled = !entryLookupMetadata(entry).title;
-  panel.querySelector(".entry-lookup-results").replaceChildren();
-  panel.querySelector(".entry-lookup-details").replaceChildren();
+  entry.querySelector(".entry-lookup-results").replaceChildren();
   const summary = entry.querySelector(".entry-provider-summary");
   summary.replaceChildren();
   summary.hidden = true;
@@ -248,8 +247,7 @@ function applyEntryLookup(entry, book, data) {
   summary.hidden = false;
   entry.querySelector(".entry-run-lookup").hidden = !book.lookupFailed;
   entry.querySelector(".entry-run-lookup").disabled = false;
-  checkAudiobookAvailability(book, entry.querySelector(".entry-lookup-results"),
-    entry.querySelector(".entry-lookup-details"), data);
+  entry.querySelector(".entry-lookup-results").replaceChildren();
 }
 
 function setupEntryLookup(entry) {
@@ -305,7 +303,7 @@ function showCoverChoices(entry) {
     button.title = source;
     button.dataset.url = cover;
     button.setAttribute("aria-label", source + " " + state.rendered.size);
-    button.setAttribute("aria-pressed", String(state.selected === cover));
+    button.hidden = state.selected === cover;
     button.onclick = () => trackCover(entry, state.choose(cover));
     state.list.append(button);
     fetchCoverBlob({ cover }, state.controller.signal).then(blob => {
@@ -338,7 +336,7 @@ async function loadEntryCovers(entry, book) {
   const input = entry.querySelector('[name="cover"]');
   const feedback = entry.querySelector(".entry-cover-status");
   const list = createElement("div", "entry-cover-options");
-  feedback.after(list);
+  entry.querySelector(".other-covers").append(list);
   const controller = new AbortController();
   const { signal } = controller;
   const options = new Map();
@@ -361,7 +359,7 @@ async function loadEntryCovers(entry, book) {
     try {
       if (!await attachCover({ cover, isbn: book.isbn }, input, signal, valid)) return;
       state.selected = cover;
-      [...list.children].forEach(button => button.setAttribute("aria-pressed", String(button.dataset.url === cover)));
+      for (const button of list.children) button.hidden = button.dataset.url === cover;
       feedback.textContent = "";
       return true;
     } catch (error) {
@@ -411,7 +409,7 @@ function setupOnlineCoverSearch(entry) {
     state.attempt = null;
     state.pending = null;
     state.selected = null;
-    for (const button of state.list.children) button.setAttribute("aria-pressed", "false");
+    for (const button of state.list.children) button.hidden = false;
     entry.querySelector(".entry-cover-status").textContent = "";
   });
   for (const field of entry.querySelectorAll('[name="title"], [name="author"], [name="lang"]')) {

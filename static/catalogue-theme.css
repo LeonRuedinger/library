@@ -2366,17 +2366,43 @@
 .book-entry.collapsed .entry-details,
 .book-entry.editing .entry-details { display: none !important; }
 .book-entry.review .entry-cover[src] { display: block !important; order: -1; }
-#book-form button.entry-choice {
-    width: 66px;
-    height: 92px;
-    margin: 0;
-    padding: 3px;
-    background: var(--bg);
-    border: 2px solid transparent;
+/* Keep the selected artwork separate from the alternatives. */
+.entry-lookup-results:empty,
+.current-cover:not(:has(img)),
+.other-covers:not(:has(.entry-choice:not([hidden]))),
+.entry-cover-lookup:not(:has(img, .entry-choice:not([hidden]))) { display:none; }
+.book-form-dialog .entry-cover-lookup { align-items:stretch; flex-wrap:wrap; margin-top:14px; gap:12px; }
+.entry-cover-lookup fieldset {
+    margin:0;
+    min-width:0;
+    padding:12px;
+    border:1px solid var(--line);
+    border-radius:12px;
 }
-#book-form .entry-choice[aria-pressed=true] { border-color: var(--blue); }
-.entry-choice img { width: 100%; height: 100%; object-fit: contain; }
-.entry-cover-options { display:flex; flex-wrap:wrap; gap:8px; }
+.entry-cover-lookup legend { padding:0 6px; color:var(--muted); font:600 13px Arial,sans-serif; }
+.entry-cover-lookup .current-cover { border-color:var(--blue); }
+.current-cover legend { color:var(--blue); }
+.current-cover .cover-preview img { margin:auto; border:0; }
+.other-covers { flex:1 1 200px; }
+.entry-cover-options { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#book-form button.entry-choice {
+    width:92px;
+    height:142px;
+    margin:0;
+    padding:4px;
+    background:var(--bg);
+    border:1px solid var(--line);
+    border-radius:8px;
+    cursor:pointer;
+}
+#book-form .entry-choice:is(:hover, :focus-visible) { border-color:var(--blue); }
+.entry-choice img { width:100%; height:100%; object-fit:contain; }
+#book-form .book-entry-fields .entry-done { margin-top:16px; }
+#book-form .cover-input-row:has(.entry-run-lookup[hidden]) { grid-template-columns:minmax(0,1fr); }
+@media (max-width: 540px) {
+    .entry-cover-lookup .current-cover { flex:1 1 100%; }
+    #book-form button.entry-choice { width:72px; height:108px; }
+}
 .book-form-dialog {
     width: min(802px, calc(100% - 48px));
     max-width: 802px;
@@ -2399,7 +2425,7 @@
 #barcode-message:empty, #submission-status:empty { display:none; }
 #book-form .barcode-scanner { padding:0; border:0; margin:20px 0; }
 #book-form .barcode-actions { display:flex; align-items:center; gap:20px; }
-#book-form .barcode-actions button:not([hidden]), #book-form .entry-edit {
+#book-form .barcode-actions button:not([hidden]), #book-form :is(.entry-edit, .entry-done) {
     display:inline-flex; align-items:center; justify-content:center; gap:7px;
     color:var(--blue); background:none; border:0; padding:0; min-height:0;
     font:600 14px Arial,sans-serif; cursor:pointer; white-space:nowrap; margin:0;
