@@ -49,6 +49,7 @@ async function fetchBookMetadataByISBN(isbn) {
     title: info.title || "",
     author: info.authors?.join(", ") || "",
     publisher: info.publisher || "",
+    year: info.publishedDate?.match?.(/^\d{4}/)?.[0],
     description: info.description || "",
     language: info.language || "",
     cover: info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || "",
@@ -77,6 +78,7 @@ async function lookupISBN() {
     return;
   }
 
+  if (window.catalogueConfig) stopBarcodeScan();
   isbnLookupButton.disabled = true;
   barcodeMessage.textContent = catalogueText("Looking up book...");
 
@@ -91,6 +93,10 @@ async function lookupISBN() {
       language
     };
 
+    if (info.incomplete && window.catalogueConfig) {
+      barcodeMessage.textContent = germanEntry ? "Angaben unvollständig. Bitte „Manuell“ wählen." : "Missing details. Choose Manual.";
+      return;
+    }
     if (info.incomplete) {
       renderManualBookLookup(
         info.isbn,
@@ -113,42 +119,89 @@ async function lookupISBN() {
   }
 }
 
-function updateScanToolbar(active) {
+function setupScanDialog() {
   const form = entries.closest("form");
   const actions = form.querySelector(".barcode-actions");
   const start = form.querySelector("#start-barcode-scan");
-  const de = document.documentElement.lang === "de";
   const submit = form.querySelector("#submit-book");
-  start.dataset.original ??= start.textContent;
-  submit.dataset.original ??= submit.textContent;
-  form.classList.toggle("has-selection", active);
-  form.classList.remove("enter-isbn");
-  if (!active) {
-    start.textContent = start.dataset.original;
-    submit.textContent = submit.dataset.original;
-    barcodeMessage.textContent = "";
-    currentBookMetadata = null;
-    return;
-  }
-  start.textContent = de ? "Weiter scannen" : "Scan next";
-  const count = entries.children.length;
-  submit.textContent = de ? (count === 1 ? "Buch hinzufügen" : count + " Bücher hinzufügen")
-    : (count === 1 ? "Add book" : "Add " + count + " books");
-  if (actions.querySelector(".enter-code")) return;
+  const de = germanEntry;
+  start.dataset.original = start.textContent;
+  document.getElementById("close-book-form").replaceChildren(scanIcon("x"));
+
   const isbn = createElement("button", "enter-code", de ? "ISBN eingeben" : "Enter ISBN");
-  const manual = createElement("button", "enter-manual", de ? "+ Manuell" : "+ Manual");
+  const manual = createElement("button", "enter-manual", de ? "Manuell" : "Manual");
+  manual.prepend(scanIcon("plus"));
+  if (de) manual.append(createElement("span", "manual-long", " hinzufügen"));
   isbn.type = manual.type = "button";
   isbn.onclick = () => {
-    if (form.classList.toggle("enter-isbn")) isbnInput.focus();
+    stopBarcodeScan();
+    if (!form.classList.contains("has-selection") || form.classList.toggle("enter-isbn")) isbnInput.focus();
   };
   manual.onclick = () => {
-    const title = entries.lastElementChild.querySelector('[name="title"]');
-    if (title.value.trim()) addButton.click();
-    setEntryCollapsed(entries.lastElementChild, false);
-    entries.lastElementChild.querySelector('[name="title"]').focus();
+    stopBarcodeScan();
+    barcodeMessage.textContent = "";
+    form.classList.remove("scan-complete");
+    const incomplete = currentBookMetadata?.incomplete ? currentBookMetadata : null;
+    if (entries.lastElementChild.querySelector('[name="title"]').value.trim()) addButton.click();
+    const entry = entries.lastElementChild;
+    updateScanToolbar(true);
+    setEntryCollapsed(entry, false);
+    if (incomplete) {
+      setEntryEdition(entry, incomplete);
+      for (const field of ["title", "author", "publisher", "lang"]) {
+        const input = entry.querySelector('[name="' + field + '"]');
+        input.value = field === "lang" ? incomplete.language : incomplete[field];
+        input.dispatchEvent(new Event("input"));
+      }
+      if (incomplete.cover) startEntryCovers(entry, incomplete);
+      currentBookMetadata = null;
+      isbnInput.value = "";
+    }
+    entry.querySelector('[name="title"]').focus();
   };
   actions.append(isbn, manual);
+
+  const head = createElement("div", "selection-head");
+  const success = createElement("span", "scan-success", de ? "Scan übernommen" : "Scan added");
+  success.prepend(scanIcon("tick"));
+  head.append(createElement("span", "selection-count"), success);
+  entries.before(head);
+  const footer = createElement("div", "selection-footer");
+  const picker = createElement("div", "stack-picker");
+  const select = createElement("select");
+  select.id = "destination-shelf";
+  select.setAttribute("aria-label", de ? "Zielregal" : "Destination shelf");
+  for (const [value, label] of Object.entries(window.catalogueConfig.shelves)) {
+    select.add(new Option(label, value));
+  }
+  picker.append(scanIcon("book"), select, scanIcon("down"));
+  submit.before(footer);
+  footer.append(picker, submit);
+  updateScanToolbar(false);
 }
+
+function updateScanToolbar(active) {
+  const form = entries.closest("form");
+  const start = form.querySelector("#start-barcode-scan");
+  form.classList.toggle("has-selection", active);
+  for (const input of entries.querySelectorAll("input[required]")) input.disabled = !active;
+  form.classList.remove("enter-isbn");
+  start.replaceChildren(scanIcon("scan"), active ? (germanEntry ? "Weiter scannen" : "Scan next") : start.dataset.original);
+  if (!active) {
+    barcodeMessage.textContent = "";
+    currentBookMetadata = null;
+    form.classList.remove("scan-complete");
+    return;
+  }
+  const count = entries.children.length;
+  const noun = germanEntry ? (count === 1 ? "Buch" : "Bücher") : (count === 1 ? "book" : "books");
+  form.querySelector(".selection-count").textContent = (germanEntry ? "Auswahl" : "Selection") + " · " + count + " " + noun;
+  form.querySelector("#submit-book").textContent = germanEntry
+    ? (count === 1 ? "Buch hinzufügen" : count + " Bücher hinzufügen")
+    : (count === 1 ? "Add book" : "Add " + count + " books");
+}
+
+if (window.catalogueConfig) setupScanDialog();
 
 async function scanIntoEntry(book) {
   barcodePreview.hidden = true;
@@ -658,7 +711,8 @@ async function addBookToForm(book) {
     setEntryCollapsed(target, true);
     if (book.isbn) suggestMissingVolume(book, target);
     startEntryCovers(target, book);
-    barcodeMessage.textContent = document.documentElement.lang === "de" ? "Buch übernommen" : "Book added to selection";
+    barcodeMessage.textContent = "";
+    entries.closest("form").classList.add("scan-complete");
     book.availabilityCheck.then(data => {
       if (target.isConnected && availabilityPreviews.get(target) === book) {
         book.lookupFailed = !data;

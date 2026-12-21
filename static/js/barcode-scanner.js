@@ -96,5 +96,5 @@ startBarcodeScanButton.addEventListener("click", startBarcodeScan);
 
 stopBarcodeScanButton.addEventListener("click", () => {
   stopBarcodeScan();
-  barcodeMessage.textContent = catalogueText("Camera stopped.");
+  barcodeMessage.textContent = window.catalogueConfig ? "" : catalogueText("Camera stopped.");
 });

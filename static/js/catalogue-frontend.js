@@ -1177,14 +1177,18 @@
   }
 
   const addForm = document.getElementById("book-form");
+  const destinationShelf = document.getElementById("destination-shelf");
+  openAddBook?.addEventListener("click", () => {
+    if (!addForm.classList.contains("has-selection")) destinationShelf.value = shelf;
+  });
   addForm?.addEventListener("submit", async event => {
     event.preventDefault();
-    if (shelf === "reading" && openAddBook.disabled) return;
+    if (!addForm.classList.contains("has-selection") || openAddBook.disabled) return;
     const token = sessionStorage.getItem(tokenKey);
     const submit = document.getElementById("submit-book");
     const feedback = document.getElementById("submission-status");
     const books = collectBooks();
-    const destination = shelfUpdate(shelf);
+    const destination = shelfUpdate(destinationShelf.value);
     const inputs = [...addForm.querySelectorAll('input[name="cover"]')];
     if (inputs.some((input, index) => coverSearches.get(input.closest(".book-entry"))?.pending ||
         (input.files.length && !books[index].cover))) {

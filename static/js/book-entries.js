@@ -46,9 +46,13 @@ function updateEntrySummary(entry) {
     if (sequence != null) tags.append(createElement("span", "", (germanEntry ? "Teil " : "Part ") + sequence));
     if (ratings.length) {
       const average = ratings.reduce((a,b) => a+b, 0) / ratings.length;
-      tags.append(createElement("span", "", "★ " + average.toLocaleString(document.documentElement.lang, {minimumFractionDigits:1, maximumFractionDigits:1})));
+      const rating = createElement("span", "entry-rating", average.toLocaleString(document.documentElement.lang, {minimumFractionDigits:1, maximumFractionDigits:1}));
+      rating.prepend(createElement("b", "", "★"));
+      tags.append(rating);
     }
-    summary.replaceChildren(createElement("strong", "", title), createElement("span", "", author), tags);
+    const bio = createElement("span", "entry-bio");
+    bio.append(createElement("strong", "", title), createElement("span", "", author));
+    summary.replaceChildren(bio, tags);
     return;
   }
   summary.textContent = (title || author)
@@ -123,6 +127,26 @@ function entryLookupMetadata(entry) {
   };
 }
 
+function scanIcon(key) {
+  const paths = {
+    x:'M6 6l12 12M18 6L6 18',
+    down:'M5 9l7 7 7-7',
+    edit:'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',
+    scan:'M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4M7 8v8m3-8v8m4-8v8m3-8v8',
+    tick:'M4 12l5 5L20 6',
+    plus:'M4 12h16M12 4v16',
+    book:'M3 5q5-2 9 1 4-3 9-1v14q-4-2-9 1-4-3-9-1zM12 6v14',
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("scan-icon");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", paths[key]);
+  svg.append(path);
+  return svg;
+}
+
 const germanEntry = document.documentElement.lang === "de";
 function showEntryDetails(entry) {
   const panel = entry.querySelector(".entry-details");
@@ -132,39 +156,49 @@ function showEntryDetails(entry) {
   const meta = entryLookupMetadata(entry);
   const series = window.preferredAudiobookSeries(book?.matches || []);
   const publisher = entry.querySelector('[name="publisher"]').value;
+  const minutes = (book?.matches || []).map(match => Number(match.durationMinutes)).filter(n => n > 0 && Number.isFinite(n));
+  const duration = value => {
+    const hours = Math.floor(value / 60);
+    return (hours ? hours + (germanEntry ? " Std. " : " h ") : "") + value % 60 + (germanEntry ? " Min." : " min");
+  };
+  const min = Math.min(...minutes), max = Math.max(...minutes);
+  const runtime = !minutes.length ? null : max - min > 10
+    ? duration(min) + " – " + duration(max) : duration(Math.round((min + max) / 2));
   const info = createElement("div", "entry-info");
   for (const [label, value] of [
     [germanEntry ? "Reihe" : "Series", series?.title],
-    [germanEntry ? "Verlag" : "Publisher", publisher],
+    [germanEntry ? "Hörbuchdauer" : "Runtime", runtime],
+    [germanEntry ? "Umfang" : "Length", edition?.pages && edition.pages + (germanEntry ? " Seiten" : " pages")],
     [germanEntry ? "Sprache" : "Language", meta.language === "de" ? "Deutsch" : "English"],
-    ["ISBN", edition?.isbn],
-    [germanEntry ? "Seiten" : "Pages", edition?.pages],
+
   ]) {
     if (!value) continue;
     const field = createElement("div");
     field.append(createElement("small", "", label), createElement("strong", "", String(value)));
     info.append(field);
   }
-  const pills = createElement("div", "barcode-book-extra-details");
-  if (book?.lookupFailed) pills.textContent = catalogueText("Availability could not be checked. Try again.");
-  else if (book?.matches) renderAudiobookMetadata(pills, book.matches);
-  else if (book) pills.textContent = catalogueText("Checking audiobook availability…");
-  const edit = createElement("button", "entry-action", germanEntry ? "Bearbeiten" : "Edit");
+  const actions = createElement("div", "entry-detail-actions");
+  actions.append(createElement("small", "entry-publisher", [publisher, book?.year].filter(Boolean).join(" · ")));
+  if (book?.matches) actions.append(window.entryProviderIcons(book.matches));
+  const edit = createElement("button", "entry-edit", germanEntry ? "Bearbeiten" : "Edit");
+  edit.prepend(scanIcon("edit"));
   edit.type = "button";
   edit.onclick = () => {
     entry.classList.add("editing");
     entry.querySelector('[name="title"]').focus();
     showCoverChoices(entry);
   };
-  panel.replaceChildren(info, pills);
-  const description = bookPreviewDescription(book?.description, book?.results);
-  if (description) panel.append(description);
-  panel.append(edit);
+  actions.append(edit);
+  panel.replaceChildren(info);
+  if (book?.lookupFailed) panel.append(catalogueText("Availability could not be checked. Try again."));
+  else if (book && !book.matches) panel.append(catalogueText("Checking audiobook availability…"));
+  panel.append(actions);
 }
 
 function setupEntryDetails(entry) {
   if (!window.catalogueConfig) return;
   entry.classList.remove("review", "editing");
+  entry.querySelector(".entry-chevron").replaceChildren(scanIcon("down"));
   entry.querySelector(".entry-details")?.remove();
   entry.querySelector(".entry-done")?.remove();
   const fields = entry.querySelector(".book-entry-fields");
