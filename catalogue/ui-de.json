@@ -117,6 +117,7 @@
   "Book already exists.": "Dieses Buch ist bereits im Katalog.",
   "A book with this title and author already exists.": "Ein Buch mit diesem Titel und dieser Autorschaft ist bereits im Katalog.",
   "Cover not found.": "Kein Cover gefunden.",
+  "No cover found for this title.": "Kein Cover für diesen Titel gefunden.",
   "Invalid book metadata.": "Die Buchdetails sind ungültig.",
   "Series book is no longer available to add.": "Dieser Band kann nicht mehr hinzugefügt werden.",
   "Could not start the camera: {error}": "Die Kamera konnte nicht gestartet werden: {error}",

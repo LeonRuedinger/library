@@ -364,8 +364,7 @@
     border-color: var(--btn);
 }
 
-.book-form-dialog .entry-run-lookup,
-.book-form-dialog .entry-cover-search {
+.book-form-dialog .entry-run-lookup {
     min-height: 38px;
 }
 
@@ -444,7 +443,7 @@
         flex: none;
     }
 
-    #book-form .cover-input-row:has(.entry-cover-search) {
+    #book-form .cover-input-row:has(.entry-run-lookup) {
         grid-template-columns: minmax(0, 1fr) minmax(94px, 39%);
     }
 
@@ -2358,3 +2357,80 @@
 .rt-month-progress span {font-weight:600; font-size:.9rem}
 .rt-month-progress strong {font:bold 1.5rem Georgia,serif; color:var(--text)}
 .rt-month-progress small {font-size:.84rem}
+
+/* Scanned books start as compact summaries. Only editing exposes the form. */
+.book-entry.review .entry-number,
+.book-entry.review:not(.editing) > .book-entry-fields,
+.book-entry:not(.review) .entry-done,
+.book-entry:not(.review) .entry-details,
+.book-entry.collapsed .entry-details,
+.book-entry.editing .entry-details { display: none !important; }
+.book-entry.review .entry-cover[src] { display: block !important; order: -1; }
+.book-entry.review .entry-summary {
+    display: grid;
+    gap: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.review .entry-summary strong { color: var(--text); font: bold 1.05rem Georgia, serif; }
+.entry-tags, .entry-info, .entry-cover-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.entry-tags span {
+    border-radius: 20px;
+    padding: 3px 9px;
+    font: 600 .8rem system-ui;
+    background: var(--chip);
+    color: var(--chip-text);
+}
+.entry-tags span:last-child:not(:first-child) { background: var(--bg); color: var(--text); }
+.review .entry-provider-summary:not([hidden]) { display: flex; }
+
+.review .provider-icon { width: 21px; height: 21px; }
+.entry-details { border-top: 1px solid var(--line); padding: 16px; }
+.entry-info { gap: 12px 24px; margin-bottom: 12px; }
+.entry-info div { display: grid; gap: 3px; font-size: .9rem; overflow-wrap: anywhere; }
+.entry-info small { color: var(--muted); }
+.entry-details .entry-action { margin-top: 12px; }
+#book-form button.entry-choice {
+    width: 66px;
+    height: 92px;
+    margin: 0;
+    padding: 3px;
+    background: var(--bg);
+    border: 2px solid transparent;
+}
+#book-form .entry-choice[aria-pressed=true] { border-color: var(--blue); }
+.entry-choice img { width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 540px) {
+    .review .entry-toggle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+    .review .entry-cover { grid-column: 1; grid-row: 1 / 3; }
+    .review .entry-summary { grid-column: 2; grid-row: 1; }
+    .review .entry-provider-summary { grid-column: 2; grid-row: 2; padding-block: 4px; }
+    .review .entry-chevron { grid-column: 3; grid-row: 1 / 3; }
+}
+.book-form-dialog:has(.has-selection) .book-form-intro,
+#book-form.has-selection .barcode-scanner > p,
+#book-form.has-selection:not(.enter-isbn) .barcode-isbn-input,
+#book-form.has-selection #add-book,
+#book-form:not(.has-selection) :is(.enter-code, .enter-manual) { display: none; }
+#book-form.has-selection .barcode-scanner { padding: 0; border: 0; }
+.has-selection .barcode-actions { align-items: center; justify-content: space-between; gap: 2px; }
+.has-selection .barcode-actions button:not([hidden]) {
+    background: transparent;
+    border: 0;
+    color: var(--blue);
+    padding: 4px;
+    font-size: clamp(.74rem, 3vw, .92rem);
+}
+.has-selection .barcode-actions #start-barcode-scan {
+    padding-inline: 8px;
+    color: var(--chip-text);
+    background: var(--chip);
+}
+.review:not(.collapsed) { border-color: var(--blue); }
+.review .entry-provider-summary:not([hidden]) { gap: 11px; }
+.book-entry.review .book-entry-header .entry-cover[src] {
+    width: 48px !important;
+    max-width: 48px !important;
+    height: 72px !important;
+    max-height: 72px !important;
+}

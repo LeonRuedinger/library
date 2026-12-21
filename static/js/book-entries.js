@@ -38,6 +38,19 @@ function updateEntrySummary(entry) {
   const lang = entry.querySelector('[name="lang"]').value;
   const summary = entry.querySelector(".entry-summary");
 
+  if (entry.classList.contains("review")) {
+    const matches = availabilityPreviews.get(entry)?.matches || [];
+    const sequence = window.preferredAudiobookSeries(matches)?.sequence;
+    const ratings = matches.map(item => Number(item.rating)).filter(n => n > 0 && Number.isFinite(n));
+    const tags = createElement("span", "entry-tags");
+    if (sequence != null) tags.append(createElement("span", "", (germanEntry ? "Teil " : "Part ") + sequence));
+    if (ratings.length) {
+      const average = ratings.reduce((a,b) => a+b, 0) / ratings.length;
+      tags.append(createElement("span", "", "★ " + average.toLocaleString(document.documentElement.lang, {minimumFractionDigits:1, maximumFractionDigits:1})));
+    }
+    summary.replaceChildren(createElement("strong", "", title), createElement("span", "", author), tags);
+    return;
+  }
   summary.textContent = (title || author)
     ? [title, author].filter(Boolean).join(" — ")
     : catalogueText("New book");
@@ -45,6 +58,8 @@ function updateEntrySummary(entry) {
 }
 
 function setEntryCollapsed(entry, collapsed) {
+  if (collapsed) entry.classList.remove("editing");
+  if (entry.classList.contains("review")) showEntryDetails(entry);
   entry.classList.toggle("collapsed", collapsed);
   entry.querySelector(".entry-toggle")
     .setAttribute("aria-expanded", String(!collapsed));
@@ -108,37 +123,65 @@ function entryLookupMetadata(entry) {
   };
 }
 
-function entryProviderIcons(data) {
-  return ["audible", "storytel", "bookbeat"].map(provider => {
-    const result = data?.[provider];
-    const available = result?.status === "found";
-    const missing = ["not_found", "review"].includes(result?.status);
-    const purchased = available && ["purchase", "buy"].includes(result.availability);
-    const icon = document.createElement("span");
-    icon.className = "entry-provider-icon";
-    const status = available ? (purchased ? "Purchase" : "Available")
-      : missing ? "Unavailable" : "Unconfirmed";
-    const label = { audible: "Audible", storytel: "Storytel", bookbeat: "BookBeat" }[provider];
-    icon.title = data ? `${label}: ${status}` : label;
-    icon.setAttribute("aria-label", icon.title);
-    icon.setAttribute("role", "img");
-    const image = document.createElement("img");
-    image.src = `static/images/${provider}.svg`;
-    image.alt = "";
-    icon.append(image);
-    if (data) {
-      const marker = document.createElement("span");
-      marker.className = available && !purchased ? "entry-provider-check" : "";
-      marker.textContent = available ? (purchased ? "€" : "✓") : missing ? "–" : "?";
-      marker.setAttribute("aria-hidden", "true");
-      icon.append(marker);
-    }
-    return icon;
-  });
+const germanEntry = document.documentElement.lang === "de";
+function showEntryDetails(entry) {
+  const panel = entry.querySelector(".entry-details");
+  if (!panel) return;
+  const book = availabilityPreviews.get(entry);
+  const edition = scannedEditions.get(entry);
+  const meta = entryLookupMetadata(entry);
+  const series = window.preferredAudiobookSeries(book?.matches || []);
+  const publisher = entry.querySelector('[name="publisher"]').value;
+  const info = createElement("div", "entry-info");
+  for (const [label, value] of [
+    [germanEntry ? "Reihe" : "Series", series?.title],
+    [germanEntry ? "Verlag" : "Publisher", publisher],
+    [germanEntry ? "Sprache" : "Language", meta.language === "de" ? "Deutsch" : "English"],
+    ["ISBN", edition?.isbn],
+    [germanEntry ? "Seiten" : "Pages", edition?.pages],
+  ]) {
+    if (!value) continue;
+    const field = createElement("div");
+    field.append(createElement("small", "", label), createElement("strong", "", String(value)));
+    info.append(field);
+  }
+  const pills = createElement("div", "barcode-book-extra-details");
+  if (book?.lookupFailed) pills.textContent = catalogueText("Availability could not be checked. Try again.");
+  else if (book?.matches) renderAudiobookMetadata(pills, book.matches);
+  else if (book) pills.textContent = catalogueText("Checking audiobook availability…");
+  const edit = createElement("button", "entry-action", germanEntry ? "Bearbeiten" : "Edit");
+  edit.type = "button";
+  edit.onclick = () => {
+    entry.classList.add("editing");
+    entry.querySelector('[name="title"]').focus();
+    showCoverChoices(entry);
+  };
+  panel.replaceChildren(info, pills);
+  const description = bookPreviewDescription(book?.description, book?.results);
+  if (description) panel.append(description);
+  panel.append(edit);
+}
+
+function setupEntryDetails(entry) {
+  if (!window.catalogueConfig) return;
+  entry.classList.remove("review", "editing");
+  entry.querySelector(".entry-details")?.remove();
+  entry.querySelector(".entry-done")?.remove();
+  const fields = entry.querySelector(".book-entry-fields");
+  fields.before(createElement("div", "entry-details entry-lookup"));
+  const done = createElement("button", "entry-action entry-done", germanEntry ? "Fertig" : "Done");
+  done.type = "button";
+  done.onclick = () => {
+    if (![...fields.querySelectorAll("input")].every(input => input.reportValidity())) return;
+    entry.classList.remove("editing");
+    showEntryDetails(entry);
+    entry.querySelector(".entry-toggle").focus();
+  };
+  fields.append(done);
 }
 
 function resetEntryLookup(entry) {
-  const panel = entry.querySelector(".entry-lookup");
+  const panel = entry.querySelector(".book-entry-fields .entry-lookup");
   if (!panel) return;
   availabilityPreviews.delete(entry);
   const button = entry.querySelector(".entry-run-lookup");
@@ -149,15 +192,28 @@ function resetEntryLookup(entry) {
   const summary = entry.querySelector(".entry-provider-summary");
   summary.replaceChildren();
   summary.hidden = true;
+  updateEntrySummary(entry);
 }
 
 function applyEntryLookup(entry, book, data) {
   availabilityPreviews.set(entry, book);
+  entry.classList.add("review");
+  updateScanToolbar(true);
+  updateEntrySummary(entry);
   if (!data) return;
+  book.results = data;
+  book.matches = ["audible", "storytel", "bookbeat"].map(provider => {
+    const result = data[provider];
+    if (result?.status === "found") return { ...result, provider, status: result.availability };
+    return { provider, status: ["not_found", "review"].includes(result?.status) ? "none" : "unknown" };
+  });
+  updateEntrySummary(entry);
+  showEntryDetails(entry);
   const summary = entry.querySelector(".entry-provider-summary");
-  summary.replaceChildren(...entryProviderIcons(data));
+  summary.replaceChildren(...window.entryProviderIcons(book.matches).children);
   summary.hidden = false;
-  entry.querySelector(".entry-run-lookup").hidden = true;
+  entry.querySelector(".entry-run-lookup").hidden = !book.lookupFailed;
+  entry.querySelector(".entry-run-lookup").disabled = false;
   checkAudiobookAvailability(book, entry.querySelector(".entry-lookup-results"),
     entry.querySelector(".entry-lookup-details"), data);
 }
@@ -182,11 +238,14 @@ function setupEntryLookup(entry) {
     button.disabled = true;
     const feedback = entry.querySelector(".entry-lookup-results");
     feedback.textContent = catalogueText("Checking audiobook availability…");
-    const data = await checkAudiobookAvailability(book);
+    book.availabilityCheck = checkAudiobookAvailability(book);
+    const data = await book.availabilityCheck;
     if (!entry.isConnected || availabilityPreviews.get(entry) !== book) return;
     button.disabled = false;
     if (data) {
+      if (!coverSearches.has(entry) && !entry.querySelector('[name="cover"]').files.length) startEntryCovers(entry, book);
       applyEntryLookup(entry, book, data);
+      setEntryCollapsed(entry, true);
     } else {
       feedback.textContent = catalogueText("Availability could not be checked. Try again.");
     }
@@ -194,50 +253,148 @@ function setupEntryLookup(entry) {
 }
 
 function resetOnlineCoverSearch(entry) {
-  const button = entry.querySelector(".entry-cover-search");
-  if (!button) return;
-  coverSearches.get(entry)?.abort();
+  coverSearches.get(entry)?.controller.abort();
   coverSearches.delete(entry);
-  button.disabled = !entryLookupMetadata(entry).title;
-  entry.querySelector(".entry-cover-status").textContent = "";
+  entry.querySelector(".entry-cover-options")?.remove();
+  const status = entry.querySelector(".entry-cover-status");
+  if (status) status.textContent = "";
+}
+
+function showCoverChoices(entry) {
+  const state = coverSearches.get(entry);
+  if (!state || (entry.classList.contains("review") && !entry.classList.contains("editing"))) return;
+  for (const [cover, source] of state.options) {
+    if (state.rendered.has(cover)) continue;
+    state.rendered.add(cover);
+    const button = createElement("button", "entry-choice");
+    button.type = "button";
+    button.title = source;
+    button.dataset.url = cover;
+    button.setAttribute("aria-label", source + " " + state.rendered.size);
+    button.setAttribute("aria-pressed", String(state.selected === cover));
+    button.onclick = () => trackCover(entry, state.choose(cover));
+    state.list.append(button);
+    fetchCoverBlob({ cover }, state.controller.signal).then(blob => {
+      if (!button.isConnected) return;
+      const image = createElement("img");
+      image.alt = "";
+      image.onload = image.onerror = () => URL.revokeObjectURL(image.src);
+      image.src = URL.createObjectURL(blob);
+      button.append(image);
+    }).catch(() => button.remove());
+  }
+}
+
+function trackCover(entry, task) {
+  const state = coverSearches.get(entry);
+  state.pending = task;
+  task.catch(error => {
+    if (!state.controller.signal.aborted) entry.querySelector(".entry-cover-status").textContent = error.message;
+  }).finally(() => {
+    if (state.pending === task) state.pending = null;
+  });
+}
+
+function startEntryCovers(entry, book) {
+  trackCover(entry, loadEntryCovers(entry, book));
+}
+
+async function loadEntryCovers(entry, book) {
+  resetOnlineCoverSearch(entry);
+  const input = entry.querySelector('[name="cover"]');
+  const feedback = entry.querySelector(".entry-cover-status");
+  const list = createElement("div", "entry-cover-options");
+  feedback.after(list);
+  const controller = new AbortController();
+  const { signal } = controller;
+  const options = new Map();
+  const state = { controller, options, list, rendered: new Set(), choose };
+  coverSearches.set(entry, state);
+  const add = (url, source) => {
+    if (!url || signal.aborted) return;
+    const cover = url.replace(/^http:\/\//i, "https://");
+    if (!options.has(cover)) options.set(cover, source);
+    return cover;
+  };
+  const initial = add(book.cover, "ISBN");
+  for (const url of book.covers || []) add(url, "ISBN");
+  async function choose(cover, automatic = false) {
+    if (automatic && (input.files.length || state.manual)) return;
+    if (!automatic) state.manual = true;
+    const attempt = state.attempt = {};
+    const valid = () => entry.isConnected && state.attempt === attempt && !signal.aborted;
+    feedback.textContent = catalogueText("Searching for a cover…");
+    try {
+      if (!await attachCover({ cover, isbn: book.isbn }, input, signal, valid)) return;
+      state.selected = cover;
+      [...list.children].forEach(button => button.setAttribute("aria-pressed", String(button.dataset.url === cover)));
+      feedback.textContent = "";
+      return true;
+    } catch (error) {
+      if (valid()) feedback.textContent = error.message;
+    }
+  }
+  const providers = Promise.resolve(book.availabilityCheck).then(data => {
+    for (const key of ["bookbeat", "audible", "storytel"]) {
+      if (data?.[key]?.status === "found") add(data[key].cover, key);
+    }
+    if (!signal.aborted) showCoverChoices(entry);
+  });
+  if (initial && await choose(initial, true)) return;
+  if (signal.aborted || state.manual) return;
+  feedback.textContent = catalogueText("Searching for a cover…");
+  try {
+    const result = await searchOnlineCover(book, signal);
+    for (const item of result?.covers || (result ? [result] : [])) add(item.cover, item.source);
+  } catch (error) {
+    if (!signal.aborted && !state.manual) feedback.textContent = error.message;
+  }
+  if (signal.aborted) return;
+  showCoverChoices(entry);
+  const tried = new Set([initial]);
+  async function tryAvailableCovers() {
+    for (const cover of options.keys()) {
+      if (state.manual || signal.aborted || input.files.length) return true;
+      if (tried.has(cover)) continue;
+      tried.add(cover);
+      if (await choose(cover, true)) return true;
+    }
+  }
+  if (await tryAvailableCovers()) return;
+  await providers;
+  if (await tryAvailableCovers()) return;
+  if (!signal.aborted && !state.manual) feedback.textContent = catalogueText("No cover found for this title.");
 }
 
 function setupOnlineCoverSearch(entry) {
-  const button = entry.querySelector(".entry-cover-search");
-  if (!button) return;
-  const feedback = entry.querySelector(".entry-cover-status");
-  const coverInput = entry.querySelector('[name="cover"]');
+  if (!window.catalogueConfig) return;
   resetOnlineCoverSearch(entry);
-  entry.querySelectorAll('[name="title"], [name="author"]').forEach(input => {
-    input.addEventListener("input", () => resetOnlineCoverSearch(entry));
+  const input = entry.querySelector('[name="cover"]');
+  input.addEventListener("change", event => {
+    const state = coverSearches.get(entry);
+    if (!state || !event.isTrusted) return;
+    state.manual = true;
+    state.attempt = null;
+    state.pending = null;
+    state.selected = null;
+    for (const button of state.list.children) button.setAttribute("aria-pressed", "false");
+    entry.querySelector(".entry-cover-status").textContent = "";
   });
-  coverInput.addEventListener("change", event => {
-    if (event.isTrusted) resetOnlineCoverSearch(entry);
-  });
-  button.addEventListener("click", async () => {
-    const { title, author, language } = entryLookupMetadata(entry);
-    const controller = new AbortController();
-    const { signal } = controller;
-    coverSearches.set(entry, controller);
-    button.disabled = true;
-    feedback.textContent = catalogueText("Searching for a cover…");
-    try {
-      const result = await searchOnlineCover({ title, author, language }, signal);
-      if (!result) return;
-      await attachCover(result, coverInput, signal);
-      if (!signal.aborted) feedback.textContent = catalogueText("Cover found on {source}.", { source: result.source });
-    } catch (error) {
-      if (!signal.aborted) feedback.textContent = error.message;
-    } finally {
-      if (coverSearches.get(entry) === controller) {
-        coverSearches.delete(entry);
-        button.disabled = !entryLookupMetadata(entry).title;
-      }
-    }
-  });
+  for (const field of entry.querySelectorAll('[name="title"], [name="author"], [name="lang"]')) {
+    field.addEventListener("input", () => resetOnlineCoverSearch(entry));
+    field.addEventListener("change", event => {
+      const book = entryLookupMetadata(entry);
+      if (event.isTrusted && book.title && book.author && !input.files.length) startEntryCovers(entry, book);
+    });
+  }
 }
 
 function setupEntry(entry) {
+  setupEntryDetails(entry);
+  entry.addEventListener("invalid", () => {
+    if (entry.classList.contains("review")) entry.classList.add("editing");
+    setEntryCollapsed(entry, false);
+  }, true);
   entry.querySelector(".entry-toggle").addEventListener("click", () => {
     setEntryCollapsed(entry, !entry.classList.contains("collapsed"));
   });
@@ -255,11 +412,15 @@ function setupEntry(entry) {
 
 // Back to a single empty entry (after a successful submission).
 function resetBookEntries() {
-  entries.querySelectorAll(".book-entry:not(:first-child)")
-    .forEach(entry => entry.remove());
+  entries.querySelectorAll(".book-entry:not(:first-child)").forEach(entry => {
+    resetOnlineCoverSearch(entry);
+    entry.remove();
+  });
+  if (window.catalogueConfig) updateScanToolbar(false);
 
   const first = entries.querySelector(".book-entry");
   setEntryEdition(first,null);
+  first.classList.remove("review", "editing");
   resetEntryLookup(first);
   resetOnlineCoverSearch(first);
   clearCoverPreview(first);
@@ -299,6 +460,7 @@ addButton.addEventListener("click", () => {
   entries.appendChild(newEntry);
   setupEntry(newEntry);
   updateBookNumbers();
+  if (entries.querySelector(".review")) updateScanToolbar(true);
 });
 
 setupEntry(entries.querySelector(".book-entry"));

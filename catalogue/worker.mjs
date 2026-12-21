@@ -1009,6 +1009,11 @@ async function searchCover(url, json) {
     q: query, maxResults: "10", fields: "items(volumeInfo(title,imageLinks))",
   });
 
+  const options = new Map();
+  const result = () => {
+    const covers = [...options.values()];
+    return json({ ...covers[0], covers });
+  };
   let googleFailed = false;
   try {
     const data = await coverSearchResults(google);
@@ -1023,7 +1028,7 @@ async function searchCover(url, json) {
         continue;
       }
       if (allowedCover(source)) {
-        return json({ cover: source.href, title: volumeInfo.title, source: "Google Books" });
+        options.set(source.href, { cover: source.href, title: volumeInfo.title, source: "Google Books" });
       }
     }
   } catch (error) {
@@ -1031,16 +1036,20 @@ async function searchCover(url, json) {
     console.warn("Google Books cover search failed:", error.message);
   }
 
-  const language = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
-  const availability = await lookupAvailability(title, author, language);
-  const providers = { audible: "Audible", bookbeat: "BookBeat", storytel: "Storytel" };
-  const providerMatches = Object.keys(providers)
-    .filter(provider => availability[provider].status === "found" && availability[provider].cover)
-    .sort((a, b) => Number(availability[b].exactMatch) - Number(availability[a].exactMatch));
-  if (providerMatches.length) {
-    const provider = providerMatches[0];
-    const { cover, title: matchedTitle } = availability[provider];
-    return json({ cover, title: matchedTitle, source: providers[provider] });
+  // The add dialog already requests provider matches in parallel.
+  if (url.searchParams.get("providers") !== "skip") {
+    if (options.size) return result();
+    const language = url.searchParams.get("lang")?.trim().toLowerCase() ?? "";
+    const availability = await lookupAvailability(title, author, language);
+    const providers = { audible: "Audible", bookbeat: "BookBeat", storytel: "Storytel" };
+    const providerMatches = Object.keys(providers)
+      .filter(provider => availability[provider].status === "found" && availability[provider].cover)
+      .sort((a, b) => Number(availability[b].exactMatch) - Number(availability[a].exactMatch));
+    if (providerMatches.length) {
+      const provider = providerMatches[0];
+      const { cover, title: matchedTitle } = availability[provider];
+      return json({ cover, title: matchedTitle, source: providers[provider] });
+    }
   }
 
   const openLibrary = new URL("https://openlibrary.org/search.json");
@@ -1050,16 +1059,15 @@ async function searchCover(url, json) {
     const data = await coverSearchResults(openLibrary);
     for (const book of data.docs ?? []) {
       if (matchesTitle(book.title) && Number.isSafeInteger(book.cover_i) && book.cover_i > 0) {
-        return json({
-          cover: `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg?default=false`,
-          title: book.title, source: "Open Library",
-        });
+        const cover = `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg?default=false`;
+        options.set(cover, { cover, title: book.title, source: "Open Library" });
       }
     }
-    if (!googleFailed) return json({ error: "No cover found for this title." }, 404);
+    if (!options.size && !googleFailed) return json({ error: "No cover found for this title." }, 404);
   } catch (error) {
     console.warn("Open Library cover search failed:", error.message);
   }
+  if (options.size) return result();
   return json({ error: "Could not find a cover online. Try again or select a local image." }, 502);
 }
 

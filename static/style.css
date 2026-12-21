@@ -1696,25 +1696,6 @@ article.card.is-processing.is-restore .cover::before {
     flex: none;
 }
 
-.entry-provider-icon {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    color: var(--muted);
-    font-size: .8rem;
-    font-weight: 650;
-}
-
-.entry-provider-icon img {
-    width: 23px;
-    height: 19px;
-    object-fit: contain;
-}
-
-.entry-provider-check {
-    color: var(--text);
-}
-
 .entry-online-cover {
     flex: 0 1 140px;
     min-width: 0;
@@ -1752,17 +1733,6 @@ article.card.is-processing.is-restore .cover::before {
     white-space: pre-line;
 }
 
-@media (max-width: 480px) {
-    .entry-provider-summary .entry-provider-icon {
-        flex-direction: column;
-        gap: 0;
-    }
-
-    .entry-provider-summary .entry-provider-icon img {
-        width: 17px;
-    }
-}
-
 .cover-input-row {
     display: flex;
     align-items: stretch;
@@ -1774,7 +1744,7 @@ article.card.is-processing.is-restore .cover::before {
     min-width: 0;
 }
 
-#book-form .cover-input-row:has(.entry-cover-search) {
+#book-form .cover-input-row:has(.entry-run-lookup) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(105px, 32%);
 }

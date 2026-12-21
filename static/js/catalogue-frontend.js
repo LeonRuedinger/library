@@ -246,7 +246,7 @@
 
   const manualLinkText = lang === "de" ? "Link vom Nutzer manuell hinzugefügt" : "Link added manually by the user";
 
-  function providerIcons(availability, title, searchUnconfirmed = false) {
+  function providerIcons(availability, title, searchUnconfirmed = false, interactive = true) {
     const icons = element("div", "provider-icons");
     for (const [key, name] of Object.entries(providers)) {
       const entry = availability.find(item => item.provider === key);
@@ -275,7 +275,7 @@
         icon.append(badge);
       }
       const destination = href || ((state === "unavailable" || searchUnconfirmed) && providerSearch(key, title));
-      if (destination) {
+      if (interactive && destination) {
         const link = element("a", "provider-link");
         link.href = destination;
         link.setAttribute("aria-label", state === "manual" ? statusText : href ? strings.listen_on.replace("{s}", name)
@@ -291,6 +291,8 @@
     }
     return icons;
   }
+
+  window.entryProviderIcons = availability => providerIcons(availability, "", false, false);
 
   function chooseShelf(book) {
     const current = book.series_only ? null : bookShelf(book);
@@ -1184,7 +1186,8 @@
     const books = collectBooks();
     const destination = shelfUpdate(shelf);
     const inputs = [...addForm.querySelectorAll('input[name="cover"]')];
-    if (inputs.some((input, index) => input.files.length && !books[index].cover)) {
+    if (inputs.some((input, index) => coverSearches.get(input.closest(".book-entry"))?.pending ||
+        (input.files.length && !books[index].cover))) {
       feedback.textContent = catalogueText("Please wait for the cover preview before submitting.");
       return;
     }

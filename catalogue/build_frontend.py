@@ -103,9 +103,7 @@ def build(out, worker, lang, bilingual=True):
         "partials/book_form.html", **form_text,
         cover_fields=render(
             "partials/cover_fields.html", **form_text, cover_preview=render("partials/entry_lookup.html"),
-            cover_search='<button type="button" class="entry-action entry-cover-search" disabled>' +
-                         ("Cover online suchen" if german else "Run online cover search") + '</button>'
-                         '<button type="button" class="entry-action entry-run-lookup" disabled>' +
+            cover_search='<button type="button" class="entry-action entry-run-lookup" disabled>' +
                          ("Hörbuch suchen" if german else "Run audiobook lookup") + '</button>',
         ), turnstile_widget="",
         collapsed_providers='<span class="entry-provider-summary" hidden></span>',

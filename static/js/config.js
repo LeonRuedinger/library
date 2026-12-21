@@ -31,3 +31,10 @@ async function compressBookCover(file) {
     URL.revokeObjectURL(url);
   }
 }
+
+function createElement(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
