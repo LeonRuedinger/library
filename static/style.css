@@ -14,16 +14,22 @@ body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(
   font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.5;
   padding-bottom:env(safe-area-inset-bottom)}
 .top {
-    background: #040f40;
-    padding: calc(44px + env(safe-area-inset-top)) 16px 128px;
+    background: linear-gradient(160deg, var(--navy) 0%, #1740b8 60%, #2563eb 100%);
+    padding: calc(18px + env(safe-area-inset-top)) 22px 150px;
+    color: #fff;
+    z-index: 0;
     position: relative;
+    text-align: center;
 }
 
-.site-logo {
-    display: block;
-    width: min(100%, 480px);
-    height: auto;
-    margin-inline: auto;
+.top span {
+    display: inline-block;
+}
+
+.top a {
+    position: absolute;
+    right: 22px;
+    top: calc(18px + env(safe-area-inset-top));
 }
 
 .wrap {
@@ -65,32 +71,6 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 .foot{margin:16px 2px 0;color:var(--muted);font-size:.8rem}
 .back{display:inline-block;margin:18px 2px 0;color:var(--blue);font-weight:700;text-decoration:none}
 @media (prefers-color-scheme: dark){ .back{color:var(--btn-hover)} }
-.login-wrap{max-width:440px}
-.login-card{padding:clamp(20px,6vw,32px)}
-.login-card form{display:grid;gap:12px}
-.login-card label{font-weight:600}
-.login-card input{
-  width:100%;
-  min-height:48px;
-  padding:10px 14px;
-  border:1px solid var(--line);
-  border-radius:14px;
-  background:var(--bg);
-  color:var(--text);
-  font:inherit;
-}
-.login-card input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
-.login-card .btn{width:100%;min-height:48px;justify-content:center;border:0;cursor:pointer}
-.login-card .btn.ghost{border:1.5px solid var(--btn)}
-#admin-login-error,#admin-status{margin:0;overflow-wrap:anywhere}
-#admin-login-error:empty,#admin-status:empty{display:none}
-#admin-login-error{
-  padding:10px 14px;
-  border:1px solid currentColor;
-  border-radius:12px;
-  color:#b42318;
-}
-@media (prefers-color-scheme: dark){#admin-login-error{color:#fda29b}}
 /* index */
 .search{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--text);
   font:inherit;margin:0 0 6px}
@@ -415,9 +395,9 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Shared metadata pill styling */
-.barcode-book-rating,
-.barcode-scanner button.barcode-book-duration,
-.barcode-scanner button.barcode-book-series {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-rating,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -439,13 +419,14 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Rating */
-.barcode-book-rating {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-rating {
   color: #b8860b;
+  cursor: pointer;
 }
 
 /* Duration and series: subtle metadata appearance */
-.barcode-scanner button.barcode-book-duration,
-.barcode-scanner button.barcode-book-series {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series {
   color: var(--muted);
   background: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
   border-color: transparent;
@@ -455,31 +436,30 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
   transition: background .15s ease, color .15s ease;
 }
 
-.barcode-scanner button.barcode-book-duration:hover,
-.barcode-scanner button.barcode-book-series:hover {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:hover,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:hover {
   background: color-mix(in srgb, var(--text) 9%, var(--surface)) !important;
   color: var(--text);
 }
 
-.barcode-scanner button.barcode-book-duration:active,
-.barcode-scanner button.barcode-book-series:active {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:active,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:active {
   background: color-mix(in srgb, var(--text) 12%, var(--surface)) !important;
 }
 
-.barcode-scanner button.barcode-book-duration:focus:not(:focus-visible),
-.barcode-scanner button.barcode-book-series:focus:not(:focus-visible) {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:focus:not(:focus-visible),
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:focus:not(:focus-visible) {
   outline: none;
 }
 
-.barcode-scanner button.barcode-book-duration:focus-visible,
-.barcode-scanner button.barcode-book-series:focus-visible {
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-duration:focus-visible,
+:is(.barcode-scanner, .entry-lookup, #availability-dialog, .book-audiobook-metadata) button.barcode-book-series:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 
 /* Popovers */
-.barcode-duration-popover,
-.barcode-series-popover {
+.audiobook-metadata-popover {
   position: absolute;
   z-index: 20;
   top: calc(100% + 8px);
@@ -1035,8 +1015,8 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
     text-shadow: 0 1px 3px #000;
 }
 
-/* Shelf for the archive animation on library cards. */
-.book-card-wrapper.is-processing.is-archive .cover::before {
+/* Animated shelf */
+.book-card-wrapper.is-processing .cover::before {
     content: "";
     position: absolute;
     z-index: 2;
@@ -1062,7 +1042,7 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
     background: #527c91;
     box-shadow: 2px 3px 5px #0006;
     transform-origin: bottom center;
-    animation: place-book 3.4s linear infinite;
+    animation: place-book 0.4s linear infinite;
 }
 
 .book-card-wrapper.is-processing .cover .processing-book::after {
@@ -1108,17 +1088,14 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(.book-card-wrapper, article.card).is-processing .cover .processing-book {
-        animation: none !important;
+    .book-card-wrapper.is-processing .processing-book {
+        animation: none;
         transform: none;
     }
 }
 
 /* Stack of books for restore animation */
-:is(.book-card-wrapper, article.card).is-processing.is-restore .cover::before {
-    content: "";
-    position: absolute;
-    z-index: 2;
+.book-card-wrapper.is-restoring .cover::before {
     left: 25%;
     right: 25%;
     top: 65%;
@@ -1131,7 +1108,7 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
 }
 
 /* Incoming book — lying flat */
-:is(.book-card-wrapper, article.card).is-processing.is-restore .cover .processing-book {
+.book-card-wrapper.is-processing.is-restoring .cover .processing-book {
     width: 50%;
     height: 12%;
     left: 25%;
@@ -1300,27 +1277,9 @@ h2{margin:26px 0 10px;font-size:.78rem;letter-spacing:.14em;text-transform:upper
     }
 }
 
-/* Keep the refresh message and animation clear of each other and the cover art. */
-:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover {
-    opacity: 1;
-}
-
-:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover img {
-    opacity: 0.45;
-}
-
-:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover::after {
-    z-index: 5;
-    padding: 4px 3px;
-    border-radius: 5px;
-    background: #182b36;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-}
-
-:is(.book-card-wrapper, article.card).is-processing.is-refresh .cover .processing-book {
-    top: 46%;
-    animation: refresh-book 2s ease-in-out infinite;
+/* Refresh animation */
+.book-card-wrapper.is-processing.is-refresh .cover .processing-book {
+    animation: refresh-book 2s linear infinite;
 }
 
 @keyframes refresh-book {
@@ -1405,6 +1364,10 @@ article.card.is-processing .cover::after {
     text-shadow: 0 1px 3px #000;
 }
 
+article.card.is-processing.is-refresh .cover .processing-book {
+    animation: refresh-book 2s ease-in-out infinite;
+}
+
 article.card.is-processing.is-delete .cover .processing-book {
     animation: delete-book 2s ease-in-out infinite;
 }
@@ -1455,6 +1418,56 @@ article.card.is-processing.is-archive .cover::before {
     box-shadow: 0 3px 5px #0005;
 }
 
+article.card.is-processing.is-restore .cover::before {
+    left: 25%;
+    right: 25%;
+    top: 65%;
+    height: 7px;
+    background: #9b7653;
+    box-shadow:
+        0 9px 0 #c49a6c,
+        0 18px 0 #76563e,
+        0 21px 5px #0005;
+}
+
+.audiobook-check-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: -8px 0 20px;
+}
+
+#audiobook-check-row button,
+#open-audiobook-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 9px 14px;
+    border: 1.5px solid var(--btn);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--btn);
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .15s, transform .12s;
+}
+
+#open-audiobook-check:hover {
+    background: var(--chip);
+}
+
+#open-audiobook-check:active {
+    transform: scale(.98);
+}
+
+#open-audiobook-check:focus-visible {
+    outline: 3px solid var(--sky);
+    outline-offset: 2px;
+}
+
 .audiobook-results {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1497,6 +1510,7 @@ article.card.is-processing.is-archive .cover::before {
     border-radius: 50%;
     font-size: 1rem;
     font-weight: 700;
+    line-height: 1;
 }
 
 .audiobook-status.included {
@@ -1521,6 +1535,7 @@ article.card.is-processing.is-archive .cover::before {
     background: var(--chip);
     text-decoration: none;
     font-size: 1rem;
+    line-height: 1;
 }
 
 .audiobook-result p {
@@ -1528,12 +1543,14 @@ article.card.is-processing.is-archive .cover::before {
     font-size: .9rem;
 }
 
-.audiobook-result a {
-    display: inline-block;
-    margin-top: 6px;
-    color: var(--link);
-    font-weight: 600;
-    font-size: .9rem;
+@media (max-width: 520px) {
+    .audiobook-check-row {
+        justify-content: stretch;
+    }
+
+    #open-audiobook-check {
+        width: 100%;
+    }
 }
 
 .audiobook-status.cart {
@@ -1606,21 +1623,189 @@ article.card.is-processing.is-archive .cover::before {
 .provider-link:hover .provider-icon img {
     transform: scale(1.12);
 }
-
-.site-language {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: .5rem;
-    padding: .5rem 1rem;
-    font-size: .85rem;
+/* Catalogue cover controls overlay the art without nesting links. */
+.catalogue-card {
+    position: relative;
 }
 
-.site-language select {
-    background: var(--btn);
-    color: var(--btntext, white);
-    border: 1px solid currentColor;
-    border-radius: .4rem;
-    padding: .3rem .5rem;
+.cover-provider-overlay {
+    position: absolute;
+    inset: 0 0 auto;
+    aspect-ratio: 2 / 3;
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    padding-bottom: 5px;
+    pointer-events: none;
+}
+
+.cover-provider-overlay .provider-icons {
+    width: 80%;
+    gap: clamp(3px, 5%, 8px);
+    padding: 6px 4px;
+    margin: 0;
+    border-radius: 999px;
+    background: rgba(29, 31, 36, .94);
+    color: white;
+}
+
+.cover-provider-overlay .provider-icon {
+    width: clamp(14px, 4.5vw, 24px);
+    height: clamp(14px, 4.5vw, 24px);
+}
+
+.cover-provider-overlay .provider-link {
+    pointer-events: auto;
+}
+
+.entry-cover-lookup {
+    display: flex;
+    align-items: start;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.entry-cover-lookup .cover-preview {
+    flex: none;
+    margin: 0;
+}
+
+.entry-lookup {
+    flex: 1;
+    min-width: 0;
+}
+
+.entry-lookup .audiobook-results {
+    margin-top: 0;
+}
+
+.entry-lookup .audiobook-service img {
+    width: 100%;
+    height: 20px;
+    object-fit: contain;
+}
+
+.book-entry.collapsed .entry-provider-summary:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.entry-provider-summary {
+    display: none;
+    flex: none;
+}
+
+.entry-online-cover {
+    flex: 0 1 140px;
+    min-width: 0;
+}
+
+.entry-cover-status {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: .82rem;
+}
+
+#book-form .entry-action {
+    margin-top: 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
     font: inherit;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#book-form .entry-action:hover:not(:disabled) {
+    background: var(--chip);
+}
+
+#book-form .entry-action:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.operation-notification {
+    white-space: pre-line;
+}
+
+.cover-input-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+#book-form .cover-input-row input[type="file"] {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+#book-form .cover-input-row:has(.entry-run-lookup) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(105px, 32%);
+}
+
+#book-form .cover-input-row .entry-action {
+    grid-column: 2;
+    margin: 0;
+}
+
+.entry-lookup-details {
+    justify-content: center;
+    margin-top: 10px;
+    row-gap: 6px;
+}
+
+.entry-lookup-details:empty,
+.entry-cover-status:empty {
+    display: none;
+}
+
+.audiobook-metadata-popover {
+    max-width: min(240px, 70vw);
+    white-space: normal;
+}
+
+.audiobook-metadata-popover[hidden] {
+    display: none;
+}
+
+.entry-online-cover:not(:has(.cover-preview img)) {
+    display: none;
+}
+
+.book-entry:has(.entry-lookup):not(.collapsed) {
+    overflow: visible;
+}
+
+a.audiobook-status {
+    text-decoration: none;
+}
+
+a.audiobook-status:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.book-audiobook-metadata {
+    margin-top: 9px;
+    gap: 5px;
+}
+
+.book-listen-link {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.book-listen-provider {
+    align-self: stretch;
+    width: 32px;
+    height: 100%;
+    min-height: 38px;
+    object-fit: contain;
 }

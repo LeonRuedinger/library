@@ -53,6 +53,7 @@ import html
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import unicodedata
@@ -60,18 +61,12 @@ import urllib.parse
 from pathlib import Path
 from string import Template
 
-from strings import MONTHS, STRINGS, UI_DE
+from strings import BOOK_FORM_TEXT, MONTHS, STRINGS
 
 # ------------------------------------------------------------------ settings
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
-ASSET_VERSION = hashlib.sha256(
-    json.dumps(UI_DE, sort_keys=True).encode("utf-8")
-    + b"".join(asset.read_bytes() for asset in sorted((STATIC_DIR / "js").glob("*.js")))
-    + (STATIC_DIR / "style.css").read_bytes()
-    + (STATIC_DIR / "images" / "library-logo.webp").read_bytes()
-).hexdigest()[:12]
 
 SERVICES = [("audible", "Audible"), ("storytel", "Storytel"), ("bookbeat", "BookBeat")]
 STATUSES = {"included", "credit", "buy", "purchase", "none"}
@@ -83,6 +78,8 @@ DEFAULT_SEARCH = {
     "bookbeat": "https://www.bookbeat.com/de/search?query={q}",
 }
 
+ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no look-alike characters (i l o 0 1)
+ID_LENGTH = 5
 COVER_WIDTH = 420
 
 ZXING_SCRIPT = "https://unpkg.com/@zxing/browser@0.2.1"
@@ -90,7 +87,7 @@ ZXING_SCRIPT = "https://unpkg.com/@zxing/browser@0.2.1"
 # Scripts for the index page, in load order (later ones use globals of earlier ones).
 INDEX_SCRIPTS = [
     "config", "search", "book-dialog", "turnstile", "overlay", "book-entries",
-    "isbn-lookup", "barcode-scanner", "processing-monitor", "submit",
+    "audiobook-metadata", "isbn-lookup", "barcode-scanner", "processing-monitor", "submit",
     "admin-actions",
 ]
 BOOK_SCRIPTS = ["config", "admin-actions"]
@@ -104,25 +101,18 @@ def esc(s):
     return html.escape(s or "", quote=True)
 
 
-def render(name, ui_lang="en", **context):
+def render(name, **context):
     """Fill a template from templates/ ($name or ${name} placeholders)."""
     text = (TEMPLATE_DIR / name).read_text(encoding="utf-8")
-    phrases = {
-        "ui_" + re.sub(r"[^a-z0-9]+", "_", english.lower()).strip("_")
-        + ("_required" if english.endswith(" *") else ""):
-        esc(german if ui_lang == "de" else english)
-        for english, german in UI_DE.items()
-    }
-    return Template(text).safe_substitute(phrases, **context)
+    if name in ("partials/book_form.html", "partials/cover_fields.html"):
+        context = {**BOOK_FORM_TEXT["en"], **context}
+    return Template(text).safe_substitute(context)
 
 
-def ui_copy(text, strings):
-    return UI_DE.get(text, text) if strings is STRINGS["de"] else text
-
-
-def script_tags(names, external=(), root=""):
+def script_tags(names, external=(), root="", version=""):
     tags = [f'<script src="{url}"></script>' for url in external]
-    tags += [f'<script src="{root}static/js/{name}.js?v={ASSET_VERSION}"></script>' for name in names]
+    suffix = f"?v={version}" if version else ""
+    tags += [f'<script src="{root}static/js/{name}.js{suffix}"></script>' for name in names]
     return "\n".join(tags)
 
 
@@ -156,13 +146,11 @@ class IdStore:
 
         if key not in self.ids:
             used = set(self.ids.values())
-            salt = 0
             while True:
-                candidate = hashlib.sha256(f"legacy-library|{salt}|{key}".encode("utf-8")).hexdigest()[:24]
-                if candidate not in used:
-                    self.ids[key] = candidate
+                new = "".join(secrets.choice(ID_ALPHABET) for _ in range(ID_LENGTH))
+                if new not in used:
                     break
-                salt += 1
+            self.ids[key] = new
         return self.ids[key]
 
     def save(self):
@@ -254,7 +242,7 @@ def link_button(text, href, sub="", ghost=False):
 def status_text(status, note, S):
     parts = [S["st_" + status]] if status in ("included", "credit", "buy") else []
     if note:
-        parts.append(" · ".join(ui_copy(part, S) for part in note.split(" · ")))
+        parts.append(note)
     return " \u00b7 ".join(parts)
 
 
@@ -285,7 +273,7 @@ def listen_section(b, S, search):
     return heading + empty + extra_html
 
 
-def provider_icons(b, S):
+def provider_icons(b):
     providers = [
         ("audible", "Audible"),
         ("storytel", "Storytel"),
@@ -320,7 +308,7 @@ def provider_icons(b, S):
 
         icon = (
             f'<span class="provider-icon provider-{key} {state}" '
-            f'title="{label}: {esc(ui_copy(state, S))}" aria-label="{label}: {esc(ui_copy(state, S))}">'
+            f'title="{label}: {state}" aria-label="{label}: {state}">'
             f'<img src="static/images/{key}.svg" alt="" loading="lazy">'
             f'{marker}'
             f'</span>'
@@ -330,7 +318,7 @@ def provider_icons(b, S):
             icon = (
                 f'<a class="provider-link" href="{esc(href)}" '
                 f'target="_blank" rel="noopener noreferrer" '
-                f'title="{esc(ui_copy("Open on {provider}", S).format(provider=label))}">{icon}</a>'
+                f'title="Open on {label}">{icon}</a>'
             )
 
         icons.append(icon)
@@ -341,7 +329,7 @@ def provider_icons(b, S):
 def book_card(b, S, archived=False):
     if b.get("processing"):
         tag, href = "div", ""
-        badge = f'<span class="badge processing-badge">{esc(ui_copy("Processing…", S))}</span>'
+        badge = '<span class="badge processing-badge">Processing…</span>'
     else:
         tag, href = "a", f' href="{b["id"]}/"'
         badge = ""
@@ -355,10 +343,10 @@ def book_card(b, S, archived=False):
         f'<div class="t">{esc(b["title"])}</div>'
         f'<div class="a">{esc(b["author"])}</div>{badge}'
         f'</{tag}>'
-        f'{"" if b.get("processing") else provider_icons(b, S)}'
+        f'{"" if b.get("processing") else provider_icons(b)}'        
         f'<div class="admin-book-actions" hidden>'
         f'<button type="button" data-admin-action="{"restore" if archived else "archive"}" data-book-id="{b["id"]}">'
-        f'{esc(ui_copy("Restore" if archived else "Archive", S))}'
+        f'{"Restore" if archived else "Archive"}'
         f'</button>'
         f'</div>'
         f'</div>'
@@ -367,18 +355,10 @@ def book_card(b, S, archived=False):
 
 
 # ------------------------------------------------------------------ pages
-def page(title, body, site, lang, root="", scripts=""):
-    selector = ""
-    if os.environ.get("LIBRARY_LANGUAGE_SELECTOR") == "1":
-        label = "Sprache" if lang == "de" else "Language"
-        selector = (
-            f'<label class="site-language">{label} <select id="site-language">'
-            f'<option value="de" {"selected" if lang == "de" else ""}>Deutsch</option>'
-            f'<option value="en" {"selected" if lang == "en" else ""}>English</option></select></label>'
-        )
+def page(title, body, site, lang, root="", scripts="", catalogue_config=""):
     return render("base.html", lang=lang, title=esc(title), site=esc(site),
-                  root=root, body=body, scripts=scripts, language_selector=selector, asset_version=ASSET_VERSION,
-                  build_id=esc(os.environ.get("GITHUB_RUN_ID", "") + "." + os.environ.get("GITHUB_RUN_ATTEMPT", "")))
+                  root=root, body=body, scripts=scripts, catalogue_config=catalogue_config,
+                  auth_script="" if catalogue_config else script_tags(("auth",), root=root))
 
 
 def book_page(b, site, S, lang, with_index, search=None, archived=False):
@@ -395,12 +375,12 @@ def book_page(b, site, S, lang, with_index, search=None, archived=False):
 
     manage = (
         f'<div class="admin-book-actions book-manage-row" hidden>'
-        f'<button type="button" class="manage-refresh" data-admin-action="refresh" data-book-id="{b["id"]}">{esc(ui_copy("Refresh links", S))}</button>'
+        f'<button type="button" class="manage-refresh" data-admin-action="refresh" data-book-id="{b["id"]}">Refresh links</button>'
         f'<button type="button" class="manage-{"restore" if archived else "archive"}" '
         f'data-admin-action="{"restore" if archived else "archive"}" '
         f'data-book-id="{b["id"]}">'
-        f'{esc(ui_copy("Restore" if archived else "Archive", S))}</button>'
-f'<button type="button" class="manage-delete" data-admin-action="delete" data-book-id="{b["id"]}">{esc(ui_copy("Delete", S))}</button>'
+        f'{"Restore" if archived else "Archive"}</button>'
+f'<button type="button" class="manage-delete" data-admin-action="delete" data-book-id="{b["id"]}">Delete</button>'
         f'</div>'
     )
 
@@ -417,7 +397,7 @@ f'<button type="button" class="manage-delete" data-admin-action="delete" data-bo
         checked=checked,
         back=(
             f'<p class="back-link-row book-back-row">'
-            f'<a class="back-library-link" href="../">← {esc(ui_copy("Back to library", S))}</a>'
+            f'<a class="back-library-link" href="../">← Back to library</a>'
             f'</p>'
             if with_index else ""
 
@@ -432,23 +412,31 @@ f'<button type="button" class="manage-delete" data-admin-action="delete" data-bo
 
 
 def index_page(books, site, S, lang):
-    cards = [render("partials/add_book_card.html", ui_lang=lang)] + [book_card(b, S) for b in books]
+    cards = [render("partials/add_book_card.html")] + [book_card(b, S) for b in books]
     body = render(
-        "index.html", ui_lang=lang,
+        "index.html",
         site=esc(site),
         search=esc(S["search"]),
         count_template=esc(S["count"]),
+        catalogue_status="",
         count=esc(S["count"].format(n=len(books))),
-        book_form=render("partials/book_form.html", ui_lang=lang),
+        book_form=render(
+            "partials/book_form.html",
+            cover_fields=render("partials/cover_fields.html", cover_preview='<div class="cover-preview"></div>', cover_search=""),
+            collapsed_providers="",
+            form_intro="",
+            turnstile_widget='<div id="turnstile-widget"></div>',
+        ),
+        availability_control=render("partials/availability_check.html"),
         cards="".join(cards),
     )
     return page(S["all"], body, site, lang,
                 scripts=script_tags(INDEX_SCRIPTS, external=[ZXING_SCRIPT]))
 
 def admin_page(site, S, lang):
-    body = render("admin.html", ui_lang=lang, site=esc(site))
+    body = render("admin.html", site=esc(site))
     return page(
-        ui_copy("Administration", S),
+        "Administration",
         body,
         site,
         lang,
@@ -457,14 +445,15 @@ def admin_page(site, S, lang):
 
 def archive_page(books, site, S, lang):
     body = render(
-        "archive.html", ui_lang=lang,
+        "archive.html",
         site=esc(site),
         search=esc(S["search"]),
         count_template=esc(S["count"]),
+        catalogue_status="",
         count=esc(S["count"].format(n=len(books))),
         cards="".join(book_card(b, S, archived=True) for b in books),
     )
-    return page(ui_copy("Archived books", S), body, site, lang, scripts=script_tags(ARCHIVE_SCRIPTS))
+    return page("Archived books", body, site, lang, scripts=script_tags(ARCHIVE_SCRIPTS))
 
 
 def message_page(title, text, site, S, lang):
@@ -674,9 +663,6 @@ def build(csv_path, out, base_url, site, lang, with_index, covers_dir, use_cover
     archived = [b for b in index_books if b["id"] in archived_ids]
 
     write_static(out)
-    translations = UI_DE if lang == "de" else {}
-    write_text(os.path.join(out, "static", "js", "locale.js"),
-               "const libraryTranslations = " + json.dumps(translations, ensure_ascii=True) + ";\n")
     for b in books:
         os.makedirs(os.path.join(out, b["id"]), exist_ok=True)
         write_text(os.path.join(out, b["id"], "index.html"),

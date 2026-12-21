@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="robots" content="noindex,nofollow">
+<title>All books · Mini Library</title>
+<link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/catalogue-theme.css">
+<script src="static/js/catalogue-config.js"></script>
+<script src="static/js/preview-data.js"></script>
+<script src="static/js/preview-api.js"></script>
+</head>
+<body>
+<header class="shelf-header">
+  <div class="shelf-shell">
+    <span class="shelf-brand">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="1.6" aria-hidden="true"><path d="M3 4h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H3zM21 4h-5a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h5z"/></svg>
+      Mini Library
+    </span>
+  </div>
+</header>
+<main class="shelf-shell catalogue-shelf">
+  <h1>Bookshelf</h1>
+  <p class="count" id="n" data-t="{n} books"></p>
+  <div class="shelf-toolbar">
+    <nav class="shelf-nav" aria-label="Bookshelves"><a href="./" aria-current="page">Bookshelf</a><a href="archived.html" id="archive-link">Archive</a></nav>
+    <label class="shelf-search">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
+           stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg>
+      <input id="q" class="search" type="search" placeholder="Search books" aria-label="Search books">
+    </label>
+  </div>
+  <dialog id="book-form-dialog" class="book-form-dialog">
+  <button type="button" id="close-book-form" class="book-form-close" aria-label="Close">×</button>
+
+  <section class="submission">
+    <div id="submission-overlay" class="submission-overlay" hidden>
+      <div class="submission-overlay-content">
+        <div class="submission-spinner"></div>
+        <h2 id="submission-overlay-title">Adding your books</h2>
+        <p id="submission-overlay-message">Your submission is being processed. Please wait...</p>
+      </div>
+    </div>
+
+    <h2>Add books</h2>
+    <p class="book-form-intro">Check audiobook availability here without saving a book.</p>
+
+    <form id="book-form">
+
+      <div class="barcode-scanner">
+        <p><strong>Add a book by ISBN</strong><br>
+           Scan the barcode with your camera or enter the ISBN manually.</p>
+
+        <div class="barcode-actions">
+          <button type="button" id="start-barcode-scan" class="primary">Scan barcode</button>
+          <button type="button" id="stop-barcode-scan" hidden>Stop camera</button>
+        </div>
+
+        <div class="barcode-video-container" hidden>
+          <video id="barcode-video" playsinline></video>
+          <div class="barcode-scan-frame"><span></span></div>
+        </div>
+
+        <div class="barcode-isbn-input">
+          <input type="text" id="barcode-isbn" inputmode="numeric"
+                 placeholder="Enter ISBN-13" maxlength="17" aria-label="ISBN-13">
+          <button type="button" id="lookup-isbn">Look up</button>
+        </div>
+
+        <div id="barcode-message" role="status" aria-live="polite"></div>
+        <div id="barcode-preview" hidden></div>
+      </div>
+
+      <div id="barcode-library"></div>
+
+      <div id="book-entries">
+        <div class="book-entry">
+
+          <div class="book-entry-header">
+            <button type="button" class="entry-toggle" aria-expanded="true">
+              <span class="entry-number">Book 1</span>
+              <span class="entry-summary">New book</span>
+              <span class="entry-provider-summary" hidden></span><img class="entry-cover" alt="" style="display:none">
+              <span class="entry-chevron">⌄</span>
+            </button>
+          </div>
+
+          <div class="book-entry-fields">
+            <label>Title *</label>
+            <input name="title" required maxlength="250">
+
+            <label>Author *</label>
+            <input name="author" required maxlength="200">
+
+            <label>Publisher</label>
+            <input name="publisher" maxlength="200">
+
+            <label>Language *</label>
+            <select name="lang" required>
+              <option value="de">Deutsch</option>
+              <option value="en">English</option>
+            </select>
+
+            <label>Book cover (optional)</label>
+            <div class="cover-input-row">
+              <input name="cover" type="file" accept="image/*" capture="environment">
+              <button type="button" class="entry-action entry-cover-search" disabled>Run online cover search</button><button type="button" class="entry-action entry-run-lookup" disabled>Run audiobook lookup</button>
+            </div>
+            <p class="entry-cover-status" role="status"></p>
+<div class="entry-cover-lookup">
+  <div class="entry-online-cover">
+    <div class="cover-preview"></div>
+  </div>
+  <div class="entry-lookup">
+    <div class="entry-lookup-results" aria-live="polite"></div>
+    <div class="entry-lookup-details barcode-book-extra-details"></div>
+  </div>
+</div>
+
+
+          </div>
+
+        </div>
+      </div>
+
+      <button type="button" id="add-book">+ Add another book</button>
+
+
+
+      <button type="submit" id="submit-book">Submit all books</button>
+
+      <p id="submission-status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+</dialog>
+
+  <p id="catalogue-status" role="status">Loading catalogue…</p>
+  <div class="grid"><button type="button" class="cardlink add-book-card" id="open-book-form"><span class="add-book-icon" aria-hidden="true">+</span><span class="shelf-add-title">Add books</span><span class="shelf-add-hint">Or check availability</span></button></div>
+</main>
+
+<div id="operation-notifications" role="status" aria-live="polite"></div>
+<script src="static/js/zxing-browser.min.js"></script>
+<script src="static/js/config.js"></script>
+<script src="static/js/book-dialog.js"></script>
+<script src="static/js/overlay.js"></script>
+<script src="static/js/book-entries.js"></script>
+<script src="static/js/audiobook-metadata.js"></script>
+<script src="static/js/isbn-lookup.js"></script>
+<script src="static/js/barcode-scanner.js"></script>
+<script src="static/js/catalogue-frontend.js"></script>
+</body>
+</html>

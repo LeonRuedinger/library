@@ -1,1 +1,13 @@
 .audiolink-browser/
+bookbeat-genres.json
+bookbeat-genres.json.tmp
+provider-genres.json
+provider-genres.json.tmp
+genre-review.json
+genre-backfill.sql
+page-review.json
+page-review.json.tmp
+page-backfill.sql
+page-review.html
+edition-audit.json
+edition-audit.json.tmp

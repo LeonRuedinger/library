@@ -5,20 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b2a5b">
-<meta name="library-build" content="$build_id">
 <meta name="robots" content="noindex,nofollow">
 <title>$title · $site</title>
-<link rel="stylesheet" href="${root}static/style.css?v=$asset_version">
-<script src="${root}static/js/locale.js?v=$asset_version"></script>
-<script src="${root}static/js/i18n.js?v=$asset_version"></script>
-<script src="${root}static/js/auth.js?v=$asset_version"></script>
+<link rel="stylesheet" href="${root}static/style.css">
+$catalogue_config$auth_script
 </head>
 <body>
-$language_selector
-<header class="top">
-  <img class="site-logo" src="${root}static/images/library-logo.webp?v=$asset_version"
-       width="1440" height="480" alt="Schatzi’s Little Library">
-</header>
 $body
 <div id="operation-notifications" role="status" aria-live="polite"></div>
 $scripts

@@ -35,24 +35,27 @@ async function fetchBookMetadataByISBN(isbn) {
   const data = await response.json();
 
   if (!data.items || data.items.length === 0) {
-    throw new Error(uiText("No book found for this ISBN."));
+    throw new Error(catalogueText("No book found for this ISBN."));
   }
 
-  const book = data.items.find(item =>
-    item.volumeInfo?.industryIdentifiers?.some(id =>
-      id.type === "ISBN_13" && id.identifier === isbn
-    )
-  ) || data.items[0];
+  const {exactEdition, editionPages} = await import("./isbn-pages.mjs");
+  const book = data.items.find(item => exactEdition(item.volumeInfo,isbn)) || data.items[0];
 
   const info = book.volumeInfo || {};
 
   const metadata = {
     isbn,
+    pages: editionPages(data.items,isbn),
     title: info.title || "",
     author: info.authors?.join(", ") || "",
     publisher: info.publisher || "",
+    year: info.publishedDate?.match?.(/^\d{4}/)?.[0],
+    description: info.description || "",
     language: info.language || "",
-    cover: info.imageLinks?.thumbnail || ""
+    cover: info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || "",
+    covers: data.items.filter(item => exactEdition(item.volumeInfo, isbn))
+      .map(({ volumeInfo }) => volumeInfo.imageLinks?.thumbnail || volumeInfo.imageLinks?.smallThumbnail)
+      .filter(Boolean)
   };
 
   if (!metadata.title || !metadata.author) {
@@ -63,6 +66,7 @@ async function fetchBookMetadataByISBN(isbn) {
 }
 
 async function lookupISBN() {
+  if (isbnLookupButton.disabled) return;
   const isbn = normalizeISBN(isbnInput.value);
 
   barcodePreview.hidden = true;
@@ -70,46 +74,140 @@ async function lookupISBN() {
   currentBookMetadata = null;
 
   if (!isValidISBN13(isbn)) {
-    barcodeMessage.textContent = uiText("Please enter a valid ISBN-13.");
+    barcodeMessage.textContent = catalogueText("Please enter a valid ISBN-13.");
     return;
   }
 
+  if (window.catalogueConfig) stopBarcodeScan();
   isbnLookupButton.disabled = true;
-  barcodeMessage.textContent = uiText("Looking up book...");
+  barcodeMessage.textContent = catalogueText("Looking up book...");
 
   try {
     const info = await fetchBookMetadataByISBN(isbn);
 
+    const language = /^(?:de(?:[-_][a-z]+)?|deu|ger)$/i.test(info.language) ? "de" : "en";
+    const { audiobookTitle } = window.catalogueConfig ? await import("./audiobook-title.mjs") : {};
     currentBookMetadata = {
       ...info,
-      language: info.language === "de" ? "de" : "en"
+      title: audiobookTitle ? audiobookTitle(info.title, info.author, language) : info.title,
+      language
     };
 
+    if (info.incomplete && window.catalogueConfig) {
+      barcodeMessage.textContent = germanEntry ? "Angaben unvollständig. Bitte „Manuell“ wählen." : "Missing details. Choose Manual.";
+      return;
+    }
     if (info.incomplete) {
       renderManualBookLookup(
         info.isbn,
         info.language,
-        info.cover
+        info.cover,
+        info.pages
       );
       barcodeMessage.textContent =
-        uiText("ISBN found, but metadata is incomplete. Enter the title and author.");
+        catalogueText("ISBN found, but metadata is incomplete. Enter the title and author.");
     } else {
+      if (window.catalogueConfig) return await scanIntoEntry(currentBookMetadata);
       renderBookPreview(currentBookMetadata);
       barcodeMessage.textContent =
-        uiText("Book found. Check the details before adding it.");
+        catalogueText("Book found. Check the details before adding it.");
     }
   } catch (error) {
-    barcodeMessage.textContent = uiError(error, "Availability could not be checked.");
+    barcodeMessage.textContent = error.message;
   } finally {
     isbnLookupButton.disabled = false;
   }
 }
 
-function createElement(tag, className, text) {
-  const element = document.createElement(tag);
-  element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
+function setupScanDialog() {
+  const form = entries.closest("form");
+  const actions = form.querySelector(".barcode-actions");
+  const start = form.querySelector("#start-barcode-scan");
+  const submit = form.querySelector("#submit-book");
+  const de = germanEntry;
+  start.dataset.original = start.textContent;
+  document.getElementById("close-book-form").replaceChildren(scanIcon("x"));
+
+  const isbn = createElement("button", "enter-code", de ? "ISBN eingeben" : "Enter ISBN");
+  const manual = createElement("button", "enter-manual", de ? "Manuell" : "Manual");
+  manual.prepend(scanIcon("plus"));
+  if (de) manual.append(createElement("span", "manual-long", " hinzufügen"));
+  isbn.type = manual.type = "button";
+  isbn.onclick = () => {
+    stopBarcodeScan();
+    if (!form.classList.contains("has-selection") || form.classList.toggle("enter-isbn")) isbnInput.focus();
+  };
+  manual.onclick = () => {
+    stopBarcodeScan();
+    barcodeMessage.textContent = "";
+    form.classList.remove("scan-complete");
+    const incomplete = currentBookMetadata?.incomplete ? currentBookMetadata : null;
+    if (entries.lastElementChild.querySelector('[name="title"]').value.trim()) addButton.click();
+    const entry = entries.lastElementChild;
+    updateScanToolbar(true);
+    setEntryCollapsed(entry, false);
+    if (incomplete) {
+      setEntryEdition(entry, incomplete);
+      for (const field of ["title", "author", "publisher", "lang"]) {
+        const input = entry.querySelector('[name="' + field + '"]');
+        input.value = field === "lang" ? incomplete.language : incomplete[field];
+        input.dispatchEvent(new Event("input"));
+      }
+      if (incomplete.cover) startEntryCovers(entry, incomplete);
+      currentBookMetadata = null;
+      isbnInput.value = "";
+    }
+    entry.querySelector('[name="title"]').focus();
+  };
+  actions.append(isbn, manual);
+
+  const head = createElement("div", "selection-head");
+  const success = createElement("span", "scan-success", de ? "Scan übernommen" : "Scan added");
+  success.prepend(scanIcon("tick"));
+  head.append(createElement("span", "selection-count"), success);
+  entries.before(head);
+  const footer = createElement("div", "selection-footer");
+  const picker = createElement("div", "stack-picker");
+  const select = createElement("select");
+  select.id = "destination-shelf";
+  select.setAttribute("aria-label", de ? "Zielregal" : "Destination shelf");
+  for (const [value, label] of Object.entries(window.catalogueConfig.shelves)) {
+    select.add(new Option(label, value));
+  }
+  picker.append(scanIcon("book"), select, scanIcon("down"));
+  submit.before(footer);
+  footer.append(picker, submit);
+  updateScanToolbar(false);
+}
+
+function updateScanToolbar(active) {
+  const form = entries.closest("form");
+  const start = form.querySelector("#start-barcode-scan");
+  form.classList.toggle("has-selection", active);
+  for (const input of entries.querySelectorAll("input[required]")) input.disabled = !active;
+  form.classList.remove("enter-isbn");
+  start.replaceChildren(scanIcon("scan"), active ? (germanEntry ? "Weiter scannen" : "Scan next") : start.dataset.original);
+  if (!active) {
+    barcodeMessage.textContent = "";
+    currentBookMetadata = null;
+    form.classList.remove("scan-complete");
+    return;
+  }
+  const count = entries.children.length;
+  const noun = germanEntry ? (count === 1 ? "Buch" : "Bücher") : (count === 1 ? "book" : "books");
+  form.querySelector(".selection-count").textContent = (germanEntry ? "Auswahl" : "Selection") + " · " + count + " " + noun;
+  form.querySelector("#submit-book").textContent = germanEntry
+    ? (count === 1 ? "Buch hinzufügen" : count + " Bücher hinzufügen")
+    : (count === 1 ? "Add book" : "Add " + count + " books");
+}
+
+if (window.catalogueConfig) setupScanDialog();
+
+async function scanIntoEntry(book) {
+  barcodePreview.hidden = true;
+  isbnInput.value = "";
+  book.availabilityCheck = checkAudiobookAvailability(book);
+  await addBookToForm(book);
 }
 
 function renderBookPreview(book) {
@@ -120,7 +218,7 @@ function renderBookPreview(book) {
   if (book.cover) {
     const image = createElement("img", "barcode-book-cover");
     image.src = book.cover.replace("http://", "https://");
-    image.alt = uiText("Cover of ") + book.title;
+    image.alt = "Cover of " + book.title;
     card.appendChild(image);
   }
 
@@ -145,15 +243,134 @@ function renderBookPreview(book) {
 
   details.appendChild(availabilityContainer);
 
-  const button = createElement("button", "barcode-book-add", uiText("Add to form"));
+  const button = createElement("button", "barcode-book-add", catalogueText("Add to form"));
   button.type = "button";
   button.addEventListener("click", addBookMetadata);
   details.appendChild(button);
 
-  checkAudiobookAvailability(book, availabilityResults, extraDetails);
+  book.availabilityCheck = checkAudiobookAvailability(book, availabilityResults, extraDetails);
   card.appendChild(details);
   barcodePreview.appendChild(card);
   barcodePreview.hidden = false;
+}
+
+function bookPreviewDescription(description, availability) {
+  const text = description || ["bookbeat", "audible", "storytel"]
+    .map(provider => availability?.[provider])
+    .find(result => result?.status === "found" && result.description)?.description;
+  return text?.trim() ? createElement("p", "isbn-preview-description", text.trim()) : null;
+}
+
+async function suggestMissingVolume(book, entry) {
+  const { worker, tokenKey } = window.catalogueConfig;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  bookDialog.addEventListener("close", cancel, { once: true });
+  const stillScanningBook = () => currentBookMetadata === book && bookDialog.open &&
+    !controller.signal.aborted && entry.isConnected && availabilityPreviews.get(entry) === book;
+
+  try {
+    await book.availabilityCheck;
+    if (!book.availabilityReceipt || !stillScanningBook()) return;
+    const response = await fetch(worker + "/availability/missing-volume", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}`,
+      },
+      body: JSON.stringify({ receipt: book.availabilityReceipt }),
+      signal: controller.signal,
+    });
+    if (response.status === 401) window.catalogueSessionExpired();
+    if (!response.ok || !stillScanningBook()) return;
+    const { missing } = await response.json();
+    if (missing && stillScanningBook()) {
+      showMissingVolume(book, missing, entry.querySelector(".entry-toggle"));
+      return true;
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) console.warn("Could not check for an earlier missing volume:", error);
+  } finally {
+    bookDialog.removeEventListener("close", cancel);
+  }
+}
+
+function showMissingVolume(scannedBook, missing, addButton) {
+  const dialog = createElement("dialog", "series-start-sheet");
+  dialog.setAttribute("aria-labelledby", "series-start-title");
+  dialog.setAttribute("aria-describedby", "series-start-description");
+  const volume = new Intl.NumberFormat(document.documentElement.lang).format(missing.sequence);
+  const heading = createElement("h2", "", catalogueText("Read volume {volume} first?", { volume }));
+  heading.id = "series-start-title";
+  const description = createElement("p", "", catalogueText("Volume {volume} of this series is missing from your library.", { volume }));
+  description.id = "series-start-description";
+
+  const book = {
+    title: missing.title, author: missing.author, publisher: "", language: missing.lang,
+    cover: /^https:\/\//i.test(missing.coverRef) ? missing.coverRef : missing.cover,
+    cachedAvailability: missing.availability,
+  };
+  const card = createElement("div", "series-start-card");
+  const cover = createElement("div", "series-start-cover", Array.from(book.title)[0] || "");
+  cover.setAttribute("aria-hidden", "true");
+  const showCover = src => {
+    const image = createElement("img");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = src;
+    cover.append(image);
+    return image;
+  };
+  if (book.cover) showCover(book.cover);
+  if (window.catalogueConfig.covers.includes(missing.id)) showCover(`${missing.id}/cover.jpg`);
+  if (missing.coverRef === "d1:jpeg" && missing.id) {
+    const { worker, tokenKey } = window.catalogueConfig;
+    fetch(`${worker}/catalogue/${encodeURIComponent(missing.id)}/cover`, {
+      headers: { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` },
+    }).then(response => response.ok ? response.blob() : null).then(blob => {
+      if (!blob || !dialog.open) return;
+      const src = URL.createObjectURL(blob);
+      const image = showCover(src);
+      const release = () => URL.revokeObjectURL(src);
+      image.addEventListener("load", release, { once: true });
+      image.addEventListener("error", release, { once: true });
+      dialog.addEventListener("close", release, { once: true });
+    }).catch(() => {});
+  }
+
+  const info = createElement("div", "series-start-info");
+  const results = createElement("div");
+  info.append(createElement("span", "barcode-book-series", catalogueText("Volume {volume}", { volume })),
+    createElement("strong", "isbn-preview-title", book.title), createElement("p", "", book.author));
+  const synopsis = bookPreviewDescription(missing.description, book.cachedAvailability);
+  if (synopsis) info.append(synopsis);
+  info.append(results);
+  book.availabilityCheck = checkAudiobookAvailability(book, results, null, book.cachedAvailability);
+  card.append(cover, info);
+
+  const actions = createElement("div", "series-start-actions");
+  const useVolume = createElement("button", "series-start-add", document.documentElement.lang === "de" ? "Auch hinzufügen" : "Add as well");
+  const keep = createElement("button", "", catalogueText("Continue with scanned book"));
+  useVolume.type = keep.type = "button";
+  keep.autofocus = true;
+  useVolume.addEventListener("click", () => {
+    if (currentBookMetadata !== scannedBook || useVolume.disabled) return;
+    useVolume.disabled = true;
+    dialog.close();
+    currentBookMetadata = book;
+    addBookToForm(book);
+  });
+  keep.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (currentBookMetadata === scannedBook && addButton.isConnected) addButton.focus();
+  }, { once: true });
+  actions.append(useVolume, keep);
+  dialog.append(heading, description, card, actions);
+  // Keep the scanner as the underlying modal while the choice is open.
+  bookDialog.append(dialog);
+  dialog.showModal();
 }
 
 const AUDIOBOOK_SEARCH_URLS = {
@@ -162,11 +379,11 @@ const AUDIOBOOK_SEARCH_URLS = {
   bookbeat: "https://www.bookbeat.com/de/search?query={q}"
 };
 
-async function checkAudiobookAvailability(book, resultsContainer, extraDetails) {
-  resultsContainer.innerHTML = "";
-  resultsContainer.appendChild(
-    createElement("p", "audiobook-loading", uiText("Checking audiobook availability…"))
-  );
+async function checkAudiobookAvailability(book, resultsContainer, extraDetails, cached) {
+  resultsContainer?.replaceChildren();
+  if (!cached) {
+    resultsContainer?.append(createElement("p", "audiobook-loading", catalogueText("Checking audiobook availability…")));
+  }
 
   const services = [
     { key: "audible", name: "Audible", logo: "images/audible.svg" },
@@ -175,105 +392,31 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
   ];
 
   try {
-    console.log("Availability request:", {
-      title: book.title,
-      author: book.author,
-      language: book.language
-    });
-    const response = await fetch(SUBMISSIONS_URL + "/availability", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        title: book.title,
-        author: book.author,
-        language: book.language
-      })
-    });
+    let data = cached;
+    if (!data) {
+      const catalogue = window.catalogueConfig;
+      const headers = { "Content-Type": "application/json" };
+      if (catalogue) headers.Authorization = `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}`;
+      const response = await fetch((catalogue?.worker ?? SUBMISSIONS_URL) + "/availability", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: book.title,
+          author: book.author,
+          language: book.language
+        })
+      });
 
-    const data = await response.json();
+      data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.error || uiText("Availability check failed."));
+      if (response.status === 401 && catalogue) window.catalogueSessionExpired();
+      if (!response.ok) {
+        throw new Error(catalogueText(data.error || "Availability check failed."));
+      }
     }
 
-    const ratings = services
-      .map(service => Number(data[service.key]?.rating))
-      .filter(rating => Number.isFinite(rating) && rating > 0);
-
-    const averageRating = ratings.length
-      ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
-      : null;
-
-    const seriesEntries = services
-      .map(service => {
-        const series = data[service.key]?.series;
-
-        if (!series?.title) return null;
-
-        return {
-          key: service.key,
-          name: service.name,
-          title: series.title,
-          sequence: series.sequence
-        };
-      })
-      .filter(Boolean);
-
-    const groupedSeries = [];
-
-    seriesEntries.forEach(entry => {
-      const existing = groupedSeries.find(group =>
-        group.title === entry.title &&
-        String(group.sequence ?? "") === String(entry.sequence ?? "")
-      );
-
-      if (existing) {
-        existing.providers.push(entry.name);
-      } else {
-        groupedSeries.push({
-          title: entry.title,
-          sequence: entry.sequence,
-          providers: [entry.name]
-        });
-      }
-    });
-
-    const durations = services
-      .map(service => ({
-        key: service.key,
-        name: service.name,
-        status: data[service.key]?.status,
-        minutes: Number(data[service.key]?.durationMinutes)
-      }))
-      .filter(item =>
-        item.status === "found" &&
-        Number.isFinite(item.minutes) &&
-        item.minutes > 0
-      );
-
-    const durationValues = durations.map(item => item.minutes);
-    const minDuration = durationValues.length ? Math.min(...durationValues) : null;
-    const maxDuration = durationValues.length ? Math.max(...durationValues) : null;
-
-    const formatDuration = minutes => {
-      const rounded = Math.round(minutes);
-      const hours = Math.floor(rounded / 60);
-      const remainingMinutes = rounded % 60;
-
-      if (hours && remainingMinutes) return `${hours} h ${remainingMinutes} min`;
-      if (hours) return `${hours} h`;
-      return `${remainingMinutes} min`;
-    };
-
-    const durationLabel = minDuration === null
-      ? null
-      : maxDuration - minDuration > 10
-        ? `${formatDuration(minDuration)} – ${formatDuration(maxDuration)}`
-        : `~${formatDuration((minDuration + maxDuration) / 2)}`;
-
-    const query = encodeURIComponent(book.title + " " + book.author);
+    if (window.catalogueConfig && data.receipt) book.availabilityReceipt = data.receipt;
+    if (!resultsContainer) return data;
     const table = createElement("div", "audiobook-results");
 
     for (const service of services) {
@@ -282,11 +425,26 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
 
       const name = createElement("span", "audiobook-service");
       const logo = createElement("img");
-      logo.src = logo.src = "static/" + service.logo;
+      logo.src = "static/" + service.logo;
       logo.alt = service.name;
       name.appendChild(logo);
 
-      const status = createElement("span", "audiobook-status");
+      let href;
+      if (result.status === "found" && typeof result.url === "string") {
+        try {
+          const url = new URL(result.url);
+          if (url.protocol === "https:" && !url.username && !url.password) href = url.href;
+        } catch {
+          // An invalid provider URL leaves the result without a direct link.
+        }
+      }
+      const status = createElement(href ? "a" : "span", "audiobook-status");
+      if (href) {
+        status.href = href;
+        status.target = "_blank";
+        status.rel = "noopener noreferrer";
+        status.setAttribute("aria-label", catalogueText("Open audiobook on {provider}", { provider: service.name }));
+      }
 
       if (
         result.status === "found" &&
@@ -297,7 +455,7 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
       ) {
         status.textContent = "✓";
         status.classList.add("included");
-        status.title = uiText("Included");
+        status.title = catalogueText("Included");
       } else if (
         result.status === "found" &&
         result.availability === "purchase"
@@ -334,19 +492,23 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
         cart.append(path, ...wheels);
         status.appendChild(cart);
         status.classList.add("cart");
-        status.title = uiText("Purchase required");
+        status.title = catalogueText("Purchase required");
+      } else if (href) {
+        status.textContent = "?";
+        status.title = catalogueText("Audiobook found. Plan availability unknown.");
       } else {
         const template = AUDIOBOOK_SEARCH_URLS[service.key];
 
-        const searchLink = createElement("a", "manual-search", "?");
+        const missing = ["not_found", "review"].includes(result.status);
+        const query = encodeURIComponent(missing ? book.title : [book.title, book.author].filter(Boolean).join(" "));
+        const searchLink = createElement("a", "manual-search", missing ? "–" : "?");
         searchLink.href = template.replace("{q}", query);
         searchLink.target = "_blank";
         searchLink.rel = "noopener noreferrer";
-        searchLink.title = uiText("Search manually on ") + service.name;
-        searchLink.setAttribute(
-          "aria-label",
-          uiText("Search manually on ") + service.name
-        );
+        searchLink.title = missing
+          ? catalogueText("Not available on {provider}. Search manually.", { provider: service.name })
+          : catalogueText("Search manually on {provider}", { provider: service.name });
+        searchLink.setAttribute("aria-label", searchLink.title);
 
         status.appendChild(searchLink);
       }
@@ -358,203 +520,64 @@ async function checkAudiobookAvailability(book, resultsContainer, extraDetails) 
     resultsContainer.innerHTML = "";
     resultsContainer.appendChild(table);
 
-    if (averageRating !== null) {
-      const rating = createElement(
-        "span",
-        "barcode-book-rating",
-        `★ ${averageRating.toFixed(1)}`
-      );
+    if (extraDetails) renderAudiobookMetadata(extraDetails, services.map(({ key }) => ({
+      ...data[key],
+      provider: key,
+      durationMinutes: data[key]?.status === "found" ? data[key].durationMinutes : null,
+    })));
 
-      rating.title = uiText("Average rating across {count} audiobook services", { count: ratings.length });
-      extraDetails.appendChild(rating);
-    }
-
-    if (groupedSeries.length) {
-      const primarySeries = groupedSeries[0];
-
-      const seriesLabel = primarySeries.sequence != null
-        ? uiText("Part {number}", { number: primarySeries.sequence })
-        : uiText("Series");
-
-      const seriesButton = createElement(
-        "button",
-        "barcode-book-series",
-        seriesLabel
-      );
-
-      seriesButton.type = "button";
-      seriesButton.setAttribute("aria-label", uiText("Audiobook series information"));
-
-      seriesButton.addEventListener("click", () => {
-        const existing = extraDetails.querySelector(".barcode-series-popover");
-
-        if (existing) {
-          existing.remove();
-          return;
-        }
-
-        const popover = createElement("div", "barcode-series-popover");
-        popover.setAttribute("role", "tooltip");
-        popover.setAttribute("aria-live", "polite");
-
-        groupedSeries.forEach(group => {
-          const sequence = group.sequence != null
-            ? `${group.sequence} · `
-            : "";
-
-          popover.appendChild(
-            createElement(
-              "div",
-              "",
-              `${group.providers.join(", ")}: ${sequence}${group.title}`
-            )
-          );
-        });
-
-        seriesWrapper.appendChild(popover);
-      });
-
-      seriesButton.addEventListener("keydown", event => {
-        if (event.key === "Escape") {
-          extraDetails.querySelector(".barcode-series-popover")?.remove();
-          seriesButton.focus();
-        }
-      });
-
-      if (!document._barcodeSeriesClickHandler) {
-        document._barcodeSeriesClickHandler = event => {
-          document.querySelectorAll(".barcode-series-popover").forEach(popover => {
-            const button = popover.parentElement.querySelector(".barcode-book-series");
-
-            if (!button?.contains(event.target) && !popover.contains(event.target)) {
-              popover.remove();
-            }
-          });
-        };
-
-        document.addEventListener("click", document._barcodeSeriesClickHandler);
-      }
-
-      const seriesWrapper = createElement("div", "barcode-duration-wrapper");
-      seriesWrapper.appendChild(seriesButton);
-      extraDetails.appendChild(seriesWrapper);
-    }
-
-    if (durationLabel !== null) {
-      const duration = createElement(
-        "button",
-        "barcode-book-duration",
-        `◴ ${durationLabel}`
-      );
-
-      duration.type = "button";
-      duration.setAttribute("aria-label", uiText("Audiobook duration: {duration}", { duration: durationLabel }));
-
-      duration.title = durations
-        .map(item => `${item.name}: ${formatDuration(item.minutes)}`)
-        .join("\n");
-
-      duration.addEventListener("click", () => {
-        const existing = extraDetails.querySelector(".barcode-duration-popover");
-
-        if (existing) {
-          existing.remove();
-          return;
-        }
-
-        const popover = createElement("div", "barcode-duration-popover");
-        popover.setAttribute("role", "tooltip");
-        popover.setAttribute("aria-live", "polite");
-
-        durations.forEach(item => {
-          popover.appendChild(
-            createElement(
-              "div",
-              "",
-              `${item.name}: ${formatDuration(item.minutes)}`
-            )
-          );
-        });
-
-        durationWrapper.appendChild(popover);
-      });
-
-      if (!document._barcodeDurationClickHandler) {
-        document._barcodeDurationClickHandler = event => {
-          document.querySelectorAll(".barcode-duration-popover").forEach(popover => {
-            const button = popover.parentElement.querySelector(".barcode-book-duration");
-
-            if (!button?.contains(event.target) && !popover.contains(event.target)) {
-              popover.remove();
-            }
-          });
-        };
-
-        document.addEventListener("click", document._barcodeDurationClickHandler);
-      }
-
-      duration.addEventListener("keydown", event => {
-        if (event.key === "Escape") {
-          extraDetails.querySelector(".barcode-duration-popover")?.remove();
-          duration.focus();
-        }
-      });
-
-      const durationWrapper = createElement("div", "barcode-duration-wrapper");
-      durationWrapper.appendChild(duration);
-      extraDetails.appendChild(durationWrapper);
-    }
-
+    return data;
   } catch (error) {
     console.error("Audiobook availability check failed:", error);
 
+    if (!resultsContainer) return;
     resultsContainer.innerHTML = "";
 
     const message = createElement(
       "p",
       "audiobook-loading",
-      uiText("Availability could not be checked.")
+      catalogueText("Availability could not be checked.")
     );
     resultsContainer.appendChild(message);
   }
 }
 
-function renderManualBookLookup(isbn, language, cover) {
+function renderManualBookLookup(isbn, language, cover, pages) {
   barcodePreview.innerHTML = "";
 
   const card = createElement("div", "barcode-book-card");
   const details = createElement("div", "barcode-book-details");
 
   details.appendChild(
-    createElement("strong", "barcode-book-title", uiText("Complete book details"))
+    createElement("strong", "barcode-book-title", catalogueText("Complete book details"))
   );
 
   details.appendChild(
     createElement(
       "p",
       "barcode-book-author",
-      uiText("Google Books found this ISBN, but the metadata is incomplete. Please enter the missing details.")
+      catalogueText("Google Books found this ISBN, but the metadata is incomplete. Please enter the missing details.")
     )
   );
 
-  const titleLabel = createElement("label", "", uiText("Title *"));
+  const titleLabel = createElement("label", "", catalogueText("Title *"));
   const titleInput = createElement("input", "manual-book-title");
   titleInput.type = "text";
   titleInput.required = true;
   titleInput.maxLength = 250;
-  titleInput.placeholder = uiText("Book title");
+  titleInput.placeholder = catalogueText("Book title");
 
-  const authorLabel = createElement("label", "", uiText("Author *"));
+  const authorLabel = createElement("label", "", catalogueText("Author *"));
   const authorInput = createElement("input", "manual-book-author");
   authorInput.type = "text";
   authorInput.required = true;
   authorInput.maxLength = 200;
-  authorInput.placeholder = uiText("Author");
+  authorInput.placeholder = catalogueText("Author");
 
   const button = createElement(
     "button",
     "barcode-book-add",
-    uiText("Continue")
+    catalogueText("Continue")
   );
   button.type = "button";
 
@@ -563,12 +586,13 @@ function renderManualBookLookup(isbn, language, cover) {
     const author = authorInput.value.trim();
 
     if (!title || !author) {
-      barcodeMessage.textContent = uiText("Please enter both title and author.");
+      barcodeMessage.textContent = catalogueText("Please enter both title and author.");
       return;
     }
 
     currentBookMetadata = {
       isbn,
+      pages,
       title,
       author,
       publisher: "",
@@ -576,10 +600,11 @@ function renderManualBookLookup(isbn, language, cover) {
       cover
     };
 
+    if (window.catalogueConfig) return scanIntoEntry(currentBookMetadata);
     renderBookPreview(currentBookMetadata);
 
     barcodeMessage.textContent =
-      uiText("Book details ready. Check the metadata and audiobook availability.");
+      catalogueText("Book details ready. Check the metadata and audiobook availability.");
   });
 
   details.append(
@@ -595,20 +620,40 @@ function renderManualBookLookup(isbn, language, cover) {
   barcodePreview.hidden = false;
 }
 
-// Downloads the cover through the proxy and puts it into the entry's file input.
-async function attachCover(book, coverInput) {
-  const coverUrl =
-    COVER_PROXY_URL + "?url=" +
-    encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
+async function searchOnlineCover({ title, author, language }, signal) {
+  const { worker, tokenKey } = window.catalogueConfig;
+  const query = new URLSearchParams({ title, author, lang: language, providers: "skip" });
+  const headers = { Authorization: `Bearer ${sessionStorage.getItem(tokenKey)}` };
+  const response = await fetch(`${worker}/cover-search?${query}`, { headers, signal });
+  if (response.status === 401) {
+    window.catalogueSessionExpired();
+    return null;
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(catalogueText(result.error || "Cover search failed."));
+  return result;
+}
 
-  const response = await fetch(coverUrl);
-  if (!response.ok) throw new Error(uiText("Cover download failed."));
+// Downloads the cover through the proxy and puts it into the entry's file input.
+async function fetchCoverBlob(book, signal) {
+  const catalogue = window.catalogueConfig;
+  const proxy = catalogue ? catalogue.worker + "/cover" : COVER_PROXY_URL;
+  const coverUrl = proxy + "?url=" + encodeURIComponent(book.cover.replace(/^http:\/\//i, "https://"));
+  const headers = catalogue ? { Authorization: `Bearer ${sessionStorage.getItem(catalogue.tokenKey)}` } : {};
+  const response = await fetch(coverUrl, { headers, signal });
+  if (response.status === 401 && catalogue) window.catalogueSessionExpired();
+  if (!response.ok) throw new Error(catalogueText("Cover download failed."));
 
   const blob = await response.blob();
   if (!blob.type.startsWith("image/")) {
-    throw new Error(uiText("Downloaded file is not an image."));
+    throw new Error(catalogueText("Downloaded file is not an image."));
   }
 
+  return blob;
+}
+
+async function attachCover(book, coverInput, signal, canAttach = () => true) {
+  const blob = await fetchCoverBlob(book, signal);
   const extension = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -616,16 +661,25 @@ async function attachCover(book, coverInput) {
     "image/gif": "gif"
   }[blob.type] || "jpg";
 
-  const file = new File([blob], `cover-${book.isbn}.${extension}`, { type: blob.type });
+  signal?.throwIfAborted();
+  if (!canAttach()) return false;
+  const file = new File([blob], `cover-${book.isbn || "online"}.${extension}`, { type: blob.type });
   const transfer = new DataTransfer();
   transfer.items.add(file);
   coverInput.files = transfer.files;
   coverInput.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
 }
 
-async function addBookMetadata() {
-  if (!currentBookMetadata) return;
+async function addBookMetadata(event) {
+  const book = currentBookMetadata;
+  const button = event.currentTarget;
+  if (!book) return;
+  button.disabled = true;
+  await addBookToForm(book);
+}
 
+async function addBookToForm(book) {
   const lastEntry = () => [...entries.querySelectorAll(".book-entry")].pop();
   let target = lastEntry();
 
@@ -639,8 +693,6 @@ async function addBookMetadata() {
     target = lastEntry();
   }
 
-  const book = currentBookMetadata;
-
   target.querySelector('[name="title"]').value = book.title;
   target.querySelector('[name="author"]').value = book.author;
   target.querySelector('[name="publisher"]').value = book.publisher;
@@ -653,24 +705,45 @@ async function addBookMetadata() {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  setEntryCollapsed(target, false);
+  if (window.catalogueConfig) {
+    setEntryEdition(target, book);
+    applyEntryLookup(target, book);
+    setEntryCollapsed(target, true);
+    if (book.isbn) suggestMissingVolume(book, target);
+    startEntryCovers(target, book);
+    barcodeMessage.textContent = "";
+    entries.closest("form").classList.add("scan-complete");
+    book.availabilityCheck.then(data => {
+      if (target.isConnected && availabilityPreviews.get(target) === book) {
+        book.lookupFailed = !data;
+        applyEntryLookup(target, book, data || {});
+      }
+    });
+    return;
+  } else {
+    setEntryCollapsed(target, false);
+  }
 
   const coverInput = target.querySelector('input[name="cover"]');
   let coverAdded = false;
 
   if (book.cover && coverInput) {
     try {
-      barcodeMessage.textContent = uiText("Adding book and downloading cover...");
-      await attachCover(book, coverInput);
-      coverAdded = true;
+      barcodeMessage.textContent = catalogueText("Adding book and downloading cover...");
+      coverAdded = await attachCover(book, coverInput, undefined, () =>
+        currentBookMetadata === book && target.isConnected && !coverInput.files.length &&
+        target.querySelector('[name="title"]').value === book.title &&
+        target.querySelector('[name="author"]').value === book.author);
     } catch (error) {
       console.warn("Could not automatically download book cover:", error);
     }
   }
 
+  if (currentBookMetadata !== book) return;
   barcodeMessage.textContent = coverAdded
-    ? uiText("Book and cover added to the form. You can edit the details.")
-    : uiText("Book added to the form. Please upload the cover manually if needed.");
+    ? catalogueText("Book and cover added to the form. You can edit the details.")
+    : coverInput ? catalogueText("Book added to the form. Please upload the cover manually if needed.")
+      : catalogueText("Book added to the form. You can edit the details.");
 
   barcodePreview.hidden = true;
   isbnInput.value = "";

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">
+ <defs>
+  <path id="arc" d="M-39 0a39 39 0 0 1 78 0"/>
+  <g id="rim"><rect x="-5" y="-25" width="10" height="8" rx="2" fill="#401815"/><circle cy="-10" r="2.6" fill="#fff0d6"/></g>
+  <text id="brand" font-family="Arial,sans-serif" font-size="10" font-weight="bold" letter-spacing="2" fill="#fff"><textPath href="#arc" startOffset="50%" text-anchor="middle">LIGHTYEAR</textPath></text>
+ </defs>
+ <circle r="48" stroke="#120e0e" stroke-width="4" fill="#272224"/>
+ <circle r="31" stroke="#ffa925" stroke-width="3" fill="#e72a12"/>
+ <use href="#rim"/><use href="#rim" transform="rotate(45)"/><use href="#rim" transform="rotate(90)"/><use href="#rim" transform="rotate(135)"/>
+ <use href="#rim" transform="rotate(180)"/><use href="#rim" transform="rotate(225)"/><use href="#rim" transform="rotate(270)"/><use href="#rim" transform="rotate(315)"/>
+ <circle r="5" fill="#aaa"/><use href="#brand"/><use href="#brand" transform="rotate(180)"/>
+</svg>

@@ -4,13 +4,22 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Git branch to deploy
+        description: Branch to deploy (main builds the dynamic catalogue)
         required: true
-        default: advent-preparation
+        default: main
         type: string
       with_index:
-        description: Include the digital bookshelf
+        description: Include the digital bookshelf for a legacy release
         required: true
+        default: false
+        type: boolean
+
+      advent_d1_availability:
+        description: Use current D1 audiobook availability for the Advent release
+        default: false
+        type: boolean
+      include_nfc_writer:
+        description: Publish the standalone NFC writer page
         default: false
         type: boolean
 
@@ -26,6 +35,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      DYNAMIC_CATALOGUE: ${{ inputs.ref == 'main' || inputs.ref == 'feature/dynamic-book-catalogue' }}
+      WORKER_URL: https://library-submissions-dev.thisamail2.workers.dev
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v6
@@ -42,32 +54,91 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build website
+      - name: Checkout release tools and standalone page
+        if: inputs.include_nfc_writer || (inputs.ref == 'advent-preparation' && inputs.advent_d1_availability)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: |
+            catalogue/overlay_advent_availability.py
+            catalogue/maintenance/advent-books-2026.csv
+            site/nfc-writer.html
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Overlay Advent availability from D1
+        if: inputs.ref == 'advent-preparation' && inputs.advent_d1_availability
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          CATALOGUE_D1_DATABASE_ID: 63c45d3d-0561-4717-829c-77543835b0c1
+        run: |
+          python -B .release-tools/catalogue/overlay_advent_availability.py \
+            books_linked.csv books_linked.ids.json "$RUNNER_TEMP/advent-books-linked.csv" \
+            --master .release-tools/catalogue/maintenance/advent-books-2026.csv
+
+      - name: Build legacy release
+        if: env.DYNAMIC_CATALOGUE != 'true'
         env:
           WITH_INDEX: ${{ inputs.with_index }}
-          RELEASE_REF: ${{ inputs.ref }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_D1_READ_TOKEN: ${{ inputs.ref == 'main' && secrets.CLOUDFLARE_D1_READ_TOKEN || '' }}
         run: |
           args=()
+          csv=books_linked.csv
+          master=books.csv
+          if [[ -f "$RUNNER_TEMP/advent-books-linked.csv" ]]; then
+            csv="$RUNNER_TEMP/advent-books-linked.csv"
+            master=.release-tools/catalogue/maintenance/advent-books-2026.csv
+            args+=(--ids-file books_linked.ids.json --tags-out "$RUNNER_TEMP/advent-tag-urls.csv")
+          fi
           if [[ "$WITH_INDEX" == "true" ]]; then
             args+=(--with-index)
           fi
 
-          build=(python bookpages.py books_linked.csv)
-          if [[ "$RELEASE_REF" == "main" ]]; then
-            build=(python -B catalogue/build_legacy_release.py)
-          fi
-          "${build[@]}" \
+          python bookpages.py "$csv" \
             "${args[@]}" \
             --covers-dir . \
             --out site \
-            --master-csv books.csv
+            --master-csv "$master"
+
+      - name: Build dynamic catalogue
+        if: env.DYNAMIC_CATALOGUE == 'true'
+        run: python -B catalogue/build_frontend.py --worker-url "$WORKER_URL" --out dynamic-site
+
+      - name: Read GitHub Pages configuration
+        if: env.DYNAMIC_CATALOGUE == 'true'
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Verify the Worker accepts the Pages origin
+        if: env.DYNAMIC_CATALOGUE == 'true'
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGES_ORIGIN"
+          status=$(curl --silent --show-error --max-time 15 --output /dev/null \
+            --dump-header "$RUNNER_TEMP/catalogue-headers" --write-out '%{http_code}' \
+            --request OPTIONS --header "Origin: $PAGES_ORIGIN" \
+            --header "Access-Control-Request-Method: POST" \
+            --header "Access-Control-Request-Headers: content-type" \
+            "$WORKER_URL/admin/login")
+          if [[ "$status" != 204 ]] || ! tr -d '\r' < "$RUNNER_TEMP/catalogue-headers" |
+              grep -Fqxi "access-control-allow-origin: $PAGES_ORIGIN"; then
+            echo "::error::The development Worker did not authorize $PAGES_ORIGIN (HTTP $status)."
+            exit 1
+          fi
+
+      - name: Copy standalone NFC writer
+        if: inputs.include_nfc_writer
+        env:
+          OUTPUT_DIR: ${{ env.DYNAMIC_CATALOGUE == 'true' && 'dynamic-site' || 'site' }}
+        run: cp .release-tools/site/nfc-writer.html "$OUTPUT_DIR/nfc-writer.html"
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./site
+          path: ${{ env.DYNAMIC_CATALOGUE == 'true' && './dynamic-site' || './site' }}
 
       - name: Wait for artifact indexing
         run: sleep 5
