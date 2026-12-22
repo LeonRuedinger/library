@@ -125,7 +125,9 @@ async function lookup(provider, query, key) {
   const remaining = cooldown.get(provider) - Date.now();
   if (remaining > 0) return { status: "limited", retryAfter: Math.ceil(remaining / 1000), items: [] };
   try {
-    const options = { headers, redirect: "error", signal: AbortSignal.timeout(3000) };
+    // workerd rejects "error" without fetch_redirect_error. Manual keeps credentials
+    // on the original host and the !response.ok check rejects redirects.
+    const options = { headers, redirect: "manual", signal: AbortSignal.timeout(3000) };
     let response = await fetch(url, options);
     if (provider === "audible" && [400, 422].includes(response.status)) {
       // Some markets reject optional image, rating and plan response groups.

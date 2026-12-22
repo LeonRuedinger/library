@@ -15,6 +15,21 @@ test("discovery requires authentication and validates parameters before contacti
   assert.equal(upstream.mock.callCount(), 0);
 });
 
+test("all discovery providers use Worker-compatible redirects and reject 3xx responses", async t => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  t.after(() => db.close());
+  const { json } = catalogueClient(db);
+  const redirects = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    redirects.push(options.redirect);
+    return Response.redirect("https://example.invalid/");
+  });
+  const { providers } = await json("/search?q=Court&providers=storytel,audible,bookbeat,google");
+  assert.deepEqual(redirects, ["manual", "manual", "manual", "manual"]);
+  for (const result of Object.values(providers)) assert.equal(result.status, "unavailable");
+});
+
 test("Storytel suggestions are cached and independent of later providers", async t => {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
