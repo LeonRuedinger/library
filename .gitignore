@@ -11,3 +11,5 @@ page-backfill.sql
 page-review.html
 edition-audit.json
 edition-audit.json.tmp
+
+search-audit.jsonl
