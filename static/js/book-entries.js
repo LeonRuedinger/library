@@ -129,6 +129,8 @@ function entryLookupMetadata(entry) {
 
 function scanIcon(key) {
   const paths = {
+    go:'M9 5l7 7-7 7',
+    back:'M19 12H5m7-7-7 7 7 7',
     x:'M6 6l12 12M18 6L6 18',
     down:'M5 9l7 7 7-7',
     edit:'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',

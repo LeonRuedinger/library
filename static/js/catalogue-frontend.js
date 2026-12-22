@@ -47,7 +47,9 @@
     return destination === "reading" ? { reading: true } : { archived: destination === "archive" };
   }
 
+  let discovery;
   function selectShelf() {
+    discovery?.close();
     const query = new URLSearchParams(location.search);
     shelf = query.get("archived") === "1" ? "archive" : query.get("reading") === "1" ? "reading" : "active";
     if (shelf !== "archive") tracker.hide();
@@ -163,11 +165,11 @@
 
   window.catalogueSessionExpired = login;
 
-  async function request(path, token, method = "GET", body) {
+  async function request(path, token, method = "GET", body, signal) {
     const headers = { Authorization: `Bearer ${token}` };
     if (body) headers["Content-Type"] = "application/json";
     const result = await fetch(worker + path, {
-      method, cache: "no-store", headers, body: body && JSON.stringify(body),
+      method, signal, cache: "no-store", headers, body: body && JSON.stringify(body),
     });
     if (result.status === 401) {
       login();
@@ -683,7 +685,7 @@
     }
     reorder();
     function filter() {
-      const query = search.value.trim().toLowerCase();
+      const query = discovery?.active ? "" : search.value.trim().toLowerCase();
       let visible = 0;
       for (const { card, book } of cards) {
         card.hidden = !card.dataset.s.includes(query) || !tracker.matches(book);
@@ -691,6 +693,8 @@
       }
       counter.textContent = visible === 1 ? counter.dataset.one ?? counter.dataset.t.replace("{n}", visible)
         : counter.dataset.t.replace("{n}", visible);
+      const searchCount = document.querySelector(".discovering h1 small");
+      if (searchCount) searchCount.textContent = counter.textContent;
       status.textContent = visible ? "" : messages.empty;
     }
     if (shelf === "archive") tracker.show(payload,filter);
@@ -1230,5 +1234,18 @@
     }
   });
 
+  if (addForm) {
+    const { setupDiscovery } = await import("./discovery-ui.mjs" + entry.search);
+    discovery = setupDiscovery({
+      lang, shelves, providers, element, cover, providerIcons, bookUrl, shelfUpdate,
+      currentShelf: () => shelf,
+      api: (path, method, body, signal) => request(path, sessionStorage.getItem(tokenKey), method, body, signal),
+      async saved(result, title, destination) {
+        notify(catalogueText(result ? "Added" : "Already exists") + " · " + title);
+        await load();
+        if (destination.archived && result?.book?.finished) await tracker.review(result.book, true);
+      },
+    });
+  }
   load();
 })();

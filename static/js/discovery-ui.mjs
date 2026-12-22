@@ -1,0 +1,319 @@
+import { createSearchSession } from "./discovery-results.mjs";
+import { validISBN } from "./isbn-pages.mjs";
+
+export function setupDiscovery({ lang, shelves, providers, element: el, cover, providerIcons,
+  bookUrl, shelfUpdate, currentShelf, api, saved }) {
+  const t = (de, en) => lang === "de" ? de : en;
+  const input = document.querySelector("#q");
+  input.maxLength = 200;
+  const main = input.closest("main");
+  const heading = main.querySelector("h1");
+  const area = el("section", "discovery");
+  area.hidden = true;
+  main.querySelector(".shelf-toolbar").after(area);
+  const list = el("div", "panel");
+  const message = el("p", "notice");
+  message.role = "status";
+  const exit = button("exit-search", t("Zur Bibliothek", "Back to library"), close);
+  exit.prepend(scanIcon("back"));
+  heading.after(exit);
+  const clear = button("clear-search", "", close);
+  clear.setAttribute("aria-label", t("Suche löschen", "Clear search"));
+  clear.append(scanIcon("x"));
+  input.after(clear);
+  const grid = main.querySelector(".grid");
+  const cooldown = new Map();
+  let session, selected, expanded, saving = false;
+
+  function button(cls, label, action) {
+    const node = el("button", cls, label);
+    node.type = "button";
+    node.onclick = action;
+    return node;
+  }
+
+  function close() {
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+  }
+
+  function art(book) {
+    const frame = el("div", "art");
+    frame.append(cover({ ...book, id: book.bookId, cover_ref: book.coverRef,
+      cover_url: book.cover, cover_urls: book.covers }));
+    return frame;
+  }
+
+  function tags(book) {
+    const group = el("div", "tags");
+    if (book.sequence) group.append(el("span", "tag", t("Teil ", "Part ") + book.sequence));
+    if (book.rating) {
+      const rate = el("span", "rate", " " + book.rating.toFixed(1).replace(".", t(",", ".")));
+      rate.prepend(el("b", "", "★"));
+      group.append(rate);
+    }
+    return group;
+  }
+
+  function row(book) {
+    const owned = book.action === "open";
+    const node = owned ? el("a", "row") : button("row", "", () => select(book));
+    if (owned) node.href = bookUrl(book.bookId);
+    node.dataset.key = book.key;
+    if (selected?.key === book.key) node.classList.add("selected");
+    const bio = el("div", "bio");
+    const part = (owned || selected) && book.sequence ? t(" · Teil ", " · Part ") + book.sequence : "";
+    bio.append(el("h3", "", book.title), el("p", "", (book.author || "") + part));
+    node.append(art(book), bio);
+    if (!selected) {
+      const info = el("div", "info");
+      if (owned) {
+        const badge = el("span", "owned", book.shelf === "archive" ? t("Gelesen", "Read") : shelves[book.shelf]);
+        badge.prepend(scanIcon(book.shelf === "archive" ? "tick" : "book"));
+        info.append(badge);
+      } else {
+        const icons = providerIcons(book.availability, book.title, false, false);
+        icons.classList.add("ind");
+        info.append(tags(book), icons);
+      }
+      node.append(info);
+    }
+    const arrow = scanIcon(owned || selected ? "go" : "plus");
+    if (!owned && !selected) arrow.classList.add("plus");
+    node.append(arrow);
+    return node;
+  }
+
+  function render() {
+    const { library, discover } = session.results;
+    const total = library.length + discover.length;
+    const all = t("Alle " + total + " Treffer", "All " + total + " results");
+    const focus = document.activeElement.dataset.key;
+    const rows = [];
+    function group(title, books, limit) {
+      if (!books.length) return;
+      rows.push(el("div", "eyebrow", title + " · " + books.length));
+      for (const book of books) {
+        if (expanded || limit-- > 0 || book.key === selected?.key) rows.push(row(book));
+      }
+    }
+    group(t("In deiner Bibliothek", "In your library"), library, 2);
+    group(t("Weitere Bücher", "More books"), discover, 3);
+    if (rows.filter(node => node.dataset.key).length < total) {
+      const more = button("foot", t(all + " anzeigen", "Show " + all.toLowerCase()), () => {
+        expanded = true;
+        render();
+        list.querySelector(".row")?.focus();
+      });
+      more.append(scanIcon("go"));
+      rows.push(more);
+    }
+    message.textContent = session.pending ? (total ? "" : t("Suche läuft…", "Searching…"))
+      : session.failed ? t("Einige Quellen sind nicht erreichbar.", "Some sources are unavailable.")
+      : total ? "" : t("Keine Bücher gefunden.", "No books found.");
+    if (!total && !session.pending && session.failed) {
+      rows.push(message, button("foot", t("Erneut versuchen", "Retry"), search));
+      list.replaceChildren(...rows);
+    } else {
+      list.replaceChildren(...rows, message);
+    }
+    if (focus) rows.find(node => node.dataset.key === focus)?.focus({ preventScroll:true });
+    if (selected) {
+      selected.back.replaceChildren(scanIcon("back"), all);
+      const match = discover.find(book => book.key === selected.key);
+      if (match) selected.book = match;
+      else {
+        back();
+        return;
+      }
+      details(selected);
+    }
+  }
+
+  function layout() {
+    main.classList.toggle("discovering", !!session);
+    main.classList.toggle("previewing", !!selected);
+    grid.inert = !!session;
+    area.hidden = !session;
+    area.classList.toggle("split", !!selected);
+    list.classList.toggle("drop", !selected);
+    heading.textContent = selected ? t("Büchersuche", "Book search") : shelves[currentShelf()];
+    if (session && !selected) heading.append(el("small", "", document.querySelector("#n").textContent));
+    area.replaceChildren(...(selected ? [list, selected.back, selected.card] : [list]));
+    if (session) render();
+  }
+
+  function back() {
+    const key = selected.key;
+    selected.controller.abort();
+    selected = null;
+    layout();
+    const previous = [...list.querySelectorAll(".row")].find(node => node.dataset.key === key);
+    (previous || input).focus();
+  }
+
+  async function select(book) {
+    selected?.controller.abort();
+    const card = el("div", "panel focus");
+    card.tabIndex = -1;
+    const stack = el("select", "stack");
+    stack.setAttribute("aria-label", t("Bücherregal", "Bookshelf"));
+    for (const [value, name] of Object.entries(shelves)) stack.add(new Option(name, value));
+    stack.value = currentShelf();
+    const add = button("fill", t("Buch hinzufügen", "Add book"), () => save(view));
+    add.prepend(scanIcon("plus"));
+    const foot = el("div", "foot");
+    const choice = el("label", "choice");
+    choice.append(scanIcon("book"), stack);
+    foot.append(choice, add);
+    const content = el("div");
+    const error = el("p", "notice");
+    error.role = "alert";
+    card.append(content, foot, error);
+    const view = selected = { key:book.key, book, card, stack, add, content, error,
+      back:button("onlymob back", "", back), controller:new AbortController() };
+    layout();
+    card.focus({ preventScroll:true });
+    if (card.getBoundingClientRect().top < 0) area.scrollIntoView();
+    const { title, author, language = lang } = book;
+    view.metadata = { title, author, language: language || lang };
+    view.check = api("/availability", "POST", view.metadata, view.controller.signal).catch(() => null);
+    view.data = await view.check;
+    if (view === selected) details(view);
+  }
+
+  function details(view) {
+    const { book, data, content } = view;
+    const top = el("div", "detailtop");
+    const bio = el("div", "bio");
+    if (book.series) bio.append(el("div", "sub", book.series));
+    bio.append(el("h2", "", book.title), el("p", "", book.author), tags(book));
+    top.append(art(book), bio);
+    const meta = el("div", "meta");
+    function field(name, value) {
+      const box = el("div", "", value || "—");
+      box.prepend(el("small", "", name));
+      meta.append(box);
+    }
+    const services = Object.keys(providers).map(provider => {
+      const item = data?.[provider];
+      if (item?.status === "found") return { ...item, provider, status:item.availability };
+      if (item?.status === "not_found") return { provider, status:"none" };
+      return book.availability.find(entry => entry.provider === provider) || { provider };
+    });
+    const minutes = Math.round(services.find(item => item.durationMinutes)?.durationMinutes || book.durationMinutes?.min || 0);
+    const language = book.language;
+    field(t("Sprache", "Language"), /^[a-z]{2,3}$/.test(language || "")
+      ? new Intl.DisplayNames([lang], { type:"language" }).of(language) : language);
+    field(t("Umfang", "Length"), book.pages && book.pages + t(" Seiten", " pages"));
+    field(t("Hörbuchdauer", "Duration"), minutes && Math.floor(minutes / 60) + t(" Std. ", " h ") + minutes % 60 + t(" Min.", " min"));
+    content.replaceChildren(top, meta, el("h3", "", t("Hörbuch", "Audiobook")));
+    const icons = providerIcons(services, book.title, false, false);
+    for (const [key, name] of Object.entries(providers)) {
+      const icon = icons.querySelector(".provider-" + key);
+      const state = icon.classList;
+      const label = state.contains("included") ? t("Im Abo enthalten", "Included")
+        : state.contains("purchase") ? t("Kauf erforderlich", "Purchase required")
+        : state.contains("unavailable") ? t("Nicht verfügbar", "Unavailable")
+        : data === undefined ? t("Wird geprüft…", "Checking…") : t("Unbekannt", "Unknown");
+      const service = el("div", "service");
+      service.append(icon, name, el("span", "", label));
+      content.append(service);
+    }
+    view.add.disabled = saving || !book.author;
+    if (!book.author) view.error.textContent = t("Autor fehlt. Bitte manuell hinzufügen.", "Missing author. Add manually.");
+  }
+
+  async function save(view) {
+    if (saving || selected !== view) return;
+    saving = true;
+    view.add.disabled = view.stack.disabled = true;
+    view.error.textContent = catalogueText("Adding books…");
+    const destination = shelfUpdate(view.stack.value);
+    const { book, metadata } = view;
+    try {
+      let result;
+      if (book.bookId) {
+        result = await api("/catalogue/" + book.bookId, "PATCH", { activateSeries:true, ...destination });
+      } else {
+        const image = book.cover && await fetchCoverBlob(book, AbortSignal.timeout(8000))
+          .then(compressBookCover).catch(() => null);
+        const preview = await view.check;
+        result = await api("/catalogue", "POST", { ...destination, title:metadata.title,
+          author:metadata.author, lang:metadata.language, cover:image, receipt:preview?.receipt,
+          publisher:book.editions.find(item => item.isbn === book.isbn)?.publisher || "",
+          description:book.description, isbn:book.isbn || undefined, pages:book.pages || undefined });
+      }
+      if (result === null) return;
+      if (view === selected) close();
+      await saved(result, book.title, destination);
+    } catch (error) {
+      if (view === selected) view.error.textContent = error.message;
+      else window.catalogueNotice(error.message);
+    } finally {
+      saving = false;
+      view.stack.disabled = false;
+      if (selected) details(selected);
+    }
+  }
+
+  function search() {
+    session?.controller.abort();
+    selected?.controller.abort();
+    selected = session = null;
+    expanded = false;
+    const query = input.value.trim().replace(/\s+/gu, " ");
+    if ((query.match(/[\p{L}\p{N}]/gu) || []).length < 3 || !sessionStorage.getItem(window.catalogueConfig.tokenKey)) {
+      layout();
+      return;
+    }
+    const sources = validISBN(query.replace(/[\s-]/g, "")) ? ["google"] : ["storytel","audible","bookbeat","google"];
+    const accept = createSearchSession(query);
+    const current = session = { controller:new AbortController(), pending:sources.length,
+      results:{ library:[], discover:[] } };
+    layout();
+    sources.forEach((name, i) => {
+      const timer = setTimeout(async () => {
+        try {
+          if (cooldown.get(name) > Date.now()) {
+            current.failed = true;
+            return;
+          }
+          const stage = await api("/search?" + new URLSearchParams({ q:query, providers:name }),
+            "GET", undefined, current.controller.signal);
+          if (!stage || session !== current) return;
+          const source = stage.providers[name];
+          if (source.status !== "ok") current.failed = true;
+          if (source.retryAfter) cooldown.set(name, Date.now() + source.retryAfter * 1000);
+          current.results = accept(stage);
+        } catch {
+          current.failed = true;
+        } finally {
+          current.pending--;
+          if (session === current) render();
+        }
+      }, 300 * (i + 1));
+      current.controller.signal.addEventListener("abort", () => clearTimeout(timer));
+    });
+  }
+
+  input.addEventListener("input", search);
+  main.addEventListener("keydown", event => {
+    if (!session) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (selected) back();
+      else close();
+    } else if (["ArrowDown", "ArrowUp"].includes(event.key) &&
+        (event.target === input || event.target.matches(".row"))) {
+      const options = [input, ...list.querySelectorAll(".row")];
+      const next = options[options.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1)];
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    }
+  });
+  return { close: () => { if (session) close(); }, get active() { return !!session; } };
+}
