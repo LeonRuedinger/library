@@ -1,6 +1,6 @@
 // Pure functions shared by the Worker and progressive browser search.
 import { validISBN } from "./isbn-pages.mjs";
-import { audiobookTitle } from "./audiobook-title.mjs";
+import { audiobookTitle, recording } from "./audiobook-title.mjs";
 import { chooseGenre } from "./genre-rules.mjs";
 
 const priority = ["bookbeat", "storytel", "audible", "google"];
@@ -25,10 +25,14 @@ function parse(item, provider, position) {
     .filter(name => !/\s[—–-]\s*(translator|übersetzerin|übersetzer)$/iu.test(name)).join(", ");
   const original = audiobookTitle(item.title, author, lang);
   const omnibus = /\b(sammelband|sammelausgabe|gesamtausgabe|omnibus|box\s*set|anthologie|bundle|bände|volumes)\b|\d+\s*[-–]\s*\d+/iu.test(original);
-  let title = original.replace(/\s*\((?:spiegel[- ]bestseller|ungekürzt|unabridged)\)\s*$/iu, "")
+  const edition = recording(original);
+  let title = edition.base
+    .replace(/\s*\(\d+(?:st|nd|rd|th) anniversary recording\)$/iu, "")
+    .replace(/\s*\((?:spiegel[- ]bestseller|ungekürzt|unabridged)\)\s*$/iu, "")
     .replace(/\s*(?:[:|]|[–—])\s*(?:roman\b|dieser thriller\b|das meisterwerk\b|der neue bestseller\b).*$/iu, "").trim();
-  let series = item.series || "";
-  let sequence = item.sequence;
+  let series = edition.series || item.series || "";
+  // GraphicAudio's sequence counts individual recordings, not novels.
+  let sequence = edition.dramatized ? edition.volume : item.sequence;
   // "Title (Series, 1)", "Title – Series, Book 1" and "Series, Band 1: Title".
   const suffix = title.match(/^(.+?)(?:\s*\(|\s+[–—-]\s+)([^()]+?)\s*,?\s+(?:(?:band|teil|book|folge|vol\.?)\s*)?(\d+(?:[.,]\d+)?)\)?$/iu);
   if (suffix && !omnibus) {
@@ -54,11 +58,12 @@ function parse(item, provider, position) {
   const number = String(sequence ?? "").replace(",", ".").trim();
   const part = /^\d+(\.\d+)?$/.test(number) ? String(Number(number)) : number;
   const key = fold(title);
+  title += edition.label + (edition.dramatized ? " [Dramatized Adaptation]" : "");
   const seriesId = seriesKey(series);
   const full = fold(original);
   const isbn = validISBN(item.isbn) ? item.isbn : null;
   return { item, provider, position, author, by:fold(author), lang, title, key, full, series,
-    seriesId, part, omnibus, isbn };
+    seriesId, part, omnibus, isbn, edition };
 }
 
 // Accept a single insertion, deletion, substitution or adjacent transposition.
@@ -73,13 +78,16 @@ function near(a, b) {
 }
 
 function sameWork(a, b) {
+  if (a.edition.dramatized !== b.edition.dramatized || a.edition.label !== b.edition.label) return false;
   if (a.lang && b.lang && a.lang !== b.lang) return false;
   if (a.omnibus !== b.omnibus || (a.part && b.part && a.part !== b.part)) return false;
   if (a.by && b.by && a.by !== b.by) return false;
   if (a.isbn && a.isbn === b.isbn) return true;
-  if (!a.by || !b.by || !a.lang || !b.lang || !a.key || !b.key) return false;
-  if (a.seriesId && b.seriesId && a.seriesId !== b.seriesId) return false;
+  if (!a.by || !b.by || !a.key || !b.key) return false;
+  if (a.seriesId && b.seriesId && a.seriesId !== b.seriesId &&
+      !(a.key === b.key && a.key.length >= 16 && (a.edition.dramatized || a.part && a.part === b.part))) return false;
   if (a.key === b.key) return true;
+  if (!a.lang || !b.lang) return false;
   // An unnumbered library title may still include the series prefix.
   const comparable = (x, y) => y.series && x.key.startsWith(fold(y.series) + " ")
     ? x.key.slice(fold(y.series).length + 1) : x.key;
@@ -94,15 +102,15 @@ function relevance(b, q, isbn) {
   if (!q) return 0;
   if (b.key === q || b.full === q) return 6;
   if (b.seriesId === q) return 6;
-  if (b.seriesId && b.seriesId.startsWith(q)) return 4;
   if (b.key.startsWith(q) || b.full.startsWith(q)) return 5;
+  if (b.seriesId.startsWith(q)) return 5;
   if (b.seriesId.includes(q)) return 4;
   if (b.by.includes(q)) return 3;
   if (b.key.includes(q) || b.full.includes(q)) return 2;
   const words = b.full + " " + b.by + " " + b.seriesId;
   const withoutArticle = value => value.replace(/^(the|der|die|das) /, "");
   return near(withoutArticle(b.key), withoutArticle(q)) ||
-    q.split(" ").every(word => words.includes(word)) ? 1 : 0;
+    q.split(" ").every(word => word.length === 1 ? words.split(" ").includes(word) : words.includes(word)) ? 1 : 0;
 }
 
 function aggregate(group, q, isbn) {
@@ -114,7 +122,10 @@ function aggregate(group, q, isbn) {
   const editionRows = matches.filter(b => b.provider === "google");
   const editions = editionRows.map(b => b.item).filter((edition, index, list) =>
     !edition.isbn || list.findIndex(other => other.isbn === edition.isbn) === index);
-  const unique = sources.map(name => matches.find(b => b.provider === name));
+  // Prefer a usable subscription link over a single-sale or incomplete duplicate.
+  const quality = b => !b.item.url ? 0 : ({ included:4, credit:3, purchase:2 }[b.item.availability] || 1);
+  const unique = sources.map(name => matches.filter(b => b.provider === name)
+    .sort((a,b) => quality(b) - quality(a))[0]);
   const ratings = unique.map(b => b.item.rating).filter(n => n > 0 && n <= 5);
   const minutes = unique.map(b => b.item.durationMinutes).filter(n => n > 0);
   const availability = unique.filter(b => b.provider !== "google")
@@ -133,6 +144,7 @@ function aggregate(group, q, isbn) {
     (!local?.isbn && editions.length === 1 ? editions[0] : null);
   const result = {
     key:identity[0], identities:identity, title:best.title, author:best.author || group.find(b => b.author)?.author,
+    dramatized:best.edition.dramatized, segment:best.edition.segment,
     language, series:series?.series || null, sequence:part, providers:sources, availability,
     editions, isbn:local?.isbn || selected?.isbn || null, pages:local?.item.pages || selected?.pages || null,
     cover: selected?.cover || covers[0] || null, covers, coverRef:local?.item.cover_ref,
@@ -142,7 +154,7 @@ function aggregate(group, q, isbn) {
     durationMinutes:minutes.length ? { min:Math.min(...minutes), max:Math.max(...minutes) } : null,
     shelf, bookId:local?.item.id, action:shelf ? "open" : "add",
   };
-  return { result, score, position:Math.min(...group.map(b => b.position)),
+  return { result, score, best, position:Math.min(...group.map(b => b.position)),
     series:series?.seriesId, part:part === null || !Number.isFinite(Number(part)) ? Infinity : Number(part) };
 }
 
@@ -158,7 +170,7 @@ export function mergeSearch(query, providers, library = []) {
     }
   }
   // Establish numbered volumes first so provider order cannot decide ambiguous matches.
-  candidates.sort((a,b) => Number(Boolean(b.part)) - Number(Boolean(a.part)));
+  candidates.sort((a,b) => Number(Boolean(b.lang)) - Number(Boolean(a.lang)) || Number(Boolean(b.part)) - Number(Boolean(a.part)));
   for (const row of candidates) {
     // Check every member so an underspecified record cannot bridge conflicting volumes.
     const fit = groups.filter(g => g.every(other => sameWork(row, other)));
@@ -183,16 +195,30 @@ export function mergeSearch(query, providers, library = []) {
     if (!attached.has(book) && relevance(book,q,isbn)) groups.push([book]);
   }
   const rows = groups.map(group => aggregate(group, q, isbn)).filter(row => row.score);
-  rows.sort((a,b) => b.score - a.score ||
+  // Recover the volume for unnumbered editions only when the title has one
+  // unambiguous series position. Never share links or ratings between formats.
+  for (const row of rows) {
+    if (row.result.sequence) continue;
+    const volumes = new Set(rows.filter(other => other.result.sequence &&
+      other.best.key === row.best.key && other.best.by && other.best.by === row.best.by &&
+      other.result.language === row.result.language &&
+      (!row.series || !other.series || row.series === other.series || row.result.dramatized))
+      .map(other => other.result.sequence));
+    if (volumes.size === 1) {
+      row.result.sequence = [...volumes][0];
+      row.part = Number(row.result.sequence);
+    }
+  }
+  rows.sort((a,b) => Number(a.result.dramatized) - Number(b.result.dramatized) || b.score - a.score ||
     Number(b.result.language === "de") - Number(a.result.language === "de") ||
-    (a.series === q ? a.part : Infinity) - (b.series === q ? b.part : Infinity) ||
+    a.part - b.part || a.result.segment - b.result.segment ||
     b.result.providers.length - a.result.providers.length || a.position - b.position);
   for (const row of rows) (row.result.shelf ? owned : discover).push(row.result);
   return { library:owned, discover };
 }
 
-// One session per input value. Keep existing rows at their original positions as
-// slower providers arrive, replacing their contents without moving click targets.
+// Keep stable identities across stages. Only re-rank when volume or format
+// ordering matters, otherwise preserve click targets as results arrive.
 export function createSearchSession(query) {
   query = query.trim().replace(/\s+/gu, " ");
   const providers = {};
@@ -212,7 +238,11 @@ export function createSearchSession(query) {
         remaining.delete(match);
         kept.push({ ...match, key:old.key });
       }
-      next[section] = kept.concat([...remaining]);
+      // Series searches need a final volume order even when adaptations arrive first.
+      if (section === "discover" && next[section].some(row => row.dramatized || row.sequence)) {
+        const keys = new Map(kept.map(row => [row.identities[0], row.key]));
+        for (const row of next[section]) row.key = keys.get(row.identities[0]) ?? row.key;
+      } else next[section] = kept.concat([...remaining]);
     }
     current = next;
     return current;

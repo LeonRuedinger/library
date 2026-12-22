@@ -16,7 +16,7 @@ const { library, discover } = accept(response);
 
 Create a new session whenever the input changes. Ignore old requests and
 render using each row's stable `key`. The first stage ranks by relevance.
-Later stages enrich existing rows and append new rows within each section.
+Later stages enrich existing rows. Series results reorder by volume, with dramatized editions after standard editions. Separate recording segments retain their own links and ratings.
 The Worker also returns the single-stage ranking in `response.results`.
 The original provider groups and matched local rows are in `providers`
 and `matches`. Only public upstream candidates are cached across requests.
@@ -28,7 +28,7 @@ and `matches`. Only public upstream candidates are cached across requests.
   different ISBNs, select the edition before using its page count.
 - Ratings represent one vote per reporting provider. Duration is a range
   in minutes. Treat search availability and genres as provisional.
-  Use the existing detailed lookup on selection. A missing provider or
+  After the last stage, visible suggestions with incomplete availability use the detailed lookup, at most two background checks at a time. Selection reuses the result and receipt within that search. A missing provider or
   an upstream timeout does not establish that an audiobook is unavailable.
 - The shelf check is read-only. It reads a projection of the books and
   saved series metadata on each request. If that read fails the endpoint

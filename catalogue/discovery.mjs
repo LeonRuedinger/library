@@ -45,7 +45,8 @@ function audioFields(provider, book) {
     fields.durationMinutes = Number(book.audiobooklength) / 60;
     fields.rating = Number(book.grade);
   } else {
-    if (book.is_ayce || JSON.stringify(book.plans || "").toLowerCase().includes("rodizio")) fields.availability = "included";
+    fields.availability = book.is_ayce || JSON.stringify(book.plans || "").toLowerCase().includes("rodizio")
+      ? "included" : "credit";
     fields.rating = Number(book.rating?.overall_distribution?.average_rating);
     fields.durationMinutes = Number(book.runtime_length_min);
   }

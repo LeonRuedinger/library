@@ -1,5 +1,5 @@
 import { genreData, chooseGenre, storytelGenres } from "./genres.mjs";
-import { audiobookTitle } from "../static/js/audiobook-title.mjs";
+import { audiobookTitle, recording } from "../static/js/audiobook-title.mjs";
 
 const MATCH_THRESHOLD = 0.80;
 
@@ -837,7 +837,12 @@ async function volumeMatches(provider, records, title, author, language, signal,
       })) });
   }
   const [search, score] = SERIES_SEARCH[provider];
-  const matches = score(records, title, author, language);
+  const requested = recording(title);
+  function sameRecording(candidate) {
+    const edition = recording(candidate.title);
+    return edition.dramatized === requested.dramatized && edition.label === requested.label;
+  }
+  const matches = score(records, title, author, language).filter(sameRecording);
   report(title, records, matches, m => m.authorMatches === false ? "author" :
     m.score < MATCH_THRESHOLD ? "score < 0.80" : "passed");
   if (language !== "de" || !author || matches.some(m =>
@@ -873,7 +878,7 @@ async function volumeMatches(provider, records, title, author, language, signal,
     return "volume title";
   }
   function editions(items, query) {
-    const scored = score(items, volume, author, language);
+    const scored = score(items, volume, author, language).filter(sameRecording);
     for (const m of scored) {
       const part = numberedVolume(m);
       if (part && m.exactAuthor && AUDIOBOOK_LANGUAGES[String(m.lang).toLowerCase()] === language) {

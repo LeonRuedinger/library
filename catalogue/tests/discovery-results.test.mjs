@@ -150,3 +150,31 @@ test("title prefix outranks author, then language and multi-source support break
   const rows = mergeSearch("Winter",{storytel:results(author,c,a,b,exact),audible:results(b)}).discover;
   assert.deepEqual(rows.map(row=>row.title),["Winter","Winter Light","Winter Town","Winter Days","Clouds"]);
 });
+
+test("A court keeps dramatizations and their segments separate after late standard editions", () => {
+  const accept = createSearchSession("A court");
+  const novel = {title:"A Court of Mist and Fury", authors:"Sarah J. Maas", language:"English",
+    sequence:"2", series:"A Court of Thorns and Roses"};
+  const first = {...novel, title:novel.series, sequence:"1"};
+  const drama = n => ({...novel, title:novel.title + " (" + n + " of 2) [Dramatized Adaptation]",
+    sequence:String(n+2)});
+  const stage = providers => accept({query:"A court",providers}).discover;
+  const initial = stage({storytel:results(drama(2), drama(1))});
+  const rows = stage({bookbeat:results({...drama(1),title:drama(1).title + ": A Court of Thorns and Roses 2",
+      availability:"purchase",url:"https://bookbeat.com/drama"},
+    {...novel,availability:"purchase",url:"https://bookbeat.com/paid"},
+    {...novel,availability:"included",url:"https://bookbeat.com/included"}, first),
+    google:results({...novel,language:null,series:"",sequence:null}),
+    audible:results({...novel,language:"en",title:novel.title+" (10th Anniversary Recording)"})});
+  assert.deepEqual(rows.map(b=>b.title),[first.title,novel.title,drama(1).title,drama(2).title]);
+  assert.deepEqual(rows.map(b=>b.sequence),["1","2","2","2"]);
+  assert.deepEqual(rows.slice(2).map(b=>b.key),initial.map(b=>b.key));
+  assert.equal(rows[1].availability[0].status,"included");
+  assert.equal(rows[2].availability[0].status,"purchase");
+  assert.equal(rows[3].availability.length,1);
+});
+
+test("Audible discovery uses the same credit and subscription states as detailed lookup", () => {
+  const products = [{title:"Novel",asin:"123"}, {title:"Novel",asin:"456",is_ayce:true}];
+  assert.deepEqual(candidates("audible",{products}).map(b=>b.availability),["credit","included"]);
+});

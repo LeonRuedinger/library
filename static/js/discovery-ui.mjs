@@ -56,6 +56,77 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     return group;
   }
 
+  function availability(book, data) {
+    return Object.keys(providers).map(provider => {
+      const item = data?.[provider];
+      if (item?.status === "found") return { ...item, provider, status:item.availability };
+      if (item?.status === "not_found") return { provider, status:"none" };
+      return book.availability.find(entry => entry.provider === provider) || { provider };
+    });
+  }
+
+  function displayTitle(book) {
+    return lang === "de" && book.dramatized
+      ? book.title.replace(/[(](\d+) of (\d+)[)]/, "($1 von $2)") : book.title;
+  }
+
+  function metadata(book) {
+    return { title:book.title, author:book.author, language:book.language || lang };
+  }
+
+  // One lookup per recording and query. Reuse its signed receipt on selection.
+  function check(book) {
+    const current = session;
+    const body = metadata(book);
+    const key = JSON.stringify(body);
+    if (!current.checks.has(key)) {
+      const promise = api("/availability", "POST", body, current.controller.signal).catch(() => null);
+      current.checks.set(key, promise);
+      promise.then(data => {
+        if (session !== current) return;
+        current.checked.set(key, data);
+        for (const node of list.querySelectorAll("button.row")) {
+          if (node.dataset.key === book.key) node.querySelector(".ind")?.replaceWith(indicators(book));
+        }
+      });
+    }
+    return current.checks.get(key);
+  }
+
+  function indicators(book) {
+    const data = session.checked.get(JSON.stringify(metadata(book)));
+    const icons = providerIcons(availability(book, data), book.title, false, false);
+    icons.classList.add("ind");
+    return icons;
+  }
+
+  // Wait for the staged search to settle. Expanding a long list must not
+  // launch every provider lookup at once or prefetch off-screen rows.
+  function pump() {
+    const current = session;
+    if (!current || current.pending || selected || current.controller.signal.aborted) return;
+    for (const node of current.visible) {
+      if (current.running >= 2) break;
+      const book = current.results.discover.find(item => item.key === node.dataset.key);
+      if (!book?.author || current.checks.has(JSON.stringify(metadata(book)))) continue;
+      if (availability(book).every(item => item.url && item.status !== "unknown")) continue;
+      current.running++;
+      check(book).finally(() => {
+        current.running--;
+        if (session === current) pump();
+      });
+    }
+  }
+
+  const observer = new IntersectionObserver(entries => {
+    if (!session) return;
+    for (const entry of entries) {
+      if (entry.isIntersecting && list.contains(entry.target)) session.visible.add(entry.target);
+      else session.visible.delete(entry.target);
+    }
+    pump();
+  });
+
   function row(book) {
     const owned = book.action === "open";
     const node = owned ? el("a", "row") : button("row", "", () => select(book));
@@ -64,7 +135,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     if (selected?.key === book.key) node.classList.add("selected");
     const bio = el("div", "bio");
     const part = (owned || selected) && book.sequence ? t(" · Teil ", " · Part ") + book.sequence : "";
-    bio.append(el("h3", "", book.title), el("p", "", (book.author || "") + part));
+    bio.append(el("h3", "", displayTitle(book)), el("p", "", (book.author || "") + part));
     node.append(art(book), bio);
     if (!selected) {
       const info = el("div", "info");
@@ -73,9 +144,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
         badge.prepend(scanIcon(book.shelf === "archive" ? "tick" : "book"));
         info.append(badge);
       } else {
-        const icons = providerIcons(book.availability, book.title, false, false);
-        icons.classList.add("ind");
-        info.append(tags(book), icons);
+        info.append(tags(book), indicators(book));
       }
       node.append(info);
     }
@@ -119,6 +188,11 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     } else {
       list.replaceChildren(...rows, message);
     }
+    observer.disconnect();
+    session.visible.clear();
+    if (!session.pending && !selected) {
+      for (const node of list.querySelectorAll("button.row")) observer.observe(node);
+    }
     if (focus) rows.find(node => node.dataset.key === focus)?.focus({ preventScroll:true });
     if (selected) {
       selected.back.replaceChildren(scanIcon("back"), all);
@@ -146,7 +220,6 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
 
   function back() {
     const key = selected.key;
-    selected.controller.abort();
     selected = null;
     layout();
     const previous = [...list.querySelectorAll(".row")].find(node => node.dataset.key === key);
@@ -154,7 +227,6 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
   }
 
   async function select(book) {
-    selected?.controller.abort();
     const card = el("div", "panel focus");
     card.tabIndex = -1;
     const stack = el("select", "stack");
@@ -172,13 +244,12 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     error.role = "alert";
     card.append(content, foot, error);
     const view = selected = { key:book.key, book, card, stack, add, content, error,
-      back:button("onlymob back", "", back), controller:new AbortController() };
+      back:button("onlymob back", "", back) };
     layout();
     card.focus({ preventScroll:true });
     if (card.getBoundingClientRect().top < 0) area.scrollIntoView();
-    const { title, author, language = lang } = book;
-    view.metadata = { title, author, language: language || lang };
-    view.check = api("/availability", "POST", view.metadata, view.controller.signal).catch(() => null);
+    view.metadata = metadata(book);
+    view.check = check(book);
     view.data = await view.check;
     if (view === selected) details(view);
   }
@@ -188,7 +259,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     const top = el("div", "detailtop");
     const bio = el("div", "bio");
     if (book.series) bio.append(el("div", "sub", book.series));
-    bio.append(el("h2", "", book.title), el("p", "", book.author), tags(book));
+    bio.append(el("h2", "", displayTitle(book)), el("p", "", book.author), tags(book));
     top.append(art(book), bio);
     const meta = el("div", "meta");
     function field(name, value) {
@@ -196,12 +267,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
       box.prepend(el("small", "", name));
       meta.append(box);
     }
-    const services = Object.keys(providers).map(provider => {
-      const item = data?.[provider];
-      if (item?.status === "found") return { ...item, provider, status:item.availability };
-      if (item?.status === "not_found") return { provider, status:"none" };
-      return book.availability.find(entry => entry.provider === provider) || { provider };
-    });
+    const services = availability(book, data);
     const minutes = Math.round(services.find(item => item.durationMinutes)?.durationMinutes || book.durationMinutes?.min || 0);
     const language = book.language;
     field(t("Sprache", "Language"), /^[a-z]{2,3}$/.test(language || "")
@@ -259,8 +325,8 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
   }
 
   function search() {
+    observer.disconnect();
     session?.controller.abort();
-    selected?.controller.abort();
     selected = session = null;
     expanded = false;
     const query = input.value.trim().replace(/\s+/gu, " ");
@@ -277,6 +343,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
       archived:currentShelf() === "archive", reading:currentShelf() === "reading",
     }));
     const current = session = { controller:new AbortController(), pending:sources.length,
+      visible:new Set(), checks:new Map(), checked:new Map(), running:0,
       failures:new Set(), results:createSearchSession(query)({ query, matches:snapshot }) };
     layout();
     sources.forEach((name, i) => {
