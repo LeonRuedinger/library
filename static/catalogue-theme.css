@@ -2527,18 +2527,14 @@
 }
 
 /* Live catalogue search and selected book */
-.exit-search, .discovering :is(.shelf-sort,#n,.rt,.rt-filter,#catalogue-status),
-.previewing :is(.grid,#random-book) { display:none }
-.discovering { padding-top:23px; position:relative }
-.discovering .shelf-toolbar { margin:15px 0 16px; grid-template-columns:1fr 310px }
-.discovering .shelf-search { border-color:var(--blue); box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 10%,transparent); padding:10px 12px }
+/* Keep the original toolbar tracks and header height while typing. */
+.exit-search, .discovering :is(.grid,.rt,.rt-filter,#catalogue-status),
+.previewing #random-book { display:none }
+.discovering .shelf-sort, .previewing #n { visibility:hidden }
+.discovering .shelf-search { border-color:var(--blue) }
 .discovering .shelf-search svg { color:var(--blue) }
-.discovering .shelf-nav { font-size:14px }
-.discovering .shelf-heading h1 { font:bold 30px Georgia,serif; letter-spacing:-.7px }
-.discovering .shelf-heading small { font:14px Arial; color:var(--muted); margin-left:10px; letter-spacing:0 }
+.discovering .shelf-search .search { flex:1 }
 .previewing .exit-search { display:flex; gap:6px; background:none; border:none; font:bold 14px Arial; color:var(--blue); cursor:pointer }
-.discovering:not(.previewing) .grid { opacity:.57; position:absolute; inset-inline:0; top:148px; max-height:calc(100% - 148px); overflow:hidden; pointer-events:none; z-index:0 }
-.discovering .shelf-search .search { padding:0; min-height:0; height:18px; font:16px Arial; flex:1 }
 .discovering .search::-webkit-search-cancel-button { display:none }
 .discovering .scan-icon { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
 .clear-search { display:none }
@@ -2574,7 +2570,7 @@
     .eyebrow{letter-spacing:1.2px;text-transform:uppercase;font:bold 12px Arial;color:var(--muted);padding:16px 16px 6px}
     .eyebrow:not(:first-child){border-top:1px solid var(--line)}
     .foot{padding:15px 16px;border-top:1px solid var(--line);justify-content:center;color:var(--blue);font-size:14px;font-weight:bold}
-    .drop{width:685px;margin-left:auto;position:relative;box-shadow:var(--shadow);margin-top:-17px}
+    .drop{width:685px;margin-inline:auto;box-shadow:var(--shadow)}
     .drop .art{width:43px;height:64px}
     .drop .row{padding-block:10px}
     .drop .row:focus-visible,.drop .row:hover,.row.selected{background:color-mix(in srgb,var(--chip) 43%,var(--surface));box-shadow:inset 3px 0 var(--blue)}
@@ -2657,14 +2653,6 @@
 }
 [data-theme=dark] .discovery .rate b { color:#ffcb6b }
 @media(max-width:760px) {
-    .catalogue-shelf.discovering { width:calc(100% - 32px); padding-top:16px }
-    .discovering .shelf-heading h1 { font-size:23px }
-    .discovering .shelf-heading small { font-size:12px }
-    .discovering .shelf-toolbar { display:flex; flex-direction:column; align-items:stretch; gap:7px; margin:10px 0 12px; border:0 }
-    .discovering .shelf-nav { gap:11px; justify-content:space-between }
-    .discovering .shelf-nav a { font-size:12px; white-space:nowrap }
-    .discovering .shelf-search { margin:0 }
-    .discovering #random-book { font-size:12px; padding:7px 10px }
-    .discovering .grid,.discovery.split>.panel:first-child { display:none }
+    .discovery.split>.panel:first-child { display:none }
     .discovery.split { display:block }
 }

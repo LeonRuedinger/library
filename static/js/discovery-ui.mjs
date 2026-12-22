@@ -2,7 +2,7 @@ import { createSearchSession } from "./discovery-results.mjs";
 import { validISBN } from "./isbn-pages.mjs";
 
 export function setupDiscovery({ lang, shelves, providers, element: el, cover, providerIcons,
-  bookUrl, shelfUpdate, currentShelf, api, saved }) {
+  bookUrl, shelfUpdate, currentShelf, localBooks, api, saved }) {
   const t = (de, en) => lang === "de" ? de : en;
   const input = document.querySelector("#q");
   input.maxLength = 200;
@@ -110,9 +110,10 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
       rows.push(more);
     }
     message.textContent = session.pending ? (total ? "" : t("Suche läuft…", "Searching…"))
-      : session.failed ? t("Einige Quellen sind nicht erreichbar.", "Some sources are unavailable.")
-      : total ? "" : t("Keine Bücher gefunden.", "No books found.");
-    if (!total && !session.pending && session.failed) {
+      : session.error || (session.failures.size
+        ? t("Nicht erreichbar – ", "Unavailable – ") + [...session.failures].join(", ")
+        : total ? "" : t("Keine Bücher gefunden.", "No books found."));
+    if (!session.pending && (session.error || session.failures.size) && !discover.length) {
       rows.push(message, button("foot", t("Erneut versuchen", "Retry"), search));
       list.replaceChildren(...rows);
     } else {
@@ -139,7 +140,6 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     area.classList.toggle("split", !!selected);
     list.classList.toggle("drop", !selected);
     heading.textContent = selected ? t("Büchersuche", "Book search") : shelves[currentShelf()];
-    if (session && !selected) heading.append(el("small", "", document.querySelector("#n").textContent));
     area.replaceChildren(...(selected ? [list, selected.back, selected.card] : [list]));
     if (session) render();
   }
@@ -270,27 +270,43 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     }
     const sources = validISBN(query.replace(/[\s-]/g, "")) ? ["google"] : ["storytel","audible","bookbeat","google"];
     const accept = createSearchSession(query);
+    // Search the loaded shelf immediately, even when the Worker is offline.
+    // The full index from the Worker supersedes this snapshot on the first response.
+    const snapshot = localBooks().map(book => ({
+      ...book, series:book.series?.title, sequence:book.series?.sequence,
+      archived:currentShelf() === "archive", reading:currentShelf() === "reading",
+    }));
     const current = session = { controller:new AbortController(), pending:sources.length,
-      results:{ library:[], discover:[] } };
+      failures:new Set(), results:createSearchSession(query)({ query, matches:snapshot }) };
     layout();
     sources.forEach((name, i) => {
       const timer = setTimeout(async () => {
+        const label = providers[name] || "Google Books";
         try {
           if (cooldown.get(name) > Date.now()) {
-            current.failed = true;
+            current.failures.add(label);
             return;
           }
           const stage = await api("/search?" + new URLSearchParams({ q:query, providers:name }),
             "GET", undefined, current.controller.signal);
           if (!stage || session !== current) return;
           const source = stage.providers[name];
-          if (source.status !== "ok") current.failed = true;
+          if (source.status !== "ok") current.failures.add(label);
           if (source.retryAfter) cooldown.set(name, Date.now() + source.retryAfter * 1000);
           current.results = accept(stage);
-        } catch {
-          current.failed = true;
+        } catch (error) {
+          if (session !== current || current.controller.signal.aborted) return;
+          if (error.status === 404) {
+            current.error = t("Die Online-Suche fehlt im Worker (HTTP 404). Bitte den Worker aktualisieren.",
+              "Online search is missing from the Worker (HTTP 404). Please update the Worker.");
+            current.controller.abort();
+            current.pending = 1;
+          } else {
+            const status = error.status ? " (HTTP " + error.status + ")" : "";
+            current.error = t("Online-Suche fehlgeschlagen", "Online search failed") + status;
+          }
         } finally {
-          current.pending--;
+          current.pending = Math.max(0, current.pending - 1);
           if (session === current) render();
         }
       }, 300 * (i + 1));

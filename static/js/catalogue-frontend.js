@@ -47,9 +47,10 @@
     return destination === "reading" ? { reading: true } : { archived: destination === "archive" };
   }
 
-  let discovery;
+  let discovery, loadedShelf = [];
   function selectShelf() {
     discovery?.close();
+    loadedShelf = [];
     const query = new URLSearchParams(location.search);
     shelf = query.get("archived") === "1" ? "archive" : query.get("reading") === "1" ? "reading" : "active";
     if (shelf !== "archive") tracker.hide();
@@ -183,7 +184,7 @@
     if (method === "POST" && result.status === 409) return false;
     if (!result.ok) {
       const error = await result.json().catch(() => ({}));
-      throw new Error(error.error ? catalogueText(error.error) : messages.error);
+      throw Object.assign(new Error(error.error ? catalogueText(error.error) : messages.error), { status: result.status });
     }
     return result.json();
   }
@@ -627,6 +628,7 @@
   }
 
   function showShelf(books, payload) {
+    loadedShelf = books;
     const grid = document.querySelector(".grid");
     const search = document.getElementById("q");
     const counter = document.getElementById("n");
@@ -693,8 +695,6 @@
       }
       counter.textContent = visible === 1 ? counter.dataset.one ?? counter.dataset.t.replace("{n}", visible)
         : counter.dataset.t.replace("{n}", visible);
-      const searchCount = document.querySelector(".discovering h1 small");
-      if (searchCount) searchCount.textContent = counter.textContent;
       status.textContent = visible ? "" : messages.empty;
     }
     if (shelf === "archive") tracker.show(payload,filter);
@@ -1238,7 +1238,7 @@
     const { setupDiscovery } = await import("./discovery-ui.mjs" + entry.search);
     discovery = setupDiscovery({
       lang, shelves, providers, element, cover, providerIcons, bookUrl, shelfUpdate,
-      currentShelf: () => shelf,
+      currentShelf: () => shelf, localBooks: () => loadedShelf,
       api: (path, method, body, signal) => request(path, sessionStorage.getItem(tokenKey), method, body, signal),
       async saved(result, title, destination) {
         notify(catalogueText(result ? "Added" : "Already exists") + " · " + title);
