@@ -1,0 +1,170 @@
+{
+  "Silver & Poison – Das Elixier der Lügen": {
+    "storytel": {
+      "items": [
+        {
+          "title": "Silver & Poison, Band 1: Das Elixier der Lügen (Silver & Poison, 1)",
+          "authors": "Anne Lück",
+          "language": "de",
+          "series": ""
+        }
+      ]
+    },
+    "bookbeat": {
+      "items": [
+        {
+          "title": "Silver & Poison, Band 1: Das Elixier der Lügen (Silver & Poison, 1)",
+          "authors": "Anne Lück",
+          "language": "German",
+          "series": "Silver & Poison"
+        }
+      ]
+    },
+    "google": {
+      "items": [
+        {
+          "title": "Silver & Poison, Band 1: Das Elixier der Lügen (SPIEGEL-Bestseller)",
+          "authors": "Anne Lück",
+          "language": "de",
+          "series": ""
+        }
+      ]
+    },
+    "audible": {
+      "items": [
+        {
+          "title": "Das Elixier der Lügen – Silver & Poison 1",
+          "authors": "Anne Lück",
+          "language": "german",
+          "series": "Silver & Poison"
+        }
+      ]
+    }
+  },
+  "Die Dämmerung": {
+    "storytel": {
+      "items": [
+        {
+          "title": "Die Dämmerung (Art Mayer-Serie 2): Dieser Thriller von Bestsellerautor Marc Raabe bringt Sie um den Schlaf!",
+          "authors": "Marc Raabe",
+          "language": "de",
+          "series": ""
+        }
+      ]
+    },
+    "bookbeat": {
+      "items": [
+        {
+          "title": "Die Dämmerung (Art Mayer-Serie 2)",
+          "authors": "Marc Raabe",
+          "language": "German",
+          "series": "Art Mayer-Serie"
+        }
+      ]
+    },
+    "google": {
+      "items": [
+        {
+          "title": "Analysen expressionistischer Gedichte. \"Die Dämmerung\" (A. Lichtenstein), \"Weltende\" (Jakob v. Hoddis), \"Auf der Terrasse des Café Josty\" (P. Boldt) und \"Schöne Jugend“ (G. Benn)",
+          "authors": "Marvin Becker",
+          "language": "de",
+          "series": ""
+        }
+      ]
+    },
+    "audible": {
+      "items": [
+        {
+          "title": "Die Dämmerung (Art Mayer-Serie 2) – Dieser Thriller von Bestsellerautor Marc Raabe bringt Sie um den Schlaf!",
+          "authors": "Marc Raabe",
+          "language": "german",
+          "series": "Art Mayer"
+        }
+      ]
+    }
+  },
+  "Throne of Glass": {
+    "bookbeat": {
+      "items": [
+        {
+          "title": "Throne of Glass 1: Die Erwählte",
+          "authors": "Sarah J. Maas",
+          "language": "German",
+          "series": "Throne of Glass"
+        }
+      ]
+    },
+    "storytel": {
+      "items": [
+        {
+          "title": "Throne of Glass",
+          "authors": "Sarah J. Maas",
+          "language": "en",
+          "series": ""
+        }
+      ]
+    },
+    "google": {
+      "items": [
+        {
+          "title": "Throne of Glass – Erbin des Feuers – Roman | Die epische High-Fantasy-Saga über Magie, dunkle Mächte, Liebe und Verrat. Ein Muss für Fantasy-Fans!",
+          "authors": "Sarah J. Maas",
+          "language": "de",
+          "series": ""
+        }
+      ]
+    },
+    "audible": {
+      "items": [
+        {
+          "title": "Throne of Glass 1: Die Erwählte – Das Meisterwerk der modernen Fantasy in neuer Inszenierung",
+          "authors": "Sarah J. Maas, Ilse Layer — Translator",
+          "language": "german",
+          "series": ""
+        }
+      ]
+    }
+  },
+  "The Gingerbread Bakery": {
+    "storytel": {
+      "items": [
+        {
+          "title": "The Gingerbread Bakery",
+          "authors": "Laurie Gilmore",
+          "language": "en",
+          "series": ""
+        }
+      ]
+    },
+    "bookbeat": {
+      "items": [
+        {
+          "title": "The Gingerbread Bakery",
+          "authors": "Laurie Gilmore",
+          "language": "English",
+          "series": "Dream Harbor"
+        }
+      ]
+    },
+    "google": {
+      "items": [
+        {
+          "title": "The Gingerbread Bakery",
+          "authors": "Laurie Gilmore",
+          "language": "en",
+          "series": ""
+        }
+      ]
+    },
+    "audible": {
+      "items": [
+        {
+          "title": "The Gingerbread Bakery – The Dream Harbor, Book 5",
+          "authors": "Laurie Gilmore",
+          "language": "english",
+          "series": "The Dream Harbor"
+        }
+      ]
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { catalogueClient } from "./client.mjs";
@@ -14,7 +16,10 @@ test("discovery requires authentication and validates parameters before contacti
 });
 
 test("Storytel suggestions are cached and independent of later providers", async t => {
-  const { json } = catalogueClient();
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  t.after(() => db.close());
+  const { json } = catalogueClient(db);
   const calls = [];
   t.mock.method(globalThis, "fetch", async url => {
     calls.push(url.hostname);

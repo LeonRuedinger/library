@@ -3,7 +3,7 @@ import { validISBN, editionPages } from "../static/js/isbn-pages.mjs";
 import { favorites } from "./favorites.mjs";
 import { chooseGenre } from "./genres.mjs";
 import { genres } from "../static/js/genres.mjs";
-import { discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
+import { PROVIDER_HOSTS, providerLink, discoverAudiobookSeries, lookupSeriesEdition, lookupAvailability, providerCoverUrl, SERIES_PROVIDER_ORDER } from "./availability.mjs";
 import { deleteCatalogueBook, findRosterBook, loadSeriesRoster, optimizerSeriesMemberships, seriesMembership, seriesWorkKey } from "./series-roster.mjs";
 import { bookKey } from "./book-key.mjs";
 import { REFRESH_WEEK_MS, runScheduledRefresh } from "./scheduled-refresh.mjs";
@@ -132,27 +132,7 @@ const MAX_COVER_BYTES = 512 * 1024;
 const JPEG_PREFIX = "data:image/jpeg;base64,";
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
 
-const PROVIDER_HOSTS = {
-  audible: "audible.de",
-  bookbeat: "bookbeat.com",
-  storytel: "storytel.com",
-};
 const PROVIDER_STATUSES = new Set(["buy", "credit", "included", "purchase"]);
-
-function providerLink(provider, result) {
-  if (result.status !== "found" || !result.url) return null;
-  try {
-    const url = new URL(result.url);
-    const host = PROVIDER_HOSTS[provider];
-    if (url.protocol === "https:" && !url.username && !url.password &&
-        (url.hostname === host || url.hostname.endsWith("." + host))) {
-      return url.href;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 function savedCover(provider, url, snapshotValue) {
   const result = snapshot(snapshotValue);

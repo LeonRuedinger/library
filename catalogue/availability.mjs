@@ -496,6 +496,27 @@ function rankMatches(a, b) {
     Number(b.exactTitle) - Number(a.exactTitle) || b.score - a.score;
 }
 
+export const PROVIDER_HOSTS = {
+  audible: "audible.de",
+  bookbeat: "bookbeat.com",
+  storytel: "storytel.com",
+};
+
+export function providerLink(provider, result) {
+  if (result.status !== "found" || !result.url) return null;
+  try {
+    const url = new URL(result.url);
+    const host = PROVIDER_HOSTS[provider];
+    if (url.protocol === "https:" && !url.username && !url.password &&
+        (url.hostname === host || url.hostname.endsWith("." + host))) {
+      return url.href;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 const COVER_HOSTS = {
   audible: ["media-amazon.com", "ssl-images-amazon.com", "audible.com", "audible.de"],
   bookbeat: ["bookbeat.com", "bookbeat.se", "prod-bb-images.akamaized.net"],
@@ -517,7 +538,7 @@ export function providerCoverUrl(value, providers = Object.keys(COVER_HOSTS)) {
     ? url.href : null;
 }
 
-function providerDescription(...records) {
+export function providerDescription(...records) {
   for (const record of records) {
     if (!record) continue;
     for (const value of [record.publisher_summary, record.merchandising_summary,
@@ -531,7 +552,7 @@ function providerDescription(...records) {
   return null;
 }
 
-function coverFrom(provider, ...records) {
+export function coverFrom(provider, ...records) {
   for (const record of records) {
     if (!record) continue;
     const values = [
