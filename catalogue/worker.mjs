@@ -1,3 +1,4 @@
+import { searchBooks } from "./discovery.mjs";
 import { validISBN, editionPages } from "../static/js/isbn-pages.mjs";
 import { favorites } from "./favorites.mjs";
 import { chooseGenre } from "./genres.mjs";
@@ -1180,10 +1181,11 @@ export default {
     const refresh = url.pathname.match(/^\/catalogue\/([^/]+)\/availability$/);
     const storedCover = url.pathname.match(/^\/catalogue\/([^/]+)\/cover$/);
     const coverProxy = url.pathname === "/cover";
+    const discovery = url.pathname === "/search";
     const coverSearch = url.pathname === "/cover-search";
     const standalone = url.pathname === "/availability";
     const missingVolume = url.pathname === "/availability/missing-volume";
-    if (!favoriteRoute && !goalRoute && url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
+    if (!discovery && !favoriteRoute && !goalRoute && url.pathname !== "/catalogue" && !detail && !series && !refresh && !canonicalTitle && !about && !standalone && !missingVolume && !storedCover && !coverProxy && !coverSearch) {
       return json({ error: "Not found." }, 404);
     }
     if (!await requireAdmin(request, env)) {
@@ -1192,12 +1194,13 @@ export default {
     const methods = detail ? ["GET", "PATCH", "DELETE"]
       : favoriteRoute || goalRoute || refresh || canonicalTitle || about || standalone || missingVolume ? ["POST"]
       : series ? ["GET", "POST"]
-      : storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
+      : discovery || storedCover || coverProxy || coverSearch ? ["GET"] : ["GET", "POST"];
     if (!methods.includes(request.method)) {
       headers.set("Allow", [...methods, "OPTIONS"].join(", "));
       return json({ error: "Method not allowed." }, 405);
     }
     if (coverProxy) return downloadCover(url, headers, json);
+    if (discovery) return searchBooks(url, env, json);
     if (coverSearch) return searchCover(url, json);
     if (standalone) {
       let body;

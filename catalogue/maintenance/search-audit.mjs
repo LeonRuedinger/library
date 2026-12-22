@@ -1,3 +1,5 @@
+import { sources, candidates, discoveryRequest } from "../discovery.mjs";
+export { candidates };
 // Node 22+. Public discovery searches only. No library, D1 or detail requests.
 import { appendFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,44 +23,6 @@ const cases = [
   ["author", "Laurie Gilmore", /laurie gilmore/],
 ];
 
-const sources = {
-  google: ["https://www.googleapis.com/books/v1/volumes", q => ({
-    q, maxResults: 10, country: "DE", printType: "books",
-    fields: "totalItems,items(volumeInfo(title,subtitle,authors,language,industryIdentifiers))",
-  })],
-  audible: ["https://api.audible.de/1.0/catalog/products", keywords => ({
-    keywords, num_results: 10, products_sort_by: "Relevance", response_groups: "contributors,media,product_attrs,product_desc,product_extended_attrs,series",
-  })],
-  bookbeat: ["https://search-api.bookbeat.com/api/appsearch/books", query => ({
-    query, market: 49, v: 20, limit: 10, offset: 0, includeErotic: false,
-  })],
-  storytel: ["https://api.storytel.net/search/client/web", query => ({
-    query, store: "STHP-DE", searchFor: "books", includeFormats: "abook,ebook",
-  })],
-};
-
-function names(value) {
-  return [value].flat().map(x => typeof x === "string" ? x : x?.name || x?.displayname || x?.displayName)
-    .filter(Boolean).join(", ");
-}
-
-export function candidates(provider, data) {
-  const items = provider === "audible" ? data.products : provider === "bookbeat" ? data._embedded?.books
-    : provider === "google" && data.totalItems === 0 ? [] : data.items;
-  if (!Array.isArray(items)) throw Error("Unexpected response");
-  return items.filter(item => {
-    if (provider === "bookbeat") return item.audiobookisbn;
-    if (provider === "storytel") return item.formats?.some(f => f.type === "abook");
-    return true;
-  }).slice(0, 10).map(item => {
-    const b = item.volumeInfo ?? item;
-    const authors = names(b.authors) || names(b._embedded?.authors) || names(b.author) ||
-      names(b._embedded?.contributors?.filter(c => /^authors?$/i.test(c.role ?? c.type)));
-    const series = [b.series].flat().map(s => s?.title || s?.name).filter(Boolean).join(", ");
-    return { title: [b.title, b.subtitle].filter(Boolean).join(" – "), authors, language: b.language, series };
-  });
-}
-
 // A lexical proxy for discovery relevance, never an edition or availability check.
 function normalized(value) {
   return value.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
@@ -74,13 +38,7 @@ export function rank(items, kind, expected, author) {
 }
 
 export async function probe(provider, [kind, query, expected, author], key) {
-  const [base, params] = sources[provider];
-  const term = ["bookbeat", "storytel"].includes(provider)
-    ? query.replace(/[^\p{L}\p{N}]+/gu, " ").trim() : query;
-  const url = new URL(base);
-  url.search = new URLSearchParams(params(term));
-  const headers = { Accept: "application/json", "User-Agent": "library-audiobook-lookup/1.0" };
-  if (provider === "google" && key) headers["X-Goog-Api-Key"] = key;
+  const { url, headers } = discoveryRequest(provider, query, key);
   const row = { provider, kind, query };
   const start = performance.now();
   try {

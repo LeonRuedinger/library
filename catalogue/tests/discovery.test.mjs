@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { catalogueClient } from "./client.mjs";
+
+test("discovery requires authentication and validates parameters before contacting providers", async t => {
+  const { request } = catalogueClient();
+  const upstream = t.mock.method(globalThis, "fetch", () => { throw Error("Unexpected request"); });
+  assert.equal((await request("/search?q=Silver", "GET", undefined, false)).status, 401);
+  assert.equal((await request("/search?q=Silver", "POST")).status, 405);
+  for (const q of ["S&!", "a".repeat(201), "Silver&providers=constructor", "Silver&providers=google,other"]) {
+    assert.equal((await request("/search?q=" + q)).status, 400);
+  }
+  assert.equal(upstream.mock.callCount(), 0);
+});
+
+test("Storytel suggestions are cached and independent of later providers", async t => {
+  const { json } = catalogueClient();
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    calls.push(url.hostname);
+    if (url.hostname === "api.storytel.net") {
+      assert.equal(url.searchParams.get("query"), "Silver Poi");
+      return Response.json({ items: [{ title: "Silver & Poison", authors: ["Anne Lück"],
+        formats: [{ type: "abook" }], seriesInfo: { name: "Silver & Poison", orderInSeries: 1 } }] });
+    }
+    if (url.hostname === "api.audible.de") throw new DOMException("Slow", "TimeoutError");
+    if (url.hostname === "search-api.bookbeat.com") return new Response(null,
+      { status: 429, headers: { "Retry-After": "30" } });
+    return Response.json({ items: [{ volumeInfo: { title: "Silver & Poison",
+      industryIdentifiers: [{ type: "ISBN_13", identifier: "9780306406157" }] } }] });
+  });
+  const path = "/search?q=Silver%20%26%20Poi";
+  const first = await json(path);
+  assert.deepEqual(calls, ["api.storytel.net"]);
+  assert.equal(first.providers.storytel.items[0].sequence, "1");
+  const { providers } = await json(path + "&providers=storytel,audible,google,bookbeat,google");
+  assert.deepEqual(providers.storytel, first.providers.storytel);
+  assert.equal(providers.audible.status, "timeout");
+  assert.equal(providers.google.items[0].isbn, "9780306406157");
+  assert.equal(providers.bookbeat.status, "limited");
+  const next = await json("/search?q=Silver&providers=bookbeat");
+  assert.equal(next.providers.bookbeat.status, "limited");
+  assert.equal(calls.length, 4);
+});
