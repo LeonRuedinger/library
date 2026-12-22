@@ -36,3 +36,15 @@ test("quota failures remain distinct from misses and keys only go to Google", as
   assert.deepEqual(summarize([...rows, { ms: 100, rank: 2 }, { ms: 120, rank: 5 }]).successful, 3);
   assert.equal(summarize(rows).medianMs, rows[1].ms);
 });
+
+test("homonyms require the intended author and missing titles flag an invalid probe", async t => {
+  const items = ["Marvin Becker", "Marc Raabe"].map(authors => ({ title: "Die Dämmerung", authors }));
+  assert.equal(rank(items, "full", /die dammerung/, /marc raabe/), 2);
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.ok(url.searchParams.get("response_groups").includes("product_desc"));
+    return Response.json({ products: [{ authors: [{ name: "Anne Lück" }] }] });
+  });
+  const result = await probe("audible", ["author", "Anne Lück", /anne luck/]);
+  assert.equal(result.error, "Missing titles");
+  assert.equal(summarize([result]).successful, 0);
+});

@@ -7,17 +7,17 @@ import { setTimeout as pause } from "node:timers/promises";
 const silver = /silver (?:and )?poison|elixier der lugen/;
 const bakery = /gingerbread bakery/;
 const cases = [
-  ["partial", "Silver & Poi", silver],
-  ["series", "Silver & Poison", silver],
-  ["full", "Silver & Poison – Das Elixier der Lügen", /elixier der lugen/],
-  ["typo", "Das Elixier der Lüge", /elixier der lugen/],
+  ["partial", "Silver & Poi", silver, /anne luck/],
+  ["series", "Silver & Poison", silver, /anne luck/],
+  ["full", "Silver & Poison – Das Elixier der Lügen", /elixier der lugen/, /anne luck/],
+  ["typo", "Das Elixier der Lüge", /elixier der lugen/, /anne luck/],
   ["author", "Anne Lück", /anne luck/],
-  ["partial", "Die Damme", /die dammerung/],
-  ["full", "Die Dämmerung", /die dammerung/],
-  ["series", "Throne of Glass", /throne of glass/],
-  ["partial", "The Gingerbr", bakery],
-  ["full", "The Gingerbread Bakery", bakery],
-  ["typo", "Gingerbred Bakery", bakery],
+  ["partial", "Die Damme", /die dammerung/, /marc raabe/],
+  ["full", "Die Dämmerung", /die dammerung/, /marc raabe/],
+  ["series", "Throne of Glass", /throne of glass/, /sarah j maas/],
+  ["partial", "The Gingerbr", bakery, /laurie gilmore/],
+  ["full", "The Gingerbread Bakery", bakery, /laurie gilmore/],
+  ["typo", "Gingerbred Bakery", bakery, /laurie gilmore/],
   ["author", "Laurie Gilmore", /laurie gilmore/],
 ];
 
@@ -27,7 +27,7 @@ const sources = {
     fields: "totalItems,items(volumeInfo(title,subtitle,authors,language,industryIdentifiers))",
   })],
   audible: ["https://api.audible.de/1.0/catalog/products", keywords => ({
-    keywords, num_results: 10, products_sort_by: "Relevance", response_groups: "contributors,product_attrs,series",
+    keywords, num_results: 10, products_sort_by: "Relevance", response_groups: "contributors,media,product_attrs,product_desc,product_extended_attrs,series",
   })],
   bookbeat: ["https://search-api.bookbeat.com/api/appsearch/books", query => ({
     query, market: 49, v: 20, limit: 10, offset: 0, includeErotic: false,
@@ -60,16 +60,20 @@ export function candidates(provider, data) {
 }
 
 // A lexical proxy for discovery relevance, never an edition or availability check.
-export function rank(items, kind, expected) {
+function normalized(value) {
+  return value.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function rank(items, kind, expected, author) {
   const index = items.findIndex(b => {
     const value = kind === "author" ? b.authors : kind === "series" ? b.title + " " + b.series : b.title;
-    return expected.test(value.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
-      .replace(/[^a-z0-9]+/g, " ").trim());
+    return expected.test(normalized(value)) && (!author || author.test(normalized(b.authors)));
   });
   return index < 0 ? null : index + 1;
 }
 
-export async function probe(provider, [kind, query, expected], key) {
+export async function probe(provider, [kind, query, expected, author], key) {
   const [base, params] = sources[provider];
   const term = ["bookbeat", "storytel"].includes(provider)
     ? query.replace(/[^\p{L}\p{N}]+/gu, " ").trim() : query;
@@ -87,7 +91,8 @@ export async function probe(provider, [kind, query, expected], key) {
       await res.body?.cancel();
     } else {
       const items = candidates(provider, await res.json());
-      Object.assign(row, { count: items.length, rank: rank(items, kind, expected), top: items.slice(0, 3) });
+      if (items.length && items.every(item => !item.title.trim())) row.error = "Missing titles";
+      Object.assign(row, { count: items.length, rank: rank(items, kind, expected, author), top: items.slice(0, 3) });
     }
   } catch (e) {
     row.error = e.message === "Unexpected response" ? e.message : e.cause?.code || e.name;
@@ -106,11 +111,13 @@ export function summarize(rows) {
 }
 
 async function audit() {
-  const file = resolve("search-audit.jsonl");
+  const only = process.argv[2];
+  if (only && !Object.hasOwn(sources, only)) throw Error("Choose google, audible, bookbeat or storytel");
+  const file = resolve(only ? `search-audit-${only}.jsonl` : "search-audit.jsonl");
   const key = process.env.GOOGLE_BOOKS_API_KEY;
   writeFileSync(file, "");
   console.log("Writing", file, "· Google Books key", key ? "supplied" : "absent");
-  const results = Object.fromEntries(Object.keys(sources).map(name => [name, []]));
+  const results = Object.fromEntries((only ? [only] : Object.keys(sources)).map(name => [name, []]));
   const stopped = new Set();
   for (const test of cases) {
     const active = Object.keys(results).filter(name => !stopped.has(name));

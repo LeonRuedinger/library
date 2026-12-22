@@ -13,3 +13,4 @@ edition-audit.json
 edition-audit.json.tmp
 
 search-audit.jsonl
+search-audit-*.jsonl
