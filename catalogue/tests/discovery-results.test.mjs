@@ -247,3 +247,29 @@ test("a discovery ASIN survives title search misses and is verified before savin
   assert.equal(db.prepare("SELECT url FROM book_availability WHERE provider='audible'").get().url,
     "https://www.audible.de/pd/"+asin);
 });
+
+test("the first volume can share its series title and be outside Audible's first ten hits", async t => {
+  const title = "A Court of Thorns and Roses", author = "Sarah J. Maas";
+  const product = { title, subtitle:"Book One", authors:[{name:author}], language:"english",
+    asin:"B000RIGHT1", series:[{title,sequence:"1"}] };
+  assert.equal(candidates("audible",{products:[product]})[0].title,title);
+  const hits = Array.from({length:10},(_,i) => ({...product, asin:"B000WRONG"+i,
+    title:i % 2 ? title+" [Dramatized Adaptation]" : title, subtitle:"",
+    series:[{title,sequence:i % 2 ? "1" : "2"}]}));
+  const calls = [];
+  t.mock.method(globalThis,"fetch", async input => {
+    const url = new URL(input);
+    if (url.hostname === "api.storytel.net") return Response.json({items:[]});
+    if (url.hostname === "search-api.bookbeat.com") return Response.json({_embedded:{books:[]}});
+    if (url.pathname.endsWith(product.asin)) return Response.json({product});
+    const params = url.searchParams;
+    calls.push(params);
+    return Response.json({products:[...hits, product].slice(0,Number(params.get("num_results")))});
+  });
+  const result = await catalogueClient().json("/availability","POST",{
+    title,author,language:"en",series:title,sequence:"1",
+  });
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].get("author"),author);
+  assert.equal(result.audible.url,"https://www.audible.de/pd/"+product.asin);
+});

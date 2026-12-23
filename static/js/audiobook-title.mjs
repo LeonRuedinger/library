@@ -36,6 +36,12 @@ export function audibleVolume(title, subtitle, series) {
     const number = label.slice(name.length + 1).match(/^(?:(?:book|band|teil|folge|volume|vol) )?(\d+)$/u);
     return !!number && (!series.sequence || Number(series.sequence) === Number(number[1]));
   }
+  // Volume one can be named after the series. Audible also uses subtitles
+  // for edition labels, which are not the title of a different volume.
+  if (clean(primary) === name && Number(series.sequence) === 1 &&
+      /^(?:(?:book|band|teil|volume|vol) (?:1|one|eins)|(?:[0-9]+(?:st|nd|rd|th) )?anniversary (?:edition|recording)|unabridged|ungekürzt)$/u.test(clean(secondary))) {
+    return primary;
+  }
   if (secondary && isLabel(primary) && !isLabel(secondary) &&
       !/^(?:unabridged|ungekürzt|a novel|roman)$/iu.test(secondary)) return secondary;
   const pieces = primary.split(/\s+[–—-]\s+|:\s+/u);

@@ -19,7 +19,7 @@ const API_GROUPS = [
   "series"
 ];
 
-async function audibleApiProducts(title, signal, keywords = false) {
+async function audibleApiProducts(title, signal, keywords = false, author = "") {
   let lastError;
 
   for (const groups of [
@@ -30,7 +30,8 @@ async function audibleApiProducts(title, signal, keywords = false) {
   ]) {
     const params = new URLSearchParams({
       [keywords ? "keywords" : "title"]: title,
-      num_results: "10",
+      ...(author && { author }),
+      num_results: author ? "40" : "10",
       products_sort_by: "Relevance",
       response_groups: groups.join(",")
     });
@@ -919,13 +920,20 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace, con
     }
     // Title search misses subtitles. Repeat the keyword search used in discovery
     // and require an exact volume, credited author, language and recording.
-    if (!best && context?.series && author && expectedLanguage) {
-      const query = normalizeMatch(title).startsWith(normalizeMatch(context.series))
+    const firstVolume = Number(context?.sequence) === 1;
+    if (!best && (context?.series || firstVolume) && author && expectedLanguage) {
+      // A series title can fill the first page with sequels and split recordings.
+      // Scope the retry by author instead of repeating the same ten candidates.
+      const sharedTitle = normalizeMatch(title) === normalizeMatch(context.series);
+      const query = !context.series || normalizeMatch(title).startsWith(normalizeMatch(context.series))
         ? title : context.series + " " + title;
-      const extra = await audibleApiProducts(query, signal, true);
+      const extra = await audibleApiProducts(query, signal, true, firstVolume || sharedTitle ? author : "");
       const candidates = audibleApiScored(extra, title, author, expectedLanguage);
       best = candidates.find(verifiedVolume);
-      trace?.push({ query, returned: extra.length, scored: candidates.length, matched: !!best });
+      trace?.push({ query, returned: extra.length, scored: candidates.length, matched: !!best,
+        candidates:candidates.slice(0, 6).map(m => ({ title:m.title, language:m.lang,
+          sequence:m.series?.sequence, exactAuthor:m.exactAuthor, exactTitle:m.exactTitle,
+          compatible:compatible(m), score:+m.score.toFixed(3) })) });
     }
     let matchedAlias = false;
     const alias = audibleTitleAlias(title);
