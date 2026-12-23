@@ -62,3 +62,37 @@ test("Storytel suggestions are cached and independent of later providers", async
   assert.equal(next.providers.bookbeat.status, "limited");
   assert.equal(calls.length, 4);
 });
+
+test("retry uses signed results for completed providers and recovers missing BookBeat plan details", async t => {
+  const calls = [];
+  const { json } = catalogueClient();
+  const body = {title:"Shadowed Wings",author:"Karen A. Moon",language:"de"};
+  let attempt = 0;
+  t.mock.method(globalThis,"fetch", async input => {
+    const host = new URL(input).hostname;
+    calls.push(host);
+    if (host === "api.audible.de") return Response.json({products:[]});
+    if (host === "api.storytel.net") return Response.json({totalItems:0});
+    if (host === "edge.bookbeat.com") return Response.json({audiobooksinglesale:null});
+    if (++attempt === 1) return new Response(null,{status:503});
+    return Response.json({_embedded:{books:[{...body,id:123,audiobookisbn:"123",
+      shareUrl:"https://www.bookbeat.com/de/book/123"}]}});
+  });
+  const first = await json("/availability","POST",body);
+  assert.equal(first.bookbeat.status,"unknown");
+  assert.equal(first.storytel.status,"not_found");
+  calls.length = 0;
+  const next = await json("/availability","POST",{...body,retryReceipt:first.receipt});
+  assert.deepEqual(calls,["search-api.bookbeat.com","edge.bookbeat.com"]);
+  assert.equal(next.bookbeat.availability,"included");
+  assert.equal(next.audible.status,"not_found");
+  calls.length = 0;
+  await json("/availability","POST",{...body,title:"Different",retryReceipt:next.receipt});
+  assert.ok(calls.includes("api.audible.de"));
+});
+
+test("BookBeat needs explicit evidence before treating a missing list as empty", async () => {
+  const { bookbeatBooks } = await import("../availability.mjs");
+  assert.deepEqual(bookbeatBooks({page:{totalElements:0}}),[]);
+  assert.throws(() => bookbeatBooks({error:"offline"}));
+});

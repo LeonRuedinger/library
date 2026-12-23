@@ -62,6 +62,14 @@ def build(out, worker, lang, bilingual=True):
         script_digest.update(script.name.encode("utf-8"))
         script_digest.update(script.read_bytes())
     script_version = script_digest.hexdigest()[:16]
+    # ES module imports do not inherit the entry script's release query.
+    # Pin the ranking and parsing modules to the same build as the search UI.
+    for name in ("discovery-ui.mjs", "discovery-results.mjs"):
+        module = out / "static/js" / name
+        source = module.read_text(encoding="utf-8")
+        module.write_text(re.sub(
+            r'(from "\./[a-z-]+\.mjs)"', rf'\1?v={script_version}"', source
+        ), encoding="utf-8")
 
     def write(path, title, body, scripts=("catalogue-frontend",), root="", external=()):
         language_controls = ""

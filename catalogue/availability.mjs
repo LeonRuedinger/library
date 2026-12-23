@@ -169,6 +169,14 @@ async function audibleSeriesMembers(bookAsin, signal) {
   return asins.map(asin => ({ ...byAsin.get(asin), ...metadata.get(asin) }));
 }
 
+// Empty HAL pages may omit _embedded. Missing data without an explicit
+// zero count is still a failed lookup, never evidence of unavailability.
+export function bookbeatBooks(data) {
+  if (Array.isArray(data?._embedded?.books)) return data._embedded.books;
+  if (data?.page?.totalElements === 0 || data?.totalElements === 0) return [];
+  throw new Error("Unexpected BookBeat response structure");
+}
+
 async function bookbeatApiBooks(title, signal) {
   const params = new URLSearchParams({
     includeErotic: "false",
@@ -211,13 +219,7 @@ async function bookbeatApiBooks(title, signal) {
     );
   }
 
-  if (!Array.isArray(data._embedded?.books)) {
-    throw new Error(
-      `Unexpected BookBeat response structure: ${text.slice(0, 500)}`
-    );
-  }
-
-  return data._embedded.books;
+  return bookbeatBooks(data);
 }
 
 async function storytelApiBooks(title, signal) {
@@ -260,6 +262,7 @@ async function storytelApiBooks(title, signal) {
     );
   }
 
+  if (!Array.isArray(data.items) && data.totalItems === 0) return [];
   if (!Array.isArray(data.items)) {
     throw new Error("Unexpected Storytel response structure.");
   }
@@ -660,6 +663,11 @@ function audibleApiScored(products, title, author, expectedLanguage, seriesAsin)
   return results.sort(rankMatches);
 }
 
+export function bookbeatPlan(book) {
+  if (book.audiobooksinglesale === null) return "included";
+  return Object.hasOwn(book, "audiobooksinglesale") ? "purchase" : "unknown";
+}
+
 function bookbeatApiScored(books, title, author, expectedLanguage) {
   const results = [];
 
@@ -694,16 +702,7 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
       candidateText
     );
 
-    // Only an explicit null or object is meaningful.
-    let status = "unknown";
-
-    if (
-      Object.prototype.hasOwnProperty.call(book, "audiobooksinglesale")
-    ) {
-      status = book.audiobooksinglesale === null
-        ? "included"
-        : "purchase";
-    }
+    const status = bookbeatPlan(book);
 
     results.push({
       id: book.id,
@@ -713,7 +712,7 @@ function bookbeatApiScored(books, title, author, expectedLanguage) {
       exactAuthor: isExactAuthor(author, authors),
       cover: coverFrom("bookbeat", book),
       description: providerDescription(book),
-      url: book.shareurl,
+      url: book.shareurl || book.shareUrl,
       durationMinutes: Number(book.audiobooklength) > 0 ? Number(book.audiobooklength) / 60 : null,
       rating: Number(book.grade) > 0 ? Number(book.grade) : null,
       series: book.series?.name
@@ -751,6 +750,8 @@ async function bookbeatApiBookDetails(id, signal) {
 
   return {
     ...genreData(data.genres ?? data.book?.genres),
+    availability: bookbeatPlan(data.book ?? data),
+    url: providerLink("bookbeat", {status:"found", url:data.book?.shareurl || data.book?.shareUrl || data.shareurl || data.shareUrl}),
     cover: coverFrom("bookbeat", data),
     description: providerDescription(data, data.book),
     durationMinutes: Number(data.audiobooklength) > 0
@@ -798,7 +799,7 @@ function storytelApiScored(items, title, author, expectedLanguage) {
         wrongAuthor,
         cover: coverFrom("storytel", format, item),
         description: providerDescription(format, item),
-        url: item.shareUrl,
+        url: item.shareUrl || item.shareurl,
         durationMinutes: (
           Number(item.duration?.hours || 0) * 60 +
           Number(item.duration?.minutes || 0) +
@@ -1030,6 +1031,7 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace, con
     console.error("Audible availability lookup failed:", error?.message || String(error));
     return {
       status: "unknown",
+      reason: signal.aborted ? "timeout" : String(error?.message).match(/HTTP [0-9]{3}/)?.[0],
       message: "Audible could not be checked."
     };
   }
@@ -1073,6 +1075,7 @@ async function lookupStorytel(title, author, expectedLanguage, signal, trace) {
     console.error("Storytel availability lookup failed:", error?.message || String(error));
     return {
       status: "unknown",
+      reason: signal.aborted ? "timeout" : String(error?.message).match(/HTTP [0-9]{3}/)?.[0],
       message: "Storytel could not be checked."
     };
   }
@@ -1099,6 +1102,8 @@ async function lookupBookbeat(title, author, expectedLanguage, signal, trace) {
       try {
         const details = await bookbeatApiBookDetails(best.id, signal);
         ({genreIds, genreLabels} = details);
+        if (best.status === "unknown") best.status = details.availability;
+        best.url ||= details.url;
         durationMinutes = details.durationMinutes ?? durationMinutes;
         cover ||= details.cover;
         description = details.description || description;
@@ -1130,6 +1135,7 @@ async function lookupBookbeat(title, author, expectedLanguage, signal, trace) {
     console.error("BookBeat availability lookup failed:", error?.message || String(error));
     return {
       status: "unknown",
+      reason: signal.aborted ? "timeout" : String(error?.message).match(/HTTP [0-9]{3}/)?.[0],
       message: "BookBeat could not be checked."
     };
   }
@@ -1180,7 +1186,7 @@ export async function lookupAvailability(title, author, language, seriesMatches 
     seriesMatches.bookbeat ?? lookupBookbeat(lookupTitle, author, expectedLanguage, signal, traces.bookbeat),
   ]);
   const results = { audible, storytel, bookbeat };
-  if (storytel.status === "found" && chooseGenre({bookbeat}) === null) {
+  if (storytel.status === "found" && !storytel.genreLabels && chooseGenre({bookbeat}) === null) {
     storytel.genreLabels = await storytelGenres(storytel.url,signal).catch(() => []);
   }
   for (const [key, trace] of Object.entries(traces)) {

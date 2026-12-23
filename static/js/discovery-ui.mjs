@@ -59,8 +59,12 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
   function availability(book, data) {
     return Object.keys(providers).map(provider => {
       const item = data?.[provider];
-      if (item?.status === "found") return { ...item, provider, status:item.availability };
       const direct = book.availability.find(entry => entry.provider === provider);
+      if (item?.status === "found" && item.url) {
+        const status = item.availability;
+        if (["included","credit","purchase"].includes(status) || !direct?.url || direct.url !== item.url)
+          return { ...item, provider, status };
+      }
       if (direct?.url) return direct;
       return item?.status === "not_found" ? { provider, status:"none" } : { provider };
     });
@@ -84,13 +88,24 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
       series:book.series, sequence:book.sequence };
   }
 
-  // One lookup per recording and query. Reuse its signed receipt on selection.
-  function check(book) {
+  function unresolved(item) {
+    return item.status !== "none" && (!item.url || !["included","purchase","credit"].includes(item.status));
+  }
+
+  // Share in-flight checks. Reopening an incomplete result retries missing
+  // providers using the signed receipt, without starting a background loop.
+  function check(book, retry = false) {
     const current = session;
     const body = metadata(book);
     const key = JSON.stringify(body);
+    const previous = current.checked.get(key);
+    if (retry && current.checked.has(key) && availability(book, previous).some(unresolved)) {
+      current.checks.delete(key);
+      current.checked.delete(key);
+      if (previous?.receipt) body.retryReceipt = previous.receipt;
+    }
     if (!current.checks.has(key)) {
-      const promise = api("/availability", "POST", body, current.controller.signal).catch(() => null);
+      const promise = api("/availability", "POST", body, current.controller.signal).catch(() => previous ?? null);
       current.checks.set(key, promise);
       promise.then(data => {
         if (session !== current) return;
@@ -103,9 +118,29 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     return current.checks.get(key);
   }
 
+  function searchIcons(book, services, data) {
+    const icons = providerIcons(services, book.title, false, false);
+    for (const item of services.filter(unresolved)) {
+      const icon = icons.querySelector(".provider-" + item.provider);
+      const pending = data === undefined && book.author;
+      const reason = data?.[item.provider]?.reason;
+      const label = pending ? t("Wird geprüft…", "Checking…")
+        : item.url ? t("Abo-Status unbekannt", "Plan unknown")
+        : reason === "timeout" ? t("Zeitüberschreitung", "Timed out")
+        : reason === "HTTP 429" ? t("Anfragelimit erreicht", "Rate limited")
+        : reason || t("Prüfung fehlgeschlagen", "Check failed");
+      icon.dataset.label = label;
+      icon.title = providers[item.provider] + " · " + label;
+      icon.setAttribute("aria-label", icon.title);
+      const marker = icon.querySelector(".provider-unknown-marker");
+      if (marker && (pending || !item.url)) marker.textContent = pending ? "…" : "!";
+    }
+    return icons;
+  }
+
   function indicators(book) {
     const data = session.checked.get(JSON.stringify(metadata(book)));
-    const icons = providerIcons(availability(book, data), book.title, false, false);
+    const icons = searchIcons(book, availability(book, data), data);
     icons.classList.add("ind");
     return icons;
   }
@@ -119,7 +154,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
       if (current.running >= 2) break;
       const book = current.results.discover.find(item => item.key === node.dataset.key);
       if (!book?.author || current.checks.has(JSON.stringify(metadata(book)))) continue;
-      if (availability(book).every(item => item.url && item.status !== "unknown")) continue;
+      if (!availability(book).some(unresolved)) continue;
       current.running++;
       check(book).finally(() => {
         current.running--;
@@ -269,7 +304,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
   async function verifySelection(view) {
     view.metadata = metadata(view.book);
     view.data = undefined;
-    const pending = view.check = check(view.book);
+    const pending = view.check = check(view.book, true);
     const data = await pending;
     if (view !== selected || view.check !== pending) return;
     view.data = data;
@@ -295,17 +330,24 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     field(t("Umfang", "Length"), book.pages && book.pages + t(" Seiten", " pages"));
     field(t("Hörbuchdauer", "Duration"), minutes && Math.floor(minutes / 60) + t(" Std. ", " h ") + minutes % 60 + t(" Min.", " min"));
     content.replaceChildren(top, meta, el("h3", "", t("Hörbuch", "Audiobook")));
-    const icons = providerIcons(services, book.title, false, false);
+    const icons = searchIcons(book, services, data);
     for (const [key, name] of Object.entries(providers)) {
       const icon = icons.querySelector(".provider-" + key);
       const state = icon.classList;
       const label = state.contains("included") ? t("Im Abo enthalten", "Included")
         : state.contains("purchase") ? t("Kauf erforderlich", "Purchase required")
         : state.contains("unavailable") ? t("Nicht verfügbar", "Unavailable")
-        : data === undefined ? t("Wird geprüft…", "Checking…") : t("Unbekannt", "Unknown");
+        : icon.dataset.label || t("Unbekannt", "Unknown");
       const service = el("div", "service");
       service.append(icon, name, el("span", "", label));
       content.append(service);
+    }
+    if (book.author && data !== undefined && services.some(unresolved)) {
+      content.append(button("retry-availability", t("Erneut prüfen", "Retry check"), () => {
+        if (saving || selected !== view) return;
+        verifySelection(view);
+        details(view);
+      }));
     }
     view.add.disabled = saving || !book.author;
     if (!book.author) view.error.textContent = t("Autor fehlt. Bitte manuell hinzufügen.", "Missing author. Add manually.");

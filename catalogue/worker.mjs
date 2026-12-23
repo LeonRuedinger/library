@@ -1207,7 +1207,17 @@ export default {
         audibleAsin: typeof body.audibleAsin === "string" && /^[A-Z0-9]{10}$/i.test(body.audibleAsin)
           ? body.audibleAsin : null,
       };
-      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang, seriesMatches, false, context);
+      // Only a signed preview for this same book may supply completed checks.
+      const prior = await readSignedPayload(body.retryReceipt, env.ADMIN_TOKEN_SECRET, "availability-preview");
+      const completed = { ...seriesMatches };
+      if (prior && prior.metadata.title === metadata.title && prior.metadata.author === metadata.author &&
+          prior.metadata.lang === metadata.lang) {
+        for (const [provider, item] of Object.entries(prior.results)) {
+          if (item.status === "not_found" || (providerLink(provider, item) &&
+              ["credit", "included", "purchase"].includes(item.availability))) completed[provider] = item;
+        }
+      }
+      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang, completed, false, context);
       const receipt = await signPayload({
         purpose: "availability-preview", exp: Math.floor(Date.now() / 1000) + 600,
         metadata, checkedAt, results,

@@ -1,6 +1,6 @@
 import { audibleVolume } from "../static/js/audiobook-title.mjs";
 import { mergeSearch } from "../static/js/discovery-results.mjs";
-import { coverFrom, providerDescription, providerLink } from "./availability.mjs";
+import { bookbeatBooks, bookbeatPlan, coverFrom, providerDescription, providerLink } from "./availability.mjs";
 import { genreData } from "./genres.mjs";
 import { validISBN, pageCount } from "../static/js/isbn-pages.mjs";
 
@@ -40,9 +40,7 @@ function audioFields(provider, book) {
     fields.durationMinutes = Number(hours) * 60 + Number(minutes) + Number(seconds) / 60;
     fields.rating = Number(book.averageRating);
   } else if (provider === "bookbeat") {
-    if (Object.hasOwn(book, "audiobooksinglesale")) {
-      fields.availability = book.audiobooksinglesale === null ? "included" : "purchase";
-    }
+    fields.availability = bookbeatPlan(book);
     fields.durationMinutes = Number(book.audiobooklength) / 60;
     fields.rating = Number(book.grade);
   } else {
@@ -81,8 +79,8 @@ function printFields(book) {
 }
 
 export function candidates(provider, data) {
-  const items = provider === "audible" ? data.products : provider === "bookbeat" ? data._embedded?.books
-    : provider === "google" && data.totalItems === 0 ? [] : data.items;
+  const items = provider === "audible" ? data.products : provider === "bookbeat" ? bookbeatBooks(data)
+    : data.totalItems === 0 ? [] : data.items;
   if (!Array.isArray(items)) throw Error("Unexpected response");
   return items.filter(item => {
     if (provider === "bookbeat") return item.audiobookisbn;
