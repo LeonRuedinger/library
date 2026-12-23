@@ -15,7 +15,9 @@ const { library, discover } = accept(response);
 ```
 
 Create a new session whenever the input changes. Ignore old requests and
-render using each row's stable `key`. The first stage ranks by relevance.
+render using each row's stable `key`. Within each section, exact displayed titles come first, then titles starting with
+the query, then titles containing it, then metadata-only matches. An exact ISBN
+takes priority. Later providers can promote a stronger title match.
 Later stages enrich existing rows. Series results reorder by volume, with dramatized editions after standard editions. Separate recording segments retain their own links and ratings.
 The Worker also returns the single-stage ranking in `response.results`.
 The original provider groups and matched local rows are in `providers`

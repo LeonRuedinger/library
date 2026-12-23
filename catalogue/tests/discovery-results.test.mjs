@@ -36,10 +36,11 @@ test("German series results, translator credits and homonyms from the audit", ()
   assert.equal(discover[1].author, "Marvin Becker");
   const throne = mergeSearch("Throne of Glass", audit["Throne of Glass"]).discover;
   assert.equal(throne.length, 3);
-  assert.equal(throne[0].title, "Die Erwählte");
-  assert.equal(throne[0].language, "de");
-  assert.deepEqual(throne[0].providers, ["bookbeat", "audible"]);
-  assert.ok(throne.some(hit => hit.language === "en"));
+  assert.equal(throne[0].title, "Throne of Glass");
+  assert.equal(throne[0].language, "en");
+  const german = throne.find(hit => hit.title === "Die Erwählte");
+  assert.equal(german.language, "de");
+  assert.deepEqual(german.providers, ["bookbeat", "audible"]);
   const bakery = mergeSearch("Gingerbred Bakery", audit["The Gingerbread Bakery"]).discover;
   assert.equal(bakery.length, 1);
   assert.equal(bakery[0].providers.length, 4);
@@ -301,4 +302,25 @@ test("German edition with an English display title resolves only the unique Germ
   assert.equal((await lookup()).url,"https://www.audible.de/pd/"+de.asin);
   records.push({...de,asin:"B000OTHER5"});
   assert.equal((await lookup()).status,"not_found");
+});
+
+test("A court title hits outrank Shadowed Wings even when its series is embedded in the raw title", () => {
+  const query = "A court";
+  const accept = createSearchSession(query);
+  const series = "A Court of Darkness and Shadows";
+  const shadow = {title:series+" 1: Shadowed Wings", series, authors:"Karen A. Moon", language:"de"};
+  const court = {title:"A Court of Silver Flames", sequence:"5", authors:"Sarah J. Maas", language:"en"};
+  accept({query, providers:{storytel:results(shadow)}});
+  const rows = accept({query,providers:{audible:results(court,{...court,title:"Inside a court of magic"})}}).discover;
+  assert.deepEqual(rows.map(b=>b.title),[court.title,"Inside a court of magic","Shadowed Wings"]);
+});
+
+test("late title matches beat exact series labels in both sections without volume numbers", () => {
+  const query = "Winter";
+  const accept = createSearchSession(query);
+  const series = {...book,series:query};
+  const title = {...book,title:"Winter Town"};
+  accept({query,providers:{storytel:results(series)},matches:[{...series,id:"one",authors:"Other"}]});
+  const next = accept({query,providers:{google:results(title)},matches:[{...title,id:"two",authors:"Other"}]});
+  for (const rows of [next.library,next.discover]) assert.deepEqual(rows.map(b=>b.title),[title.title,series.title]);
 });

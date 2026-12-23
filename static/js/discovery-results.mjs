@@ -97,6 +97,14 @@ function sameWork(a, b) {
   return !a.omnibus && near(x, y);
 }
 
+// Provider strings can start with a series label. Rank the title readers see.
+function titleRank(result, query, isbn) {
+  if (isbn && result.isbn === isbn) return 4;
+  const title = fold(result.title);
+  if (!query) return 0;
+  return title === query ? 3 : title.startsWith(query) ? 2 : title.includes(query) ? 1 : 0;
+}
+
 function relevance(b, q, isbn) {
   if (isbn && b.isbn === isbn) return 7;
   if (!q) return 0;
@@ -217,7 +225,8 @@ export function mergeSearch(query, providers, library = []) {
       row.part = Number(row.result.sequence);
     }
   }
-  rows.sort((a,b) => Number(a.result.dramatized) - Number(b.result.dramatized) || b.score - a.score ||
+  for (const row of rows) row.titleRank = titleRank(row.result, q, isbn);
+  rows.sort((a,b) => b.titleRank - a.titleRank || Number(a.result.dramatized) - Number(b.result.dramatized) || b.score - a.score ||
     Number(b.result.language === "de") - Number(a.result.language === "de") ||
     a.part - b.part || a.result.segment - b.result.segment ||
     b.result.providers.length - a.result.providers.length || a.position - b.position);
@@ -229,6 +238,9 @@ export function mergeSearch(query, providers, library = []) {
 // ordering matters, otherwise preserve click targets as results arrive.
 export function createSearchSession(query) {
   query = query.trim().replace(/\s+/gu, " ");
+  const q = fold(query);
+  const digits = query.replace(/[\s-]/g, "");
+  const isbn = validISBN(digits) ? digits : null;
   const providers = {};
   const library = new Map();
   let current = { library:[], discover:[] };
@@ -250,7 +262,10 @@ export function createSearchSession(query) {
       if (section === "discover" && next[section].some(row => row.dramatized || row.sequence)) {
         const keys = new Map(kept.map(row => [row.identities[0], row.key]));
         for (const row of next[section]) row.key = keys.get(row.identities[0]) ?? row.key;
-      } else next[section] = kept.concat([...remaining]);
+      } else {
+        // Preserve arrival order within each title tier, including on owned shelves.
+        next[section] = kept.concat([...remaining]).sort((a,b) => titleRank(b,q,isbn) - titleRank(a,q,isbn));
+      }
     }
     current = next;
     return current;
