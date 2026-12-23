@@ -23,7 +23,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
   input.after(clear);
   const grid = main.querySelector(".grid");
   const cooldown = new Map();
-  let session, selected, expanded, saving = false;
+  let session, selected, saving = false;
 
   function button(cls, label, action) {
     const node = el("button", cls, label);
@@ -206,24 +206,29 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     const all = t("Alle " + total + " Treffer", "All " + total + " results");
     const focus = document.activeElement.dataset.key;
     const rows = [];
-    function group(title, books, limit) {
+    function group(title, books, limit, expanded, label, expand) {
       if (!books.length) return;
       rows.push(el("div", "eyebrow", title + " · " + books.length));
-      for (const book of books) {
-        if (expanded || limit-- > 0 || book.key === selected?.key) rows.push(row(book));
+      let firstHidden;
+      for (const [index, book] of books.entries()) {
+        if (expanded || index < limit || book.key === selected?.key) rows.push(row(book));
+        else firstHidden ??= book;
       }
-    }
-    group(t("In deiner Bibliothek", "In your library"), library, 2);
-    group(t("Weitere Bücher", "More books"), discover, 3);
-    if (rows.filter(node => node.dataset.key).length < total) {
-      const more = button("foot", t(all + " anzeigen", "Show " + all.toLowerCase()), () => {
-        expanded = true;
+      if (!firstHidden) return;
+      const more = button("foot", label, () => {
+        expand();
         render();
-        list.querySelector(".row")?.focus();
+        [...list.querySelectorAll(".row")].find(node => node.dataset.key === firstHidden.key)?.focus();
       });
-      more.append(scanIcon("go"));
+      more.append(scanIcon("down"));
       rows.push(more);
     }
+    group(t("In deiner Bibliothek", "In your library"), library, 10, session.showLibrary,
+      t("Alle " + library.length + " Bibliothekstreffer anzeigen", "Show all " + library.length + " library results"),
+      () => { session.showLibrary = true; });
+    group(t("Weitere Bücher", "More books"), discover, 3, session.showDiscover,
+      t("Alle " + discover.length + " weiteren Bücher anzeigen", "Show all " + discover.length + " other books"),
+      () => { session.showDiscover = true; });
     message.textContent = session.pending ? (total ? "" : t("Suche läuft…", "Searching…"))
       : session.error || (session.failures.size
         ? t("Nicht erreichbar – ", "Unavailable – ") + [...session.failures].join(", ")
@@ -390,7 +395,6 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     observer.disconnect();
     session?.controller.abort();
     selected = session = null;
-    expanded = false;
     const query = input.value.trim().replace(/\s+/gu, " ");
     if ((query.match(/[\p{L}\p{N}]/gu) || []).length < 3 || !sessionStorage.getItem(window.catalogueConfig.tokenKey)) {
       layout();
@@ -405,7 +409,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
       archived:currentShelf() === "archive", reading:currentShelf() === "reading",
     }));
     const current = session = { controller:new AbortController(), pending:sources.length,
-      visible:new Set(), checks:new Map(), checked:new Map(), running:0,
+      showLibrary:false, showDiscover:false, visible:new Set(), checks:new Map(), checked:new Map(), running:0,
       failures:new Set(), results:createSearchSession(query)({ query, matches:snapshot }) };
     layout();
     sources.forEach((name, i) => {

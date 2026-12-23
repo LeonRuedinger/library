@@ -39,3 +39,14 @@ and `matches`. Only public upstream candidates are cached across requests.
 Run `node --test catalogue/tests/*.test.mjs` with Node 24 for local tests.
 The fixture in `tests/fixtures/search.json` contains first results from the
 four-provider audit and the corrected Audible run. No live database is needed.
+
+The preview shows ten library matches and three external suggestions. Each
+section expands independently. Short article-led phrases such as “Die D” must
+occur in the displayed title. Typed German umlauts are significant, while
+typing an unaccented vowel still matches its umlaut.
+
+BookBeat requests exclude erotica. The Worker also filters provider flags,
+categories, series and explicit German or English title terms before returning
+suggestions. The shared matcher repeats this check for hidden series volumes.
+Saved shelf entries remain searchable. This is a best-effort discovery filter,
+not an age rating or a guarantee about the contents of a book.

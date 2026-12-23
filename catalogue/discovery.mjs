@@ -1,5 +1,5 @@
 import { audibleVolume } from "../static/js/audiobook-title.mjs";
-import { mergeSearch } from "../static/js/discovery-results.mjs";
+import { mergeSearch, explicitSuggestion } from "../static/js/discovery-results.mjs";
 import { bookbeatBooks, bookbeatPlan, coverFrom, providerDescription, providerLink } from "./availability.mjs";
 import { genreData } from "./genres.mjs";
 import { validISBN, pageCount } from "../static/js/isbn-pages.mjs";
@@ -7,7 +7,7 @@ import { validISBN, pageCount } from "../static/js/isbn-pages.mjs";
 export const sources = {
   google: ["https://www.googleapis.com/books/v1/volumes", q => ({
     q, maxResults: 10, country: "DE", printType: "books",
-    fields: "totalItems,items(volumeInfo(title,subtitle,authors,language,industryIdentifiers,imageLinks,pageCount,publisher,publishedDate,description))",
+    fields: "totalItems,items(volumeInfo(title,subtitle,authors,language,industryIdentifiers,imageLinks,pageCount,publisher,publishedDate,description,categories))",
   })],
   audible: ["https://api.audible.de/1.0/catalog/products", keywords => ({
     keywords, num_results: 10, products_sort_by: "Relevance", response_groups: "contributors,media,product_attrs,product_desc,product_extended_attrs,series,product_images,rating,product_plans",
@@ -83,6 +83,7 @@ export function candidates(provider, data) {
     : data.totalItems === 0 ? [] : data.items;
   if (!Array.isArray(items)) throw Error("Unexpected response");
   return items.filter(item => {
+    if (explicitSuggestion(item.volumeInfo ?? item)) return false;
     if (provider === "bookbeat") return item.audiobookisbn;
     if (provider === "storytel") return item.formats?.some(f => f.type === "abook");
     return true;

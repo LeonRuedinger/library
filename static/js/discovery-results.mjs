@@ -14,6 +14,36 @@ function fold(text = "") {
     .replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+// Apply only to suggestions. Never hide a reader's existing shelf entries.
+// Use explicit category/title signals, not romance, family roles or age ratings.
+export function explicitSuggestion(book) {
+  if (book.isErotic === true || book.erotic === true || book.isAdultContent === true) return true;
+  const labels = [book.genreLabels, book.categories, book.genres, book.category, book.tags,
+    book.category_ladders?.flatMap(group => group?.ladder ?? []), book.series].flat();
+  const names = labels.map(label => typeof label === "string" ? label : label?.name ?? label?.title);
+  const text = fold([book.title, book.subtitle, book.seriesInfo?.name,
+    typeof book.series === "string" ? book.series : book.series?.name, ...names].join(" "));
+  return /\b(?:erotik\w*|erotisch\w*|erotica?|porn(?:o\w*|ographic\w*)?|hardcore sex|bdsm|smut|sexgeschicht\w*|sexroman\w*|sex stories|dirty talk|horgasmus\w*)\b/u.test(text) ||
+    /\b(?:(?:dauer|sau|sex|sperma|schwanz|not)geil(?:e|en|er|es|em)?|fick(?:en|t|te|st|geschicht\w*)|blowjobs?|milfs?|gangbangs?)\b/u.test(text);
+}
+
+function phrase(value) {
+  return value.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function matchesTypedPhrase(row, typed) {
+  // "Die D" must actually occur in the displayed title. A series label
+  // like "Die Don't Love Me-Reihe" is too weak at this point in typing.
+  const short = /^(?:die|der|das|ein|eine|the|a|an) \p{L}{1,2}$/u.test(typed);
+  const accented = /[äöü]/u.test(typed);
+  if (!short && !accented) return true;
+  const fields = short ? [row.title] : [row.title, row.author, row.series];
+  return fields.some(field => {
+    const value = accented ? phrase(field || "") : fold(field);
+    return short ? (" " + value).includes(" " + typed) : value.includes(typed);
+  });
+}
+
 function seriesKey(name) {
   return fold(name).replace(/^the /, "").replace(/ (serie|series|reihe)$/, "");
 }
@@ -115,10 +145,13 @@ function relevance(b, q, isbn) {
   if (b.seriesId.includes(q)) return 4;
   if (b.by.includes(q)) return 3;
   if (b.key.includes(q) || b.full.includes(q)) return 2;
-  const words = b.full + " " + b.by + " " + b.seriesId;
+  const tokens = q.split(" ");
   const withoutArticle = value => value.replace(/^(the|der|die|das) /, "");
   return near(withoutArticle(b.key), withoutArticle(q)) ||
-    q.split(" ").every(word => word.length === 1 ? words.split(" ").includes(word) : words.includes(word)) ? 1 : 0;
+    [b.key, b.by, b.seriesId].some(field => {
+      const words = field.split(" ");
+      return tokens.every(token => words.some(word => token.length === 1 ? word === token : word.startsWith(token)));
+    }) ? 1 : 0;
 }
 
 function aggregate(group, q, isbn) {
@@ -182,7 +215,7 @@ export function mergeSearch(query, providers, library = []) {
   const candidates = [];
   for (const name of priority) {
     for (const [i,item] of (providers[name]?.items || []).entries()) {
-      candidates.push(parse(item, name, i));
+      if (!explicitSuggestion(item)) candidates.push(parse(item, name, i));
     }
   }
   // Establish numbered volumes first so provider order cannot decide ambiguous matches.
@@ -210,7 +243,9 @@ export function mergeSearch(query, providers, library = []) {
   for (const book of local) {
     if (!attached.has(book) && relevance(book,q,isbn)) groups.push([book]);
   }
-  const rows = groups.map(group => aggregate(group, q, isbn)).filter(row => row.score);
+  const typed = phrase(query);
+  const rows = groups.map(group => aggregate(group, q, isbn)).filter(({score, result}) =>
+    score && matchesTypedPhrase(result, typed) && (result.shelf || !explicitSuggestion(result)));
   // Recover the volume for unnumbered editions only when the title has one
   // unambiguous series position. Never share links or ratings between formats.
   for (const row of rows) {

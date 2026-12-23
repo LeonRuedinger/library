@@ -324,3 +324,31 @@ test("late title matches beat exact series labels in both sections without volum
   const next = accept({query,providers:{google:results(title)},matches:[{...title,id:"two",authors:"Other"}]});
   for (const rows of [next.library,next.discover]) assert.deepEqual(rows.map(b=>b.title),[title.title,series.title]);
 });
+
+test("short article queries require a visible title phrase and respect explicit umlauts", () => {
+  const dont = { ...book, title:"Don't Love Me", series:"Die Don't Love Me-Reihe", authors:"Lena Kiefer" };
+  const names = { ...book, title:"Die Damen", authors:"Marc Raabe" };
+  const providers = {storytel:results(dont, names, book, {...book,title:"Melodie der Nacht"})};
+  const owned = [{...dont,id:"wrong"},{...book,id:"right"}];
+  const short = mergeSearch("Die D",providers,owned);
+  assert.deepEqual(short.library.map(b=>b.bookId),["right"]);
+  assert.deepEqual(short.discover.map(b=>b.title),["Die Damen"]);
+  assert.deepEqual(mergeSearch("Die Dä",providers).discover.map(b=>b.title),["Die Dämmerung"]);
+  assert.equal(mergeSearch("Don't",providers).discover[0].title,dont.title);
+});
+
+test("filter explicit suggestions before returning provider data and keep romance and saved books", () => {
+  const item = {title:"Die dauergeile Stiefmutter",language:"de",authors:["A"],formats:[{type:"abook"}]};
+  const safe = {...item,title:"Die Stiefmutter",genres:["Romance"]};
+  const items = [item,{...safe,isErotic:true},{...safe,seriesInfo:{name:"Erotische Geschichten"}},
+    {...safe,genres:[{name:"Erotik"}]},safe];
+  assert.deepEqual(candidates("storytel",{items}).map(b=>b.title),[safe.title]);
+  assert.equal(candidates("google",{items:[{volumeInfo:{title:"Hidden",categories:["Fiction / Erotica"]}}]}).length,0);
+  assert.equal(candidates("audible",{products:[{title:"Hidden",subtitle:"Erotic Stories"}]}).length,0);
+  assert.equal(candidates("bookbeat",{_embedded:{books:[{title:item.title,audiobookisbn:"123"}]}}).length,0);
+  const explicit = {...item,authors:"A"};
+  const hit = mergeSearch("Die", {storytel:results(explicit)},[{...explicit,id:"saved"}]);
+  assert.equal(hit.library.length,1);
+  assert.equal(hit.discover.length,0);
+  assert.equal(mergeSearch("Die", {},[{...explicit,id:"hidden",series_only:1}]).discover.length,0);
+});
