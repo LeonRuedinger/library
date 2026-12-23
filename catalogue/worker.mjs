@@ -1201,7 +1201,13 @@ export default {
       const seriesMatches = seriesPart && seriesPart.metadata.title === metadata.title &&
         seriesPart.metadata.author === metadata.author && seriesPart.metadata.lang === metadata.lang
         ? seriesPart.results : undefined;
-      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang, seriesMatches);
+      const context = {
+        series: typeof body.series === "string" && body.series.length <= 300 ? body.series.trim() : null,
+        sequence: typeof body.sequence === "string" ? body.sequence : null,
+        audibleAsin: typeof body.audibleAsin === "string" && /^[A-Z0-9]{10}$/i.test(body.audibleAsin)
+          ? body.audibleAsin : null,
+      };
+      const results = await lookupAvailability(metadata.title, metadata.author, metadata.lang, seriesMatches, false, context);
       const receipt = await signPayload({
         purpose: "availability-preview", exp: Math.floor(Date.now() / 1000) + 600,
         metadata, checkedAt, results,

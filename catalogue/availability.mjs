@@ -1,5 +1,5 @@
 import { genreData, chooseGenre, storytelGenres } from "./genres.mjs";
-import { audiobookTitle, recording } from "../static/js/audiobook-title.mjs";
+import { audiobookTitle, recording, audibleVolume } from "../static/js/audiobook-title.mjs";
 
 const MATCH_THRESHOLD = 0.80;
 
@@ -19,7 +19,7 @@ const API_GROUPS = [
   "series"
 ];
 
-async function audibleApiProducts(title, signal) {
+async function audibleApiProducts(title, signal, keywords = false) {
   let lastError;
 
   for (const groups of [
@@ -29,7 +29,7 @@ async function audibleApiProducts(title, signal) {
     API_GROUPS.slice(0, 3)
   ]) {
     const params = new URLSearchParams({
-      title,
+      [keywords ? "keywords" : "title"]: title,
       num_results: "10",
       products_sort_by: "Relevance",
       response_groups: groups.join(",")
@@ -107,8 +107,8 @@ async function audibleApiProductData(asin, signal) {
   return data.product;
 }
 
-async function audibleApiProductDetails(asin, signal) {
-  const product = await audibleApiProductData(asin, signal);
+async function audibleApiProductDetails(asin, signal, verified) {
+  const product = verified ?? await audibleApiProductData(asin, signal);
   const seriesList = Array.isArray(product?.series)
     ? product.series
     : [product?.series];
@@ -594,7 +594,12 @@ function audibleApiScored(products, title, author, expectedLanguage, seriesAsin)
         .filter(Boolean)
         .join(", ");
 
-    const candidateTitle = product.title || "";
+    const series = Array.isArray(product.series)
+      ? product.series.find(item => seriesAsin && item?.asin === seriesAsin) ?? product.series.find(item => item?.title)
+      : product.series;
+    const volume = audibleVolume(product.title, product.subtitle, series);
+    const candidateTitle = normalizeMatch(product.title) === normalizedTitle &&
+      normalizeMatch(series?.title) !== normalizedTitle ? product.title : volume;
     const candidateLanguage =
       AUDIOBOOK_LANGUAGES[String(product.language || "").toLowerCase()] || null;
 
@@ -613,9 +618,6 @@ function audibleApiScored(products, title, author, expectedLanguage, seriesAsin)
       note += note ? " · abridged" : "abridged";
     }
 
-    const series = Array.isArray(product.series)
-      ? product.series.find(item => seriesAsin && item?.asin === seriesAsin) ?? product.series.find(item => item?.title)
-      : product.series;
     const authors = (product.authors ?? []).filter(item => !/\s[—–-]\s+(?:translator|übersetzer(?:in)?)$/iu.test(item?.name ?? ""));
     results.push({
       asin: product.asin,
@@ -894,12 +896,37 @@ async function volumeMatches(provider, records, title, author, language, signal,
   return [...found, ...matches];
 }
 
-async function lookupAudible(title, author, expectedLanguage, signal, trace) {
+async function lookupAudible(title, author, expectedLanguage, signal, trace, context) {
   try {
     const products = await audibleApiProducts(title, signal);
     const matches = await volumeMatches("audible", products, title, author, expectedLanguage, signal, trace);
 
-    let best = matches.find(match => match.score >= MATCH_THRESHOLD) ?? matches[0];
+    const compatible = match => !context?.sequence || !match.series?.sequence ||
+      recording(title).dramatized || Number(context.sequence) === Number(match.series.sequence);
+    let best = matches.find(match => compatible(match) && match.score >= MATCH_THRESHOLD);
+    const rejected = matches[0];
+    const verifiedVolume = m => compatible(m) && m.exactTitle && m.exactAuthor &&
+      m.language === expectedLanguage && m.score >= MATCH_THRESHOLD;
+    // The browser supplies a hint, never a trusted link. Verify against Audible
+    // before putting a discovery hit in the signed availability receipt.
+    let verified;
+    if (!best && context?.audibleAsin && author && expectedLanguage) {
+      const product = await audibleApiProductData(context.audibleAsin, signal).catch(() => null);
+      if (product?.asin === context.audibleAsin) {
+        best = audibleApiScored([product], title, author, expectedLanguage).find(verifiedVolume);
+        if (best) verified = product;
+      }
+    }
+    // Title search misses subtitles. Repeat the keyword search used in discovery
+    // and require an exact volume, credited author, language and recording.
+    if (!best && context?.series && author && expectedLanguage) {
+      const query = normalizeMatch(title).startsWith(normalizeMatch(context.series))
+        ? title : context.series + " " + title;
+      const extra = await audibleApiProducts(query, signal, true);
+      const candidates = audibleApiScored(extra, title, author, expectedLanguage);
+      best = candidates.find(verifiedVolume);
+      trace?.push({ query, returned: extra.length, scored: candidates.length, matched: !!best });
+    }
     let matchedAlias = false;
     const alias = audibleTitleAlias(title);
     if ((!best || best.score < MATCH_THRESHOLD) && alias && expectedLanguage) {
@@ -908,7 +935,7 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace) {
       const edition = candidates.find(candidate => {
         const candidateTitle = normalizeMatch(candidate.title)
           .replace(/ (?:ungekürzt|unabridged|vollständige lesung|das hörbuch)$/u, "");
-        return candidate.exactAuthor && candidate.language === expectedLanguage &&
+        return compatible(candidate) && candidate.exactAuthor && candidate.language === expectedLanguage &&
           (candidateTitle === alias || candidateTitle.endsWith(" " + alias));
       });
       if (edition) {
@@ -920,8 +947,8 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace) {
     if (!best || (!matchedAlias && best.score < MATCH_THRESHOLD)) {
       return {
         status: "not_found",
-        score: best?.score ?? null,
-        message: best ? "No candidate met the match threshold." : "No candidates found."
+        score: rejected?.score ?? null,
+        message: rejected ? "No candidate met the match threshold." : "No candidates found."
       };
 
     } else {
@@ -930,7 +957,7 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace) {
       let description = best.description;
 
       try {
-        const details = await audibleApiProductDetails(best.asin, signal);
+        const details = await audibleApiProductDetails(best.asin, signal, verified);
         genreLabels = details.genreLabels;
         series = details.series || series;
         description = details.description || description;
@@ -1102,14 +1129,14 @@ export async function lookupSeriesEdition(provider, book, expectedSeries, signal
   return null;
 }
 
-export async function lookupAvailability(title, author, language, seriesMatches = {}, diagnostics = false) {
+export async function lookupAvailability(title, author, language, seriesMatches = {}, diagnostics = false, context) {
   const expectedLanguage = Object.hasOwn(AUDIOBOOK_LANGUAGES, language)
     ? AUDIOBOOK_LANGUAGES[language] : null;
   const lookupTitle = audiobookTitle(title, author, expectedLanguage);
   const signal = AbortSignal.timeout(22000);
   const traces = diagnostics ? { audible: [], storytel: [], bookbeat: [] } : {};
   const [audible, storytel, bookbeat] = await Promise.all([
-    seriesMatches.audible ?? lookupAudible(lookupTitle, author, expectedLanguage, signal, traces.audible),
+    seriesMatches.audible ?? lookupAudible(lookupTitle, author, expectedLanguage, signal, traces.audible, context),
     seriesMatches.storytel ?? lookupStorytel(lookupTitle, author, expectedLanguage, signal, traces.storytel),
     seriesMatches.bookbeat ?? lookupBookbeat(lookupTitle, author, expectedLanguage, signal, traces.bookbeat),
   ]);

@@ -178,3 +178,72 @@ test("Audible discovery uses the same credit and subscription states as detailed
   const products = [{title:"Novel",asin:"123"}, {title:"Novel",asin:"456",is_ayce:true}];
   assert.deepEqual(candidates("audible",{products}).map(b=>b.availability),["credit","included"]);
 });
+
+test("series labels follow the edition, not the first provider", () => {
+  const title = "A Court of Silver Flames", series = "A Court of Thorns and Roses";
+  const item = { title, authors:"Sarah J. Maas", language:"en", series, sequence:"5" };
+  const { discover } = mergeSearch("A Court", {
+    bookbeat:results({...item, series:"Das Reich der sieben Höfe"}),
+    audible:results(item), storytel:results(item),
+  });
+  assert.equal(discover.length,1);
+  assert.equal(discover[0].series,series);
+  assert.equal(discover[0].language,"en");
+  assert.equal(discover[0].sequence,"5");
+});
+
+test("Audible keyword fallback matches the volume subtitle and rejects siblings and translations", async t => {
+  const series = "Das Reich der sieben Höfe", author = "Sarah J. Maas";
+  const titles = ["Dornen und Rosen","Flammen und Finsternis"];
+  const { json } = catalogueClient();
+  let products;
+  t.mock.method(globalThis,"fetch", async input => {
+    const url = new URL(input);
+    if (url.hostname === "api.storytel.net") return Response.json({items:[]});
+    if (url.hostname === "search-api.bookbeat.com") return Response.json({_embedded:{books:[]}});
+    assert.equal(url.hostname,"api.audible.de");
+    if (url.searchParams.has("title")) return Response.json({products:[]});
+    if (url.searchParams.has("keywords")) return Response.json({products});
+    return Response.json({product:{}});
+  });
+  for (const [i,title] of titles.entries()) {
+    const sequence = String(i+1);
+    const record = {title:series, subtitle:title, asin:"B000RIGHT"+i, authors:[{name:author}],
+      language:"german", series:[{title:series,sequence}]};
+    products = [{...record,asin:"B000WRONG1",language:"english"},
+      {...record,asin:"B000WRONG2",series:[{title:series,sequence:String(2-i)}]},
+      {...record,asin:"B000WRONG3",subtitle:titles[1-i]},
+      {...record,asin:"B000WRONG4",subtitle:title+" [Dramatized Adaptation]"}];
+    const request = () => json("/availability","POST",{title,author,language:"de",series,sequence});
+    assert.equal((await request()).audible.status,"not_found");
+    products.push(record);
+    assert.equal(candidates("audible",{products:[record]})[0].title,title);
+    assert.equal((await request()).audible.url,"https://www.audible.de/pd/"+record.asin);
+  }
+});
+
+test("a discovery ASIN survives title search misses and is verified before saving", async t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../schema.sql",import.meta.url),"utf8"));
+  const { json, request } = catalogueClient(db);
+  const title = "A Court of Mist and Fury", author = "Sarah J. Maas", asin = "B000RIGHT2";
+  const series = "A Court of Thorns and Roses";
+  t.mock.method(globalThis,"fetch", async input => {
+    const url = new URL(input);
+    if (url.hostname === "api.storytel.net") return Response.json({items:[]});
+    if (url.hostname === "search-api.bookbeat.com") return Response.json({_embedded:{books:[]}});
+    if (url.pathname.endsWith("/"+asin)) return Response.json({product:{
+      title, asin, language:"english", authors:[{name:author}], series:[{title:series,sequence:"2"}]
+    }});
+    return Response.json({products:[]});
+  });
+  const body = {title, author, language:"en", series, sequence:"2", audibleAsin:asin};
+  assert.equal((await json("/availability","POST",{...body,language:"de"})).audible.status,"not_found");
+  const { receipt, audible } = await json("/availability","POST",body);
+  assert.equal(audible.status,"found");
+  const added = await request("/catalogue","POST",{title,author,lang:"en",publisher:"",receipt});
+  assert.equal(added.status,201);
+  assert.equal(db.prepare("SELECT url FROM book_availability WHERE provider='audible'").get().url,
+    "https://www.audible.de/pd/"+asin);
+});

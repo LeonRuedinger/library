@@ -19,3 +19,29 @@ export function recording(title) {
     label:segment ? " (" + segment[1] + " of " + segment[2] + ")" : "",
     base, series:suffix?.[1], volume:suffix?.[2] };
 }
+
+// Audible puts the series in either field. Strip a numbered label only
+// when it agrees with the structured series, never an arbitrary subtitle.
+export function audibleVolume(title, subtitle, series) {
+  const clean = value => String(value || "").normalize("NFKC").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const name = clean(series?.title);
+  const primary = String(title || "").trim();
+  const secondary = String(subtitle || "").trim();
+  if (!name) return primary;
+  function isLabel(value) {
+    const label = clean(value);
+    if (label === name) return true;
+    if (!label.startsWith(name + " ")) return false;
+    const number = label.slice(name.length + 1).match(/^(?:(?:book|band|teil|folge|volume|vol) )?(\d+)$/u);
+    return !!number && (!series.sequence || Number(series.sequence) === Number(number[1]));
+  }
+  if (secondary && isLabel(primary) && !isLabel(secondary) &&
+      !/^(?:unabridged|ungekürzt|a novel|roman)$/iu.test(secondary)) return secondary;
+  const pieces = primary.split(/\s+[–—-]\s+|:\s+/u);
+  if (pieces.length === 2) {
+    if (isLabel(pieces[1])) return pieces[0];
+    if (isLabel(pieces[0])) return pieces[1];
+  }
+  return primary;
+}

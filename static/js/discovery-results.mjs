@@ -118,7 +118,15 @@ function aggregate(group, q, isbn) {
   const matches = group.filter(b => b !== local).sort((a,b) => priority.indexOf(a.provider) - priority.indexOf(b.provider));
   const sources = [...new Set(matches.map(b => b.provider))];
   const best = matches.reduce((a,b) => a.title.length <= b.title.length ? a : b, local || matches[0]);
-  const series = matches.find(b => b.series) || local;
+  // Prefer independent agreement and title evidence over provider order.
+  // Localized series labels may accompany a different-language recording.
+  const labelled = [...matches, local].filter(b => b?.seriesId && b.lang === best.lang);
+  const support = row => new Set(labelled.filter(b => b.seriesId === row.seriesId)
+    .map(b => b.provider)).size;
+  const overlap = row => row.seriesId.split(" ").filter(word => word.length > 2 &&
+    best.key.split(" ").includes(word)).length;
+  const series = labelled.sort((a,b) => support(b) - support(a) || overlap(b) - overlap(a))[0]
+    || matches.find(b => b.series) || local;
   const editionRows = matches.filter(b => b.provider === "google");
   const editions = editionRows.map(b => b.item).filter((edition, index, list) =>
     !edition.isbn || list.findIndex(other => other.isbn === edition.isbn) === index);

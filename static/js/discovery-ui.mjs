@@ -60,9 +60,16 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     return Object.keys(providers).map(provider => {
       const item = data?.[provider];
       if (item?.status === "found") return { ...item, provider, status:item.availability };
-      if (item?.status === "not_found") return { provider, status:"none" };
-      return book.availability.find(entry => entry.provider === provider) || { provider };
+      const direct = book.availability.find(entry => entry.provider === provider);
+      if (direct?.url) return direct;
+      return item?.status === "not_found" ? { provider, status:"none" } : { provider };
     });
+  }
+
+  const languageNames = new Intl.DisplayNames([lang], { type:"language" });
+  function languageName(language) {
+    if (!language) return t("Sprache unbekannt", "Language unknown");
+    return /^[a-z]{2,3}$/.test(language) ? languageNames.of(language) : language;
   }
 
   function displayTitle(book) {
@@ -71,7 +78,10 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
   }
 
   function metadata(book) {
-    return { title:book.title, author:book.author, language:book.language || lang };
+    const audible = book.availability.find(entry => entry.provider === "audible");
+    const audibleAsin = audible?.url?.match(/[/]pd[/]([A-Z0-9]{10})$/i)?.[1];
+    return { title:book.title, author:book.author, language:book.language || lang, audibleAsin,
+      series:book.series, sequence:book.sequence };
   }
 
   // One lookup per recording and query. Reuse its signed receipt on selection.
@@ -136,6 +146,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     const bio = el("div", "bio");
     const part = (owned || selected) && book.sequence ? t(" · Teil ", " · Part ") + book.sequence : "";
     bio.append(el("h3", "", displayTitle(book)), el("p", "", (book.author || "") + part));
+    bio.append(el("p", "search-series", [book.series, languageName(book.language)].filter(Boolean).join(" · ")));
     node.append(art(book), bio);
     if (!selected) {
       const info = el("div", "info");
@@ -202,6 +213,9 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
         back();
         return;
       }
+      if ((!saving || !selected.check) && JSON.stringify(selected.metadata) !== JSON.stringify(metadata(match))) {
+        verifySelection(selected);
+      }
       details(selected);
     }
   }
@@ -226,7 +240,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     (previous || input).focus();
   }
 
-  async function select(book) {
+  function select(book) {
     const card = el("div", "panel focus");
     card.tabIndex = -1;
     const stack = el("select", "stack");
@@ -248,10 +262,18 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     layout();
     card.focus({ preventScroll:true });
     if (card.getBoundingClientRect().top < 0) area.scrollIntoView();
-    view.metadata = metadata(book);
-    view.check = check(book);
-    view.data = await view.check;
-    if (view === selected) details(view);
+  }
+
+  // A later search stage may supply the volume number or the Audible ASIN.
+  // Never apply an older response to the enriched selection.
+  async function verifySelection(view) {
+    view.metadata = metadata(view.book);
+    view.data = undefined;
+    const pending = view.check = check(view.book);
+    const data = await pending;
+    if (view !== selected || view.check !== pending) return;
+    view.data = data;
+    details(view);
   }
 
   function details(view) {
@@ -269,9 +291,7 @@ export function setupDiscovery({ lang, shelves, providers, element: el, cover, p
     }
     const services = availability(book, data);
     const minutes = Math.round(services.find(item => item.durationMinutes)?.durationMinutes || book.durationMinutes?.min || 0);
-    const language = book.language;
-    field(t("Sprache", "Language"), /^[a-z]{2,3}$/.test(language || "")
-      ? new Intl.DisplayNames([lang], { type:"language" }).of(language) : language);
+    field(t("Sprache", "Language"), languageName(book.language));
     field(t("Umfang", "Length"), book.pages && book.pages + t(" Seiten", " pages"));
     field(t("Hörbuchdauer", "Duration"), minutes && Math.floor(minutes / 60) + t(" Std. ", " h ") + minutes % 60 + t(" Min.", " min"));
     content.replaceChildren(top, meta, el("h3", "", t("Hörbuch", "Audiobook")));

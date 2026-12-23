@@ -1,3 +1,4 @@
+import { audibleVolume } from "../static/js/audiobook-title.mjs";
 import { mergeSearch } from "../static/js/discovery-results.mjs";
 import { coverFrom, providerDescription, providerLink } from "./availability.mjs";
 import { genreData } from "./genres.mjs";
@@ -91,11 +92,14 @@ export function candidates(provider, data) {
     const b = item.volumeInfo ?? item;
     const authors = names(b.authors) || names(b._embedded?.authors) || names(b.author) ||
       names(b._embedded?.contributors?.filter(c => /^authors?$/i.test(c.role ?? c.type)));
-    const series = [b.series ?? b.seriesInfo].flat().map(s => s?.title || s?.name).filter(Boolean).join(", ");
-    const title = [b.title, b.subtitle].filter(Boolean).join(" – ");
+    const membership = [b.series ?? b.seriesInfo].flat().find(s => s?.title || s?.name);
+    const series = membership?.title || membership?.name || "";
+    const title = provider === "audible" && series
+      ? audibleVolume(b.title, b.subtitle, membership)
+      : [b.title, b.subtitle].filter(Boolean).join(" – ");
     const entry = { title, authors, language: b.language, series };
     Object.assign(entry, provider === "google" ? printFields(b) : audioFields(provider, b));
-    const sequence = b.seriesInfo?.orderInSeries ?? b.series?.partnumber ?? b.series?.[0]?.sequence;
+    const sequence = b.seriesInfo?.orderInSeries ?? b.series?.partnumber ?? membership?.sequence;
     if (sequence != null) entry.sequence = String(sequence);
     return entry;
   });
