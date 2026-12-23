@@ -897,6 +897,34 @@ async function volumeMatches(provider, records, title, author, language, signal,
   return [...found, ...matches];
 }
 
+// A localized edition can keep the original print title while its recording
+// uses a translated title. Only trust an unambiguous numbered series match.
+async function audibleSeriesVolume(context, title, author, language, signal, trace) {
+  const name = context?.series?.replace(/(?:\s*[-–—]\s*|\s+)(?:reihe|serie|series|hörbuchreihe)$/iu, "").trim();
+  const number = value => /^\d+(?:[.,]\d+)?$/.test(value) ? Number(String(value).replace(",", ".")) : NaN;
+  const volume = number(context?.sequence);
+  const requested = recording(title);
+  if (!name || !volume || requested.dramatized || requested.segment ||
+      normalizeMatch(name) === normalizeMatch(title)) return;
+  const products = await audibleApiProducts(name, signal, true, author);
+  const key = value => normalizeMatch(value).replace(/ (?:reihe|serie|series|hörbuchreihe)$/u, "");
+  const rows = audibleApiScored(products, title, author, language).filter(m =>
+    m.exactAuthor && m.language === language && m.series && key(m.series.title) === key(name));
+  const eligible = rows.filter(m => {
+    const product = products.find(p => p.asin === m.asin);
+    const text = [product.title, product.subtitle].filter(Boolean).join(" ");
+    const edition = recording(text);
+    return number(m.series.sequence) === volume && !edition.dramatized && !edition.segment &&
+      !AUDIOBOOK_JUNK.some(term => audiobookNorm(text).includes(audiobookNorm(term))) &&
+      !/\b(?:box set|sammelband|anthology|omnibus|full cast|graphicAudio)\b/iu.test(text);
+  });
+  const conflict = rows.some(m => m.exactTitle && number(m.series.sequence) !== volume);
+  const unique = new Set(eligible.map(m => m.asin));
+  trace?.push({ query:name, volume, returned:products.length, conflict,
+    candidates:rows.slice(0,10).map(m => ({title:m.title, sequence:m.series.sequence, language:m.lang})) });
+  if (!conflict && unique.size === 1) return eligible[0];
+}
+
 async function lookupAudible(title, author, expectedLanguage, signal, trace, context) {
   try {
     const products = await audibleApiProducts(title, signal);
@@ -952,7 +980,10 @@ async function lookupAudible(title, author, expectedLanguage, signal, trace, con
       }
     }
 
-    if (!best || (!matchedAlias && best.score < MATCH_THRESHOLD)) {
+    if (!best && context?.series && author && expectedLanguage) {
+      best = await audibleSeriesVolume(context, title, author, expectedLanguage, signal, trace);
+    }
+    if (!best) {
       return {
         status: "not_found",
         score: rejected?.score ?? null,

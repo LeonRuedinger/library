@@ -273,3 +273,32 @@ test("the first volume can share its series title and be outside Audible's first
   assert.equal(calls[1].get("author"),author);
   assert.equal(result.audible.url,"https://www.audible.de/pd/"+product.asin);
 });
+
+test("German edition with an English display title resolves only the unique German series volume", async t => {
+  const { json } = catalogueClient();
+  const author = "Sarah J. Maas", title = "A Court of Thorns and Roses";
+  const name = "Das Reich der sieben Höfe";
+  const body = { title,author,language:"de",series:name+"-Reihe",sequence:"1" };
+  const lookup = async () => (await json("/availability","POST",body)).audible;
+  const de = {title:"Dornen und Rosen",language:"german",authors:[{name:author}],
+    asin:"B000RIGHT1",series:[{title:name,sequence:"1"}]};
+  const records = [
+    {...de,asin:"B07955S95F",title,language:"english"},
+    {...de,asin:"B000OTHER1",series:[{title:name,sequence:"2"}]},
+    {...de,asin:"B000OTHER2",subtitle:"[Dramatized Adaptation]"},
+    {...de,asin:"B000OTHER3",series:[{title:"Another series",sequence:"1"}]},
+    {...de,asin:"B000OTHER4",authors:[{name:"Someone Else"}]},
+  ];
+  t.mock.method(globalThis,"fetch", async input => {
+    const url = new URL(input);
+    if (url.hostname === "api.storytel.net") return Response.json({items:[]});
+    if (url.hostname === "search-api.bookbeat.com") return Response.json({_embedded:{books:[]}});
+    if (url.pathname.endsWith(de.asin)) return Response.json({product:de});
+    return Response.json({products:url.searchParams.get("keywords") === name ? records : [records[0]]});
+  });
+  assert.equal((await lookup()).status,"not_found");
+  records.push(de);
+  assert.equal((await lookup()).url,"https://www.audible.de/pd/"+de.asin);
+  records.push({...de,asin:"B000OTHER5"});
+  assert.equal((await lookup()).status,"not_found");
+});
